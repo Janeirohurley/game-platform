@@ -29,7 +29,7 @@ export default async function ChessPlayOnlinePage() {
   // flow, even when the URL is typed directly.
   if (!isGamePlayableOnline("chess")) {
     return (
-      <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+      <main className="gaming dark relative min-h-screen overflow-x-hidden bg-[#090B12] text-white">
         <GameUniverseBackground />
         <div className="relative z-20">
           <Navbar />
@@ -48,7 +48,7 @@ export default async function ChessPlayOnlinePage() {
   const viewerUserId = session?.user?.id ?? "";
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+    <main className="gaming dark relative min-h-screen overflow-x-hidden bg-[#090B12] text-white">
       <GameUniverseBackground />
 
       <div className="relative z-20">

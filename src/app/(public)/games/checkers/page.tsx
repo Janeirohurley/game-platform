@@ -1,18 +1,11 @@
-import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Globe02Icon,
-  JoystickIcon,
-  TimeIcon,
-  UserGroupIcon,
-} from "@hugeicons/core-free-icons";
+import { ArrowLeft, Clock, Globe, Monitor, Users } from "lucide-react";
 
 import { auth } from "@/lib/auth";
 import { getGameBySlug } from "@/lib/games/registry";
-import Navbar from "@/components/navbar";
+import { GamePageHeader } from "../game-page-header";
 import { CheckersEntryActions } from "./checkers-entry-actions";
 
 export const metadata: Metadata = {
@@ -22,6 +15,15 @@ export const metadata: Metadata = {
 };
 
 /** The three rules that actually change how you play. */
+function LiveDot() {
+  return (
+    <span className="relative inline-flex size-1.5 shrink-0">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/50 [animation-duration:2.4s]" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
+    </span>
+  );
+}
+
 const RULES = [
   {
     step: "1",
@@ -40,10 +42,6 @@ const RULES = [
   },
 ];
 
-/**
- * Checkers entry page — hero, key facts and the explicit Local / Online
- * choice, following the same layout as the other games in the catalog.
- */
 export default async function CheckersPage() {
   const game = getGameBySlug("checkers");
   if (!game) return null;
@@ -51,137 +49,188 @@ export default async function CheckersPage() {
   const session = await auth.api.getSession({ headers: await headers() });
 
   return (
-    <main className="relative isolate min-h-screen overflow-x-clip bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-184 mask-[radial-gradient(ellipse_60%_72%_at_78%_38%,#000_18%,transparent_76%)]"
-      >
-        <Image
-          src="/checkers.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-[75%_40%] opacity-[.16] contrast-125 sm:opacity-[.2] dark:opacity-[.24]"
-        />
-      </div>
+    <div className="min-h-screen bg-[#090B12] text-white">
+      <GamePageHeader />
 
-      <div className="relative z-20">
-        <Navbar />
-
-        <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
-            <div>
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-300">
-                <HugeiconsIcon icon={TimeIcon} size={14} strokeWidth={1.8} />
-                {game.category} · 10–20 min par partie
-              </p>
-
-              <h1 className="mt-4 font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-                {game.title}
-              </h1>
-
-              <p className="mt-5 max-w-xl text-sm leading-6 text-slate-500 sm:text-base sm:leading-7 dark:text-white/50">
-                {game.description}
-              </p>
-
-              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-white/40">
-                <span className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={UserGroupIcon} size={15} strokeWidth={1.6} />
-                  {game.minPlayers} joueurs
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={Globe02Icon} size={15} strokeWidth={1.6} />
-                  Partie temps réel arbitrée par le serveur
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={JoystickIcon} size={15} strokeWidth={1.6} />
-                  Mode local sur un seul écran
-                </span>
-              </div>
-
-              <CheckersEntryActions
-                signedIn={Boolean(session?.user)}
-                playableOnline={game.playableOnline}
-              />
-            </div>
-
-            {/* Hero visual: a rendered corner of the board, no asset needed. */}
-            <div className="relative">
-              <div
-                aria-hidden
-                className="relative grid aspect-square w-full max-w-md grid-cols-6 overflow-hidden rounded-3xl border border-slate-200/70 shadow-2xl dark:border-white/10"
+      <main className="mx-auto max-w-[1200px] px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <nav aria-label="Fil d'Ariane" className="text-[13px]">
+          <ol className="flex items-center gap-2 text-white/45">
+            <li>
+              <Link
+                href="/games"
+                className="transition-colors hover:text-white"
               >
-                {Array.from({ length: 36 }, (_, cell) => {
-                  const row = Math.floor(cell / 6);
-                  const col = cell % 6;
-                  const dark = (row + col) % 2 === 1;
-                  const white = dark && row >= 4;
-                  const black = dark && row <= 1;
+                Jeux
+              </Link>
+            </li>
+            <li aria-hidden className="text-white/25">
+              /
+            </li>
+            <li aria-current="page" className="text-white/70">
+              {game.title}
+            </li>
+          </ol>
+        </nav>
 
-                  return (
-                    <div
-                      key={cell}
-                      className={`flex items-center justify-center ${
-                        dark
-                          ? "bg-amber-800/90 dark:bg-amber-950"
-                          : "bg-amber-100 dark:bg-amber-200/80"
-                      }`}
-                    >
-                      {(white || black) && (
-                        <span
-                          className={`size-[72%] rounded-full border-2 shadow-md ${
-                            white
-                              ? "border-slate-300 bg-gradient-to-br from-slate-50 to-slate-300"
-                              : "border-slate-900 bg-gradient-to-br from-slate-700 to-slate-950"
-                          }`}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+        <section className="mt-6">
+          <article className="overflow-hidden rounded-2xl bg-[#101521] ring-1 ring-inset ring-white/[0.07]">
+            <div className="grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+              <div className="order-2 flex flex-col justify-between gap-6 p-5 sm:p-7 lg:order-1 lg:p-8">
+                <div>
+                  <p className="flex items-center gap-2 text-[11px] font-medium">
+                    {game.playableOnline ? (
+                      <>
+                        <LiveDot />
+                        <span className="text-emerald-300/90">En ligne</span>
+                      </>
+                    ) : (
+                      <span className="text-white/45">Bientôt</span>
+                    )}
+                    <span className="text-white/25" aria-hidden>
+                      ·
+                    </span>
+                    <span className="font-mono text-white/45">
+                      {game.category}
+                    </span>
+                  </p>
+
+                  <h1 className="mt-4 font-display text-4xl font-semibold leading-none tracking-normal sm:text-5xl">
+                    {game.title}
+                  </h1>
+
+                  <p className="mt-3 max-w-md text-sm leading-6 text-white/60">
+                    {game.description}
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-white/45">
+                    <span className="flex items-center gap-1.5">
+                      <Users
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      <span className="font-mono tabular-nums">
+                        {game.minPlayers} joueurs
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Clock
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      10–20 min
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Globe
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      Arbitrée par le serveur
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Monitor
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      Un seul écran
+                    </span>
+                  </div>
+                </div>
+
+                <CheckersEntryActions
+                  signedIn={Boolean(session?.user)}
+                  playableOnline={game.playableOnline}
+                />
               </div>
 
-              <div className="absolute -right-6 -top-6 -z-10 size-40 rounded-full bg-amber-400/20 blur-3xl" />
+              <div className="relative order-1 flex min-h-[220px] items-center justify-center overflow-hidden bg-[#090B12] p-6 lg:order-2 lg:min-h-[340px]">
+                <div
+                  aria-hidden
+                  className="grid aspect-square w-full max-w-sm grid-cols-6 overflow-hidden rounded-2xl ring-1 ring-inset ring-white/[0.07]"
+                >
+                  {Array.from({ length: 36 }, (_, cell) => {
+                    const row = Math.floor(cell / 6);
+                    const col = cell % 6;
+                    const dark = (row + col) % 2 === 1;
+                    const white = dark && row >= 4;
+                    const black = dark && row <= 1;
+
+                    return (
+                      <div
+                        key={cell}
+                        className={`flex items-center justify-center ${
+                          dark ? "bg-amber-900/90" : "bg-amber-100"
+                        }`}
+                      >
+                        {(white || black) && (
+                          <span
+                            className={`size-[72%] rounded-full border-2 ${
+                              white
+                                ? "border-slate-300 bg-gradient-to-br from-slate-50 to-slate-300"
+                                : "border-slate-900 bg-gradient-to-br from-slate-700 to-slate-950"
+                            }`}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
+          </article>
         </section>
 
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Comment jouer</h2>
+        <section className="mt-10">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 className="font-display text-lg font-semibold">Comment jouer</h2>
+            <span className="font-mono text-[12px] tabular-nums text-white/35">
+              {RULES.length}
+            </span>
+          </div>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             {RULES.map((item) => (
               <article
                 key={item.step}
-                className="rounded-2xl border border-slate-200/80 bg-white/75 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.035]"
+                className="rounded-xl bg-[#101521] p-5 ring-1 ring-inset ring-white/[0.07]"
               >
-                <span className="flex size-9 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white dark:bg-white dark:text-black">
+                <span className="font-mono text-[12px] tabular-nums text-white/35">
                   {item.step}
                 </span>
-
-                <h3 className="mt-4 text-base font-semibold">{item.title}</h3>
-
-                <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-white/50">
+                <h3 className="mt-3 text-sm font-medium">{item.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-white/55">
                   {item.body}
                 </p>
               </article>
             ))}
           </div>
-
-          <p className="mt-8 text-sm text-slate-400 dark:text-white/35">
-            Envie d&apos;autre chose ?{" "}
-            <Link
-              href="/games"
-              className="font-medium text-amber-600 underline-offset-4 hover:underline dark:text-amber-300"
-            >
-              Retour au catalogue
-            </Link>
-          </p>
         </section>
-      </div>
-    </main>
+
+        <div className="mt-10 border-t border-white/[0.06] pt-6">
+          <Link
+            href="/games"
+            className="inline-flex items-center gap-2 text-sm text-white/45 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden />
+            Retour au catalogue
+          </Link>
+          <p className="mt-3 text-[11px] text-white/30">
+            Photo&nbsp;: TaurusEmerald —{" "}
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/"
+              className="underline underline-offset-2 transition-colors hover:text-white/60"
+              target="_blank"
+              rel="noreferrer"
+            >
+              CC BY-SA 4.0
+            </a>{" "}
+            (recadrée)
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }

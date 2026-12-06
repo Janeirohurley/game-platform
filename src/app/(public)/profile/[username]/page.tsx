@@ -10,6 +10,7 @@ import { ProfileGamesPanel } from "@/components/profile/profile-games-panel";
 import { ProfileAchievementsPanel } from "@/components/profile/profile-achievements-panel";
 import { ProfileActivityPanel } from "@/components/profile/profile-activity-panel";
 import { PrivateProfileNotice } from "@/components/profile/private-profile-notice";
+import Navbar from "@/components/navbar";
 
 interface PublicProfilePageProps {
   params: Promise<{ username: string }>;
@@ -63,20 +64,25 @@ export default async function PublicProfilePage({
   });
 
   return (
-    <main className="min-h-svh bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-        <GamerProfileHeader data={data} isOwner={isOwner} />
-        <ProfileStatsStrip data={data} />
-        <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_420px]">
-          <div className="space-y-6">
-            <ProfileAchievementsPanel achievements={data.achievements} />
-            <ProfileActivityPanel activity={data.activity} />
-          </div>
-          <div className="space-y-6">
-            <ProfileGamesPanel games={data.games} />
+    <div className="gaming dark min-h-screen bg-[#090B12] text-white">
+      <div className="border-b border-white/[0.06]">
+        <Navbar />
+      </div>
+      <main className="min-h-svh">
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+          <GamerProfileHeader data={data} isOwner={isOwner} />
+          <ProfileStatsStrip data={data} />
+          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_420px]">
+            <div className="space-y-6">
+              <ProfileAchievementsPanel achievements={data.achievements} />
+              <ProfileActivityPanel activity={data.activity} />
+            </div>
+            <div className="space-y-6">
+              <ProfileGamesPanel games={data.games} />
+            </div>
           </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

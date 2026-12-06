@@ -78,16 +78,21 @@ export default function WalletPageClient({
   const openDetail = useCallback((id: string) => setDetailId(id), []);
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Points</h1>
-        <p className="text-sm text-muted-foreground">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <header className="flex flex-col gap-1">
+        <span className="font-mono text-[11px] text-violet-300/80">
+          Portefeuille
+        </span>
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-white">
+          Points
+        </h1>
+        <p className="text-sm text-white/55">
           Solde, achats manuels, demandes de retrait et historique complet.
         </p>
-      </div>
+      </header>
 
       <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-        <TabsList className="w-full sm:w-auto">
+        <TabsList className="w-full justify-start gap-1 rounded-xl bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06] sm:w-auto">
           <TabsTrigger value="overview">Solde</TabsTrigger>
           <TabsTrigger value="buy">Acheter</TabsTrigger>
           <TabsTrigger value="withdraw">Retirer</TabsTrigger>
@@ -95,12 +100,19 @@ export default function WalletPageClient({
         </TabsList>
 
         <RefreshOverlay busy={refreshing} label="Mise à jour des points…">
-          <TabsContent value="overview" className="flex flex-col gap-4">
-            <Card>
+          <TabsContent
+            value="overview"
+            className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]"
+          >
+            <Card className="relative overflow-hidden">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-violet-500/10 blur-2xl"
+              />
               <CardHeader>
                 <CardDescription>Solde disponible</CardDescription>
                 <CardTitle
-                  className="text-3xl tabular-nums transition-opacity"
+                  className="font-display text-4xl font-semibold text-white tabular-nums transition-opacity"
                   aria-busy={refreshing}
                 >
                   {money(overview.balanceMinor, currency)}

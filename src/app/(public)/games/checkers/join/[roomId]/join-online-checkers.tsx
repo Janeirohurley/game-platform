@@ -106,7 +106,7 @@ export function JoinOnlineCheckers({
           <button
             type="button"
             onClick={() => beginJoin("play")}
-            className="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+            className="rounded-lg bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400"
           >
             Rejoindre comme joueur
           </button>

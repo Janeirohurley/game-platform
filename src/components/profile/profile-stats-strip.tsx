@@ -20,20 +20,20 @@ export function ProfileStatsStrip({ data }: { data: PublicGamerProfileView }) {
   return (
     <section
       aria-label="Statistiques globales"
-      className="mt-6 grid overflow-hidden rounded-2xl border border-slate-200 bg-white lg:grid-cols-[300px_1fr] dark:border-white/10 dark:bg-[#0b0f17]"
+      className="mt-6 grid overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101521] lg:grid-cols-[300px_1fr]"
     >
       {/* Niveau */}
-      <div className="flex flex-col justify-center gap-4 border-b border-slate-200 p-5 lg:border-b-0 lg:border-r dark:border-white/10">
+      <div className="flex flex-col justify-center gap-4 border-b border-white/[0.07] p-5 lg:border-b-0 lg:border-r">
         <div className="flex items-center gap-4">
           <div
             aria-hidden
-            className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-cyan-500/10 text-2xl font-bold tabular-nums text-cyan-700 ring-1 ring-inset ring-cyan-500/30 dark:text-cyan-300"
+            className="flex size-14 shrink-0 items-center justify-center font-display rounded-xl bg-violet-500/10 text-2xl font-semibold tabular-nums text-violet-300 ring-1 ring-inset ring-violet-500/30"
           >
             {data.level}
           </div>
           <div className="min-w-0">
-            <p className="text-sm text-slate-500 dark:text-white/45">Niveau</p>
-            <p className="text-lg font-semibold">Niveau {data.level}</p>
+            <p className="text-sm text-white/45">Niveau</p>
+            <p className="font-display text-lg font-semibold">Niveau {data.level}</p>
           </div>
         </div>
 
@@ -44,14 +44,14 @@ export function ProfileStatsStrip({ data }: { data: PublicGamerProfileView }) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progress}
-            className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"
+            className="h-2 w-full overflow-hidden rounded-full bg-white/10"
           >
             <div
-              className="h-full rounded-full bg-cyan-500 transition-[width] duration-500"
+              className="h-full rounded-full bg-violet-500 transition-[width] duration-500"
               style={{ width: `${progress}%` }}
             />
           </div>
-          <p className="mt-2 flex justify-between text-xs tabular-nums text-slate-500 dark:text-white/40">
+          <p className="mt-2 flex justify-between text-xs tabular-nums text-white/40">
             <span>
               {xpInLevel} / {XP_PER_LEVEL} XP
             </span>
@@ -61,13 +61,13 @@ export function ProfileStatsStrip({ data }: { data: PublicGamerProfileView }) {
       </div>
 
       {/* Indicateurs */}
-      <dl className="grid grid-cols-2 divide-slate-200 sm:grid-cols-4 sm:divide-x dark:divide-white/10">
+      <dl className="grid grid-cols-2 divide-white/[0.07] sm:grid-cols-4 sm:divide-x">
         <StatCell label="Rating" value={String(data.rating)} />
         <StatCell label="Parties jouées" value={String(data.gamesPlayed)} />
         <StatCell label="Taux de victoire" value={`${data.winRate} %`}>
           <div
             aria-hidden
-            className="mt-3 h-1 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-white/10"
+            className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/10"
           >
             <div
               className="h-full rounded-full bg-emerald-500"
@@ -91,9 +91,9 @@ function StatCell({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col justify-center border-t border-slate-200 p-5 sm:border-t-0 [&:nth-child(-n+2)]:border-t-0 dark:border-white/10">
-      <dt className="text-sm text-slate-500 dark:text-white/45">{label}</dt>
-      <dd className="mt-1 text-2xl font-semibold tabular-nums">{value}</dd>
+    <div className="flex flex-col justify-center border-t border-white/[0.07] p-5 sm:border-t-0 [&:nth-child(-n+2)]:border-t-0">
+      <dt className="text-sm text-white/45">{label}</dt>
+      <dd className="font-display mt-1 text-2xl font-semibold tabular-nums text-white">{value}</dd>
       {children}
     </div>
   );

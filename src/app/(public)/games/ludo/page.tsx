@@ -2,16 +2,17 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { ArrowLeft, Clock, Users } from "lucide-react";
 
 import { auth } from "@/lib/auth";
 import { getGameBySlug } from "@/lib/games/registry";
-import Navbar from "@/components/navbar";
+import { GamePageHeader } from "../game-page-header";
 import { LudoEntryActions } from "./ludo-entry-actions";
 
 /**
  * Les chiffres viennent du registre, pas d'une phrase écrite à la main : si
  * le jeu passe à 6 joueurs, la description et la fiche suivent sans qu'on y
- * touche. (L'ancienne phrase figée disait « 2 à 4 joueurs ».)
+ * touche.
  */
 export function generateMetadata(): Metadata {
   const game = getGameBySlug("ludo");
@@ -41,10 +42,18 @@ const RULES = [
   },
 ];
 
+function LiveDot() {
+  return (
+    <span className="relative inline-flex size-1.5 shrink-0">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/50 [animation-duration:2.4s]" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
+    </span>
+  );
+}
+
 /**
  * Les sièges autour de la table : un point par place possible. Points pleins
  * = minimum de joueurs, cercles vides = places en option jusqu'au maximum.
- * Même motif que dans le catalogue des jeux.
  */
 function Seats({ min, max }: { min: number; max: number }) {
   const shown = Math.min(max, 8);
@@ -57,26 +66,28 @@ function Seats({ min, max }: { min: number; max: number }) {
             key={index}
             className={[
               "size-2 rounded-full",
-              index < min
-                ? "bg-zinc-900 dark:bg-zinc-100"
-                : "border border-zinc-400 dark:border-zinc-500",
+              index < min ? "bg-white/80" : "border border-white/20",
             ].join(" ")}
           />
         ))}
       </span>
 
-      <span className="tabular-nums">
+      <span className="font-mono text-[12px] tabular-nums text-white/60">
         {min === max ? min : `${min} à ${max}`} joueurs
       </span>
     </span>
   );
 }
 
-/**
- * Page d'entrée de Ludo : de quoi décider vite (fiche du jeu, règles en trois
- * lignes) et les deux façons de jouer, en ligne ou en local, dans
- * `LudoEntryActions`. Le flux de création de salle reste dans ce composant.
- */
+const SPECS = [
+  { label: "Plateau", value: "Une couleur et quatre pions par joueur, un seul dé." },
+  { label: "Durée", value: DURATION },
+  {
+    label: "En local",
+    value: "Tous sur le même écran, sur un plateau en 3D.",
+  },
+];
+
 export default async function LudoPage() {
   const game = getGameBySlug("ludo");
   if (!game) return null;
@@ -84,134 +95,188 @@ export default async function LudoPage() {
   const session = await auth.api.getSession({ headers: await headers() });
 
   return (
-    <main className="relative isolate min-h-screen overflow-x-clip bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      {/* Le plateau, en silhouette derrière la page : décor pur (alt vide,
-          masqué aux lecteurs d'écran). Niveaux de gris et faible opacité pour
-          rester un fantôme, et un masque radial qui estompe tous les bords :
-          aucun rectangle d'image ne se devine, et le texte garde un contraste
-          confortable. Le centre du masque est à droite, côté vide de la page. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-184 mask-[radial-gradient(ellipse_60%_72%_at_78%_38%,#000_18%,transparent_76%)]"
-      >
-        <Image
-          src="/ludo.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-[75%_40%] opacity-[.16]  contrast-125 sm:opacity-[.2] dark:opacity-[.24]"
-        />
-      </div>
+    <div className="min-h-screen bg-[#090B12] text-white">
+      <GamePageHeader />
 
-      <Navbar />
-
-      <div className="mx-auto max-w-6xl px-4 pb-24 pt-8 sm:px-6 lg:px-8">
-        <nav aria-label="Fil d'Ariane">
-          <ol className="flex items-center gap-2 text-sm text-zinc-500 dark:text-zinc-400">
+      <main className="mx-auto max-w-[1200px] px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <nav aria-label="Fil d'Ariane" className="text-[13px]">
+          <ol className="flex items-center gap-2 text-white/45">
             <li>
               <Link
                 href="/games"
-                className="underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:hover:text-white"
+                className="transition-colors hover:text-white"
               >
                 Jeux
               </Link>
             </li>
-            <li aria-hidden>/</li>
-            <li aria-current="page" className="text-zinc-950 dark:text-white">
+            <li aria-hidden className="text-white/25">
+              /
+            </li>
+            <li aria-current="page" className="text-white/70">
               {game.title}
             </li>
           </ol>
         </nav>
 
-        <div className="mt-8 max-w-xl">
-          <div>
-            <h1 className="font-(family-name:--font-playwrite) text-5xl font-normal tracking-tight sm:text-6xl">
-              {game.title}
-            </h1>
+        <section className="mt-6">
+          <article className="overflow-hidden rounded-2xl bg-[#101521] ring-1 ring-inset ring-white/[0.07]">
+            <div className="grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+              <div className="order-2 flex flex-col justify-between gap-6 p-5 sm:p-7 lg:order-1 lg:p-8">
+                <div>
+                  <p className="flex items-center gap-2 text-[11px] font-medium">
+                    {game.playableOnline ? (
+                      <>
+                        <LiveDot />
+                        <span className="text-emerald-300/90">En ligne</span>
+                      </>
+                    ) : (
+                      <span className="text-white/45">Bientôt</span>
+                    )}
+                    <span className="text-white/25" aria-hidden>
+                      ·
+                    </span>
+                    <span className="font-mono text-white/45">
+                      {game.category}
+                    </span>
+                  </p>
 
-            <p className="mt-5 max-w-prose text-base leading-7 text-zinc-600 dark:text-zinc-400">
-              {game.description} Sors tes pions de la base, évite les captures
-              et sois le premier à rentrer les quatre pions à la maison.
-            </p>
+                  <h1 className="mt-4 font-display text-4xl font-semibold leading-none tracking-normal sm:text-5xl">
+                    {game.title}
+                  </h1>
 
-            {/* Actions : jouer en ligne ou en local */}
-            <div className="mt-8">
-              <LudoEntryActions
-                signedIn={Boolean(session?.user)}
-                playableOnline={game.playableOnline}
-              />
+                  <p className="mt-3 max-w-md text-sm leading-6 text-white/60">
+                    {game.description} Sors tes pions de la base, évite les
+                    captures et sois le premier à rentrer les quatre pions à la
+                    maison.
+                  </p>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-white/45">
+                    <span className="flex items-center gap-1.5">
+                      <Users
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      <span className="font-mono tabular-nums">
+                        {game.minPlayers === game.maxPlayers
+                          ? game.minPlayers
+                          : `${game.minPlayers} à ${game.maxPlayers}`}{" "}
+                        joueurs
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Clock
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      {DURATION}
+                    </span>
+                  </div>
+                </div>
+
+                <LudoEntryActions
+                  signedIn={Boolean(session?.user)}
+                  playableOnline={game.playableOnline}
+                />
+              </div>
+
+              <div className="relative order-1 min-h-[220px] overflow-hidden bg-[#090B12] lg:order-2 lg:min-h-[340px]">
+                <Image
+                  src="/covers/ludo.jpg"
+                  alt=""
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 55vw"
+                  className="object-cover"
+                />
+              </div>
             </div>
+          </article>
+        </section>
 
-            {/* Fiche du jeu, comme le dos d'une boîte */}
-            <dl className="mt-10 divide-y divide-zinc-200 border-y border-zinc-200 text-sm dark:divide-white/10 dark:border-white/10">
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt className="text-zinc-500 dark:text-zinc-400">Joueurs</dt>
-                <dd>
-                  <Seats min={game.minPlayers} max={game.maxPlayers} />
-                </dd>
-              </div>
-
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt className="text-zinc-500 dark:text-zinc-400">Plateau</dt>
-                <dd>Une couleur et quatre pions par joueur, un seul dé.</dd>
-              </div>
-
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt className="text-zinc-500 dark:text-zinc-400">Durée</dt>
-                <dd>{DURATION}</dd>
-              </div>
-
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt className="text-zinc-500 dark:text-zinc-400">En ligne</dt>
-                <dd>
-                  {game.playableOnline
-                    ? "Salles en temps réel. Le serveur tire le dé."
-                    : "Pas encore disponible."}
-                </dd>
-              </div>
-
-              <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-4 py-3">
-                <dt className="text-zinc-500 dark:text-zinc-400">En local</dt>
-                <dd>Tous sur le même écran, sur un plateau en 3D.</dd>
-              </div>
-            </dl>
+        <section className="mt-10">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 className="font-display text-lg font-semibold">Comment jouer</h2>
+            <span className="font-mono text-[12px] tabular-nums text-white/35">
+              {RULES.length}
+            </span>
           </div>
 
-        </div>
-
-        {/* Règles : c'est une vraie suite d'étapes, d'où la numérotation */}
-        <section
-          aria-labelledby="regles"
-          className="mt-20 grid gap-6 border-t border-zinc-200 pt-10 lg:grid-cols-[14rem_minmax(0,1fr)] dark:border-white/10"
-        >
-          <h2 id="regles" className="text-xl font-semibold tracking-tight">
-            Comment jouer
-          </h2>
-
-          <ol className="divide-y divide-zinc-200 border-y border-zinc-200 dark:divide-white/10 dark:border-white/10">
+          <div className="grid gap-3 sm:grid-cols-3">
             {RULES.map((rule, index) => (
-              <li
+              <article
                 key={rule.title}
-                className="grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-4 gap-y-1 py-5 sm:grid-cols-[2.5rem_13rem_minmax(0,1fr)] sm:gap-x-6"
+                className="rounded-xl bg-[#101521] p-5 ring-1 ring-inset ring-white/[0.07]"
               >
-                <span
-                  aria-hidden
-                  className="font-(family-name:--font-playwrite) text-2xl leading-none text-zinc-400 dark:text-zinc-500"
-                >
+                <span className="font-mono text-[12px] tabular-nums text-white/35">
                   {index + 1}
                 </span>
-
-                <h3 className="text-base font-semibold">{rule.title}</h3>
-
-                <p className="col-start-2 text-sm leading-6 text-zinc-600 sm:col-start-3 dark:text-zinc-400">
+                <h3 className="mt-3 text-sm font-medium">{rule.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-white/55">
                   {rule.body}
                 </p>
-              </li>
+              </article>
             ))}
-          </ol>
+          </div>
         </section>
-      </div>
-    </main>
+
+        <section className="mt-10">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 className="font-display text-lg font-semibold">Fiche du jeu</h2>
+          </div>
+
+          <dl className="overflow-hidden rounded-xl bg-[#101521] text-sm ring-1 ring-inset ring-white/[0.07]">
+            <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 border-b border-white/[0.06] px-5 py-3.5">
+              <dt className="text-[12px] text-white/45">Joueurs</dt>
+              <dd>
+                <Seats min={game.minPlayers} max={game.maxPlayers} />
+              </dd>
+            </div>
+
+            {SPECS.map((spec) => (
+              <div
+                key={spec.label}
+                className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 border-b border-white/[0.06] px-5 py-3.5 last:border-b-0"
+              >
+                <dt className="text-[12px] text-white/45">{spec.label}</dt>
+                <dd className="text-white/70">{spec.value}</dd>
+              </div>
+            ))}
+
+            <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 px-5 py-3.5">
+              <dt className="text-[12px] text-white/45">En ligne</dt>
+              <dd className="text-white/70">
+                {game.playableOnline
+                  ? "Salles en temps réel. Le serveur tire le dé."
+                  : "Pas encore disponible."}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <div className="mt-10 border-t border-white/[0.06] pt-6">
+          <Link
+            href="/games"
+            className="inline-flex items-center gap-2 text-sm text-white/45 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden />
+            Retour au catalogue
+          </Link>
+          <p className="mt-3 text-[11px] text-white/30">
+            Photo&nbsp;: Adib —{" "}
+            <a
+              href="https://creativecommons.org/licenses/by-sa/4.0/"
+              className="underline underline-offset-2 transition-colors hover:text-white/60"
+              target="_blank"
+              rel="noreferrer"
+            >
+              CC BY-SA 4.0
+            </a>{" "}
+            (recadrée)
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }

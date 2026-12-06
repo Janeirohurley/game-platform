@@ -218,7 +218,7 @@ export default function ProfilePageClient({ data }: Props) {
 
   if (isPending && !liveSession) {
     return (
-      <main className="min-h-svh bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+      <main className="min-h-svh bg-[#090B12] text-white">
         <div className="mx-auto flex min-h-svh max-w-6xl items-center justify-center px-6">
           <div className="text-sm text-white/45">Loading profile...</div>
         </div>
@@ -229,7 +229,7 @@ export default function ProfilePageClient({ data }: Props) {
   const games = listGames();
 
   return (
-    <main className="min-h-svh bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+    <main className="min-h-svh bg-[#090B12] text-white">
       <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
         <GamerProfileHeader data={data} isOwner />
         <ProfileStatsStrip data={data} />
@@ -250,7 +250,7 @@ export default function ProfilePageClient({ data }: Props) {
               className={[
                 "border-b-2 px-4 py-3 text-sm font-medium transition",
                 tab === value
-                  ? "border-cyan-500 text-slate-950 dark:text-white"
+                  ? "border-violet-500 text-white"
                   : "border-transparent text-slate-500 hover:text-slate-950 dark:text-white/45 dark:hover:text-white",
               ].join(" ")}
             >
@@ -270,7 +270,7 @@ export default function ProfilePageClient({ data }: Props) {
               <ProfileGamesPanel games={data.games} />
 
               <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-white/[0.025]">
-                <h2 className="text-xs uppercase tracking-[0.16em] text-slate-400 dark:text-white/30">
+                <h2 className="text-[12px] font-medium text-white/40">
                   Compte
                 </h2>
                 <div className="mt-4 space-y-3">

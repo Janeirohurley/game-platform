@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Globe02Icon, JoystickIcon } from "@hugeicons/core-free-icons";
+import { Globe, Joystick } from "lucide-react";
 
 interface LudoEntryActionsProps {
   signedIn: boolean;
@@ -19,33 +18,33 @@ export function LudoEntryActions({ signedIn, playableOnline }: LudoEntryActionsP
   const [joining, setJoining] = useState(false);
 
   return (
-    <div className="mt-8">
+    <div>
       <div className="flex flex-wrap items-center gap-3">
         {playableOnline && (
           <Link
             href={signedIn ? "/games/ludo/play" : "/sign-in?callbackUrl=%2Fgames%2Fludo%2Fplay"}
             onClick={() => setJoining(true)}
-            className="flex h-12 items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-500"
+            className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
           >
-            <HugeiconsIcon icon={Globe02Icon} size={17} strokeWidth={1.8} />
+            <Globe className="size-4" strokeWidth={1.5} aria-hidden />
             {joining ? "Chargement…" : "Jouer en ligne"}
           </Link>
         )}
 
         <Link
           href="/games/ludo/local"
-          className="flex h-12 items-center gap-2 rounded-xl bg-slate-950 px-6 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
+          className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-white/[0.05] px-4 text-sm font-medium text-white ring-1 ring-inset ring-white/[0.06] outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-violet-400"
         >
-          <HugeiconsIcon icon={JoystickIcon} size={17} strokeWidth={1.8} />
+          <Joystick className="size-4" strokeWidth={1.5} aria-hidden />
           Jouer en local
         </Link>
-
-        {!signedIn && playableOnline && (
-          <p className="text-xs text-slate-400 dark:text-white/35">
-            Connecte-toi pour créer une room en ligne
-          </p>
-        )}
       </div>
+
+      {!signedIn && playableOnline && (
+        <p className="mt-3 text-[12px] text-white/35">
+          Connecte-toi pour créer une room en ligne
+        </p>
+      )}
     </div>
   );
 }

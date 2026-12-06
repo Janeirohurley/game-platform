@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 /** Local 3D chess: two players or the browser-hosted Stockfish engine. */
 export default function ChessLocalPage() {
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+    <main className="gaming dark relative min-h-screen overflow-x-hidden bg-[#090B12] text-white">
       <GameUniverseBackground />
 
       <div className="relative z-20">

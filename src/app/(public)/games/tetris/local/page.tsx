@@ -14,7 +14,7 @@ export default function TetrisLocalPage() {
   // Même garde que le reste du catalogue : un jeu « coming-soon » n'est pas jouable.
   if (!isGameLive("tetris")) {
     return (
-      <main className="relative min-h-screen bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+      <main className="gaming dark relative min-h-screen bg-[#090B12] text-white">
         <div className="relative z-20">
           <Navbar />
           <p className="mx-auto max-w-3xl px-4 py-16 text-sm text-slate-500">
@@ -29,7 +29,7 @@ export default function TetrisLocalPage() {
   }
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+    <main className="gaming dark relative min-h-screen overflow-x-hidden bg-[#090B12] text-white">
       <GameUniverseBackground />
 
       <div className="relative z-20">

@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 /** Local two-player Checkers: both players share this screen. */
 export default function CheckersLocalPage() {
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
+    <main className="gaming dark relative min-h-screen overflow-x-hidden bg-[#090B12] text-white">
       <GameUniverseBackground />
 
       <div className="relative z-20">

@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 const PAGE_BG =
-  "bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white";
+  "bg-[#090B12] text-white";
 
 /**
  * Une table de n joueurs : n points pleins, un point par siège. Même motif que
@@ -36,7 +36,7 @@ function TableSize({ players }: { players: number }) {
         {Array.from({ length: Math.min(players, 8) }, (_, index) => (
           <span
             key={index}
-            className="size-2 rounded-full bg-zinc-900 dark:bg-zinc-100"
+            className="size-2 rounded-full bg-white"
           />
         ))}
       </span>
@@ -50,7 +50,7 @@ export default async function LudoPlayOnlinePage() {
 
   if (!isGamePlayableOnline("ludo")) {
     return (
-      <main className={`min-h-screen ${PAGE_BG}`}>
+      <main className={`gaming dark min-h-screen ${PAGE_BG}`}>
         <Navbar />
 
         <div className="mx-auto w-full max-w-2xl px-4 pb-20 pt-16 sm:px-6">
@@ -72,10 +72,10 @@ export default async function LudoPlayOnlinePage() {
   const allowedPlayerCounts = tablePlayerCounts("ludo");
 
   const button =
-    "inline-flex h-11 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700";
+    "inline-flex h-11 items-center justify-center rounded-md px-5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400";
 
   return (
-    <main className={`relative isolate min-h-screen overflow-x-clip ${PAGE_BG}`}>
+    <main className={`gaming dark relative isolate min-h-screen overflow-x-clip ${PAGE_BG}`}>
       {/* Le plateau en silhouette derrière l'en-tête, comme sur la page du
           jeu : décor pur, niveaux de gris, faible opacité, bords estompés par
           un masque. Il s'arrête avant la liste des parties pour ne pas
@@ -85,7 +85,7 @@ export default async function LudoPlayOnlinePage() {
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-136 mask-[radial-gradient(ellipse_60%_75%_at_78%_32%,#000_18%,transparent_76%)]"
       >
         <Image
-          src="/ludo.jpg"
+          src="/covers/ludo.jpg"
           alt=""
           fill
           priority
@@ -102,7 +102,7 @@ export default async function LudoPlayOnlinePage() {
             <li>
               <Link
                 href="/games"
-                className="underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:hover:text-white"
+                className="underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 dark:hover:text-white"
               >
                 Jeux
               </Link>
@@ -111,7 +111,7 @@ export default async function LudoPlayOnlinePage() {
             <li>
               <Link
                 href="/games/ludo"
-                className="underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 dark:hover:text-white"
+                className="underline-offset-4 hover:text-zinc-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-400 dark:hover:text-white"
               >
                 Ludo
               </Link>
@@ -139,14 +139,14 @@ export default async function LudoPlayOnlinePage() {
             <div className="mt-6 flex flex-wrap gap-2.5">
               <a
                 href="#parties"
-                className={`${button} bg-emerald-700 text-white hover:bg-emerald-800`}
+                className={`${button} bg-violet-500 text-white hover:bg-violet-400`}
               >
                 Voir les parties
               </a>
 
               <a
                 href="#creer"
-                className={`${button} border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-50 dark:border-white/15 dark:bg-transparent dark:text-white dark:hover:bg-white/10`}
+                className={`${button} border border-white/15 bg-transparent text-white hover:bg-white/10`}
               >
                 Créer une partie
               </a>

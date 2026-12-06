@@ -16,45 +16,14 @@ import GameUniverseBackground from "@/components/game-universe-background";
 import Dice from "@/components/dice";
 import Image from "next/image";
 import { socialLinks } from "@/lib/social-config";
-type Community = {
-  name: string;
-  description: string;
-  members: number;
-  category: string;
-  accent: string;
+import { listGames } from "@/lib/games/registry";
+const categoryCopy: Record<string, string> = {
+  Board: "Jeux de plateau intemporels, en local ou en ligne.",
+  Strategy: "Des duels où chaque coup compte.",
+  Arcade: "Parties rapides et rejouabilité immédiate.",
+  Action: "Rythme soutenu et réflexes.",
+  Puzzle: "Logique, résolution et défis cérébraux.",
 };
-
-const communities: Community[] = [
-  {
-    name: "Arcade Players",
-    description: "Fast matches, quick rematches and competitive arcade games.",
-    members: 1284,
-    category: "Arcade",
-    accent: "text-cyan-600 dark:text-cyan-300",
-  },
-  {
-    name: "Strategy Lab",
-    description: "Discuss tactics, challenge players and improve your game.",
-    members: 846,
-    category: "Strategy",
-    accent: "text-violet-600 dark:text-violet-300",
-  },
-  {
-    name: "Racing League",
-    description: "Find opponents, compare times and organize racing sessions.",
-    members: 692,
-    category: "Racing",
-    accent: "text-orange-600 dark:text-orange-300",
-  },
-  {
-    name: "Puzzle House",
-    description:
-      "Share solutions and compete against players who love puzzles.",
-    members: 518,
-    category: "Puzzle",
-    accent: "text-emerald-600 dark:text-emerald-300",
-  },
-];
 
 const dicePalettes = [
   {
@@ -75,6 +44,41 @@ const dicePalettes = [
 ];
 
 export default function CommunityPage() {
+  const games = listGames();
+  const categories = Array.from(new Set(games.map((game) => game.category)));
+  const onlineCount = games.filter((game) => game.playableOnline).length;
+
+  const communities = categories.map((category) => ({
+    category,
+    name: category,
+    description:
+      categoryCopy[category] ?? "Découvrez les jeux de cette catégorie.",
+    count: games.filter((game) => game.category === category).length,
+  }));
+
+  const stats = [
+    {
+      icon: GameController02Icon,
+      label: "Jeux disponibles",
+      value: String(games.length),
+    },
+    {
+      icon: Wifi01Icon,
+      label: "Jouables en ligne",
+      value: String(onlineCount),
+    },
+    {
+      icon: MapsGlobal01Icon,
+      label: "Catégories",
+      value: String(categories.length),
+    },
+    {
+      icon: GameController02Icon,
+      label: "Modes de jeu",
+      value: "2",
+    },
+  ];
+
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
       <GameUniverseBackground />
@@ -138,7 +142,7 @@ export default function CommunityPage() {
                 href="#communities"
                 className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 px-5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-white dark:border-white/10 dark:text-white/75 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"
               >
-                Browse communities
+                Voir les catégories
               </a>
             </div>
           </div>
@@ -149,38 +153,7 @@ export default function CommunityPage() {
           <div className="relative flex overflow-hidden">
             <div className="flex min-w-max animate-[community-marquee_32s_linear_infinite]">
               {[...Array(2)].flatMap((_, copyIndex) =>
-                [
-                  {
-                    icon: UserGroupIcon,
-                    label: "Total members",
-                    value: "1,348",
-                  },
-                  {
-                    icon: Wifi01Icon,
-                    label: "Online members",
-                    value: "443",
-                  },
-                  {
-                    icon: GameController02Icon,
-                    label: "Active matches",
-                    value: "128",
-                  },
-                  {
-                    icon: GameController02Icon,
-                    label: "Public games",
-                    value: "24",
-                  },
-                  {
-                    icon: UserGroupIcon,
-                    label: "Communities",
-                    value: "36",
-                  },
-                  {
-                    icon: MapsGlobal01Icon,
-                    label: "Countries",
-                    value: "42",
-                  },
-                ].map((stat, index) => (
+                stats.map((stat, index) => (
                   <div
                     key={`${copyIndex}-${stat.label}-${index}`}
                     className="flex shrink-0 items-center gap-3  px-6 py-5 dark:border-white/10 sm:px-8"
@@ -230,16 +203,16 @@ export default function CommunityPage() {
           className="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8"
         >
           <div className="mb-8 max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-[0.15em] text-slate-400 dark:text-white/30">
-              Find your group
+            <p className="text-sm font-medium text-slate-400 dark:text-white/40">
+              Trouver votre groupe
             </p>
 
             <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Communities
+              Pôles de jeu
             </h2>
 
             <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-white/40">
-              Join players around the games and play styles you enjoy.
+              Parcourez les catégories du catalogue et trouvez votre style de jeu.
             </p>
           </div>
 
@@ -248,7 +221,7 @@ export default function CommunityPage() {
               <article key={community.name} className="">
                 <div className="flex items-start justify-between">
                   <span
-                    className={`text-xs font-medium uppercase tracking-[0.14em] ${community.accent}`}
+                    className={`text-xs font-medium text-violet-300`}
                   >
                     {community.category}
                   </span>
@@ -271,19 +244,19 @@ export default function CommunityPage() {
 
                 <div className="mt-5 flex items-center gap-2 text-xs text-slate-400 dark:text-white/30">
                   <HugeiconsIcon
-                    icon={UserGroupIcon}
+                    icon={GameController02Icon}
                     size={14}
                     strokeWidth={1.6}
                   />
-                  {community.members.toLocaleString()} members
+                  {community.count} {community.count > 1 ? "jeux" : "jeu"}
                 </div>
 
-                <button
-                  type="button"
-                  className="mt-5 text-sm font-medium text-slate-700 transition hover:text-slate-950 dark:text-white/65 dark:hover:text-white"
+                <Link
+                  href="/games"
+                  className="mt-5 inline-block text-sm font-medium text-slate-700 transition hover:text-slate-950 dark:text-white/65 dark:hover:text-white"
                 >
-                  Join community →
-                </button>
+                  Explorer →
+                </Link>
               </article>
             ))}
           </div>

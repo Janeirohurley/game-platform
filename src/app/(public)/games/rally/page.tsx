@@ -1,11 +1,10 @@
 import Image from "next/image";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Globe02Icon, JoystickIcon, TimeIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import { ArrowLeft, Clock, Globe, Joystick, Users } from "lucide-react";
 
 import { getGameBySlug } from "@/lib/games/registry";
-import Navbar from "@/components/navbar";
+import { GamePageHeader } from "../game-page-header";
 
 export const metadata: Metadata = {
   title: "Rally | Game Arena",
@@ -31,107 +30,175 @@ const RULES = [
   },
 ];
 
+function LiveDot() {
+  return (
+    <span className="relative inline-flex size-1.5 shrink-0">
+      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/50 [animation-duration:2.4s]" />
+      <span className="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
+    </span>
+  );
+}
+
 /** Rally entry page — one mode, so it leads straight to the table. */
 export default function RallyPage() {
   const game = getGameBySlug("rally");
   if (!game) return null;
 
   return (
-    <main className="relative isolate min-h-screen overflow-x-clip bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-184 mask-[radial-gradient(ellipse_60%_72%_at_78%_38%,#000_18%,transparent_76%)]"
-      >
-        <Image
-          src="/Rally.jpg"
-          alt=""
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-[75%_40%] opacity-[.16] contrast-125 sm:opacity-[.2] dark:opacity-[.24]"
-        />
-      </div>
+    <div className="min-h-screen bg-[#090B12] text-white">
+      <GamePageHeader />
 
-      <div className="relative z-20">
-        <Navbar />
+      <main className="mx-auto max-w-[1200px] px-4 pb-20 pt-6 sm:px-6 lg:px-8">
+        <nav aria-label="Fil d'Ariane" className="text-[13px]">
+          <ol className="flex items-center gap-2 text-white/45">
+            <li>
+              <Link
+                href="/games"
+                className="transition-colors hover:text-white"
+              >
+                Jeux
+              </Link>
+            </li>
+            <li aria-hidden className="text-white/25">
+              /
+            </li>
+            <li aria-current="page" className="text-white/70">
+              {game.title}
+            </li>
+          </ol>
+        </nav>
 
-        <section className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
-          <div className="max-w-xl">
-              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-600 dark:text-orange-300">
-                <HugeiconsIcon icon={TimeIcon} size={14} strokeWidth={1.8} />
-                {game.category} · 5–10 min par partie
-              </p>
+        <section className="mt-6">
+          <article className="overflow-hidden rounded-2xl bg-[#101521] ring-1 ring-inset ring-white/[0.07]">
+            <div className="grid lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+              <div className="order-2 flex flex-col justify-between gap-6 p-5 sm:p-7 lg:order-1 lg:p-8">
+                <div>
+                  <p className="flex items-center gap-2 text-[11px] font-medium">
+                    {game.playableOnline ? (
+                      <>
+                        <LiveDot />
+                        <span className="text-emerald-300/90">En ligne</span>
+                      </>
+                    ) : (
+                      <span className="text-white/45">Bientôt</span>
+                    )}
+                    <span className="text-white/25" aria-hidden>
+                      ·
+                    </span>
+                    <span className="font-mono text-white/45">
+                      {game.category}
+                    </span>
+                  </p>
 
-              <h1 className="mt-4 font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-                {game.title}
-              </h1>
+                  <h1 className="mt-4 font-display text-4xl font-semibold leading-none tracking-normal sm:text-5xl">
+                    {game.title}
+                  </h1>
 
-              <p className="mt-5 max-w-xl text-sm leading-6 text-slate-500 sm:text-base sm:leading-7 dark:text-white/50">
-                {game.description}
-              </p>
+                  <p className="mt-3 max-w-md text-sm leading-6 text-white/60">
+                    {game.description}
+                  </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-white/40">
-                <span className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={UserGroupIcon} size={15} strokeWidth={1.6} />
-                  Solo ou à deux en ligne
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <HugeiconsIcon icon={JoystickIcon} size={15} strokeWidth={1.6} />
-                  Souris, clavier ou tactile
-                </span>
+                  <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-white/45">
+                    <span className="flex items-center gap-1.5">
+                      <Users
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      Solo ou à deux en ligne
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Joystick
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      Souris, clavier ou tactile
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <Clock
+                        className="size-3.5"
+                        strokeWidth={1.5}
+                        aria-hidden
+                      />
+                      5–10 min
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    href="/games/rally/play"
+                    className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
+                  >
+                    <Globe className="size-4" strokeWidth={1.5} aria-hidden />
+                    Jouer en ligne
+                  </Link>
+
+                  <Link
+                    href="/games/rally/local"
+                    className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-white/[0.05] px-4 text-sm font-medium text-white ring-1 ring-inset ring-white/[0.06] outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-violet-400"
+                  >
+                    <Joystick
+                      className="size-4"
+                      strokeWidth={1.5}
+                      aria-hidden
+                    />
+                    Solo contre l&apos;ordinateur
+                  </Link>
+                </div>
               </div>
 
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/games/rally/play"
-                  className="inline-flex h-12 items-center gap-2 rounded-xl bg-emerald-600 px-6 text-sm font-semibold text-white transition hover:bg-emerald-500"
-                >
-                  <HugeiconsIcon icon={Globe02Icon} size={17} strokeWidth={1.8} />
-                  Jouer en ligne
-                </Link>
-
-                <Link
-                  href="/games/rally/local"
-                  className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#d9553a] px-6 text-sm font-semibold text-white transition hover:bg-[#c24b32]"
-                >
-                  <HugeiconsIcon icon={JoystickIcon} size={17} strokeWidth={1.8} />
-                  Solo contre l&apos;ordinateur
-                </Link>
+              <div className="relative order-1 min-h-[220px] overflow-hidden bg-[#090B12] lg:order-2 lg:min-h-[340px]">
+                <Image
+                  src="/Rally.jpg"
+                  alt=""
+                  fill
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 55vw"
+                  className="object-cover"
+                />
               </div>
-          </div>
+            </div>
+          </article>
         </section>
 
-        <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Comment jouer</h2>
+        <section className="mt-10">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 className="font-display text-lg font-semibold">Comment jouer</h2>
+            <span className="font-mono text-[12px] tabular-nums text-white/35">
+              {RULES.length}
+            </span>
+          </div>
 
-          <div className="mt-6 grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             {RULES.map((item) => (
               <article
                 key={item.step}
-                className="rounded-2xl border border-slate-200/80 bg-white/75 p-5 backdrop-blur-xl dark:border-white/10 dark:bg-white/[0.035]"
+                className="rounded-xl bg-[#101521] p-5 ring-1 ring-inset ring-white/[0.07]"
               >
-                <span className="flex size-9 items-center justify-center rounded-xl bg-slate-950 text-sm font-bold text-white dark:bg-white dark:text-black">
+                <span className="font-mono text-[12px] tabular-nums text-white/35">
                   {item.step}
                 </span>
-                <h3 className="mt-4 text-base font-semibold">{item.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-white/50">
+                <h3 className="mt-3 text-sm font-medium">{item.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-white/55">
                   {item.body}
                 </p>
               </article>
             ))}
           </div>
-
-          <p className="mt-8 text-sm text-slate-400 dark:text-white/35">
-            Envie d&apos;autre chose ?{" "}
-            <Link
-              href="/games"
-              className="font-medium text-orange-600 underline-offset-4 hover:underline dark:text-orange-300"
-            >
-              Retour au catalogue
-            </Link>
-          </p>
         </section>
-      </div>
-    </main>
+
+        <div className="mt-10 border-t border-white/[0.06] pt-6">
+          <Link
+            href="/games"
+            className="inline-flex items-center gap-2 text-sm text-white/45 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden />
+            Retour au catalogue
+          </Link>
+        </div>
+      </main>
+    </div>
   );
 }
