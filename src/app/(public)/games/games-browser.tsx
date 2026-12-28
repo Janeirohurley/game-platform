@@ -6,15 +6,14 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
+import { BoxFace, BOX_SIZE } from "@/components/game-box";
 import {
   availableFilters,
-  boxColors,
   buildShelves,
   filterGames,
   SHELVES_FROM,
@@ -23,7 +22,6 @@ import {
 import {
   CATEGORY_LABELS,
   gameName,
-  playersLabel,
   type GameEntry,
 } from "@/lib/games/registry";
 import { cn } from "cn";
@@ -34,7 +32,6 @@ const LILITA = "font-(family-name:--font-lilita)";
 
 /** Every size of a box follows `--box`, its width. Phones show 3.5 boxes. */
 const BOX_WIDTH = "[--box:calc((100vw-3.25rem)/3.5)]";
-const BOX_SIZE = "h-[calc(var(--box)*1.22)] w-(--box) shrink-0";
 
 function GameBox({
   game,
@@ -47,7 +44,6 @@ function GameBox({
   onOpen: () => void;
   onClose: () => void;
 }) {
-  const { box, ink } = boxColors(game);
   const name = gameName(game);
   const live = game.status === "live";
 
@@ -59,61 +55,17 @@ function GameBox({
       onClick={onOpen}
       onFocus={onOpen}
       onBlur={onClose}
-      style={{ "--color": box, color: ink } as CSSProperties}
       className={cn(
         BOX_SIZE,
         "relative flex snap-start rounded-lg outline-4 outline-offset-6 transition-[translate,outline-color] duration-200 motion-reduce:transition-none",
         open ? "z-10 -translate-y-3 outline-[#ffd54a]" : "outline-transparent",
       )}
     >
-      <div
-        aria-hidden
-        className="w-[9%] bg-[color-mix(in_srgb,var(--color),#000_45%)] [clip-path:polygon(0_5%,100%_0,100%_100%,0_100%)]"
-      />
-
-      <div className="relative flex min-w-0 flex-1 flex-col items-center justify-between rounded-r-md bg-(--color) bg-[linear-gradient(135deg,#ffffff38,transparent_45%,#0000001f)] px-[5%] pb-[6%] pt-[7%] shadow-[4px_4px_10px_#14102b55]">
-        <h3
-          className={cn(
-            LILITA,
-            "line-clamp-2 max-w-full text-center leading-[1.05] wrap-anywhere",
-            name.length > 11
-              ? "text-[calc(var(--box)*0.118)]"
-              : "text-[calc(var(--box)*0.155)]",
-          )}
-        >
-          {name}
-        </h3>
-
-        <div className="relative my-[4%] min-h-0 w-full flex-1">
-          {game.art ? (
-            <Image
-              src={game.art}
-              alt=""
-              fill
-              sizes="180px"
-              className="object-contain"
-            />
-          ) : (
-            <span
-              aria-hidden
-              className={cn(
-                LILITA,
-                "grid h-full place-items-center text-[calc(var(--box)*0.36)] leading-none opacity-45",
-              )}
-            >
-              {game.icon ?? name.slice(0, 2).toUpperCase()}
-            </span>
-          )}
-        </div>
-
-        <p className="w-full whitespace-nowrap rounded-full bg-[#14102b]/75 py-[2.5%] text-center text-[max(10.5px,calc(var(--box)*0.072))] font-medium leading-tight text-white">
-          {live ? playersLabel(game) : "Bientôt"}
-        </p>
-      </div>
+      <BoxFace game={game} />
 
       {live && (
         <Link
-          href={`/games/${game.slug}`}
+          href={`/games/${game.slug}/prepare`}
           aria-label={`Jouer : ${name}`}
           className={cn(
             "absolute inset-0 flex items-end pb-[7%] pl-[13%] pr-[4%] outline-none transition-opacity motion-reduce:transition-none",

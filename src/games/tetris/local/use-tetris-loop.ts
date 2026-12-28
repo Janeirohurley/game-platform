@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useDocumentVisible } from "@/hooks/use-document-visible";
+import { useLocalLaunch } from "@/lib/games/launch";
 import { clearGameState, loadGameState, saveGameState } from "@/lib/games/persistence";
+import type { Launch } from "@/lib/games/setup";
 
 import {
   FALL_DELAYS_MS,
@@ -20,7 +22,7 @@ const SAVE_KEY = "arena:tetris:local";
 const SAVE_VERSION = 1;
 
 /**
- * Options de départ, comme sur l'écran d'accueil de l'original :
+ * Options de départ, choisies sur « Prépare ta partie » :
  * `startLines` (0 a 10) empile des lignes de débris en bas du plateau et
  * `startLevel` (1 a 6) fixe la vitesse de chute initiale.
  */
@@ -77,7 +79,6 @@ interface TetrisSave {
   config: TetrisStartConfig;
   started: boolean;
   paused: boolean;
-  /** `null` sur l'écran de démarrage : seule la config est retenue. */
   game: TetrisState | null;
 }
 
@@ -91,11 +92,25 @@ interface TetrisBoot {
 }
 
 /**
- * Reconstruit l'état initial : reprend la partie enregistrée si elle existait et
- * n'était pas terminée, sinon ouvre l'écran de démarrage (config restaurée).
- * Sans sauvegarde, c'est une partie neuve.
+ * Reconstruit l'état initial : la partie qui vient d'être préparée, sinon la
+ * partie enregistrée si elle n'était pas terminée. Sans l'une ni l'autre,
+ * `started` reste faux et la session renvoie au choix des réglages.
  */
-function bootTetris(): TetrisBoot {
+function bootTetris(launch: Launch | null): TetrisBoot {
+  if (launch) {
+    const config = clampStartConfig({
+      startLines: Number(launch.options.startLines),
+      startLevel: Number(launch.options.startLevel),
+    });
+    return {
+      config,
+      started: true,
+      paused: false,
+      game: createLocalGame(config),
+      canResume: false,
+    };
+  }
+
   const saved = loadGameState<TetrisSave>(SAVE_KEY, SAVE_VERSION);
   const config = saved ? clampStartConfig(saved.config) : DEFAULT_START_CONFIG;
 
@@ -111,7 +126,6 @@ function bootTetris(): TetrisBoot {
     };
   }
 
-  // Écran de démarrage : la config choisie (lignes de débris / vitesse) reste.
   return {
     config,
     started: false,
@@ -127,11 +141,6 @@ function bootTetris(): TetrisBoot {
  * c'est ce hook qui injecte les `tick`. En ligne, ce rôle reviendra au
  * serveur (`this.clock`) — le moteur, lui, ne changera pas.
  *
- * L'écran de démarrage (choix des lignes de débris et de la vitesse) vit ici :
- * tant que `start()` n'a pas été appelé, `started` est faux, la gravité est
- * en pause et `send` ignore les entrées. On garde malgré tout une partie
- * « d'aperçu » pour que la console affiche l'effet du réglage en direct.
- *
  * Ce hook lit `window` et tire une graine aléatoire dès son premier rendu :
  * il ne doit donc être monté QUE côté client (voir `local-tetris.tsx`, qui
  * charge la session avec `ssr: false`). Sans ça, le HTML serveur et le premier
@@ -141,9 +150,9 @@ export function useTetrisLoop() {
   // Instantané calculé une seule fois : on restaure la sauvegarde (ou on repart
   // de zéro) au tout premier rendu. Le `useState` paresseux garantit un seul
   // appel, et l'initialiseur ne relit pas le stockage à chaque rendu.
-  const [boot] = useState(bootTetris);
-  const [config, setConfigState] = useState<TetrisStartConfig>(boot.config);
-  const [started, setStarted] = useState(boot.started);
+  const launch = useLocalLaunch("tetris");
+  const [boot] = useState(() => bootTetris(launch));
+  const { config, started } = boot;
   const [game, setGame] = useState<TetrisState>(boot.game);
   const [paused, setPaused] = useState(boot.paused);
   const [best, setBest] = useState<number>(readBestScore);
@@ -154,34 +163,13 @@ export function useTetrisLoop() {
   const resumeBoost = useRef(boot.canResume);
   const visible = useDocumentVisible();
 
-  // Changer un réglage reconstruit l'aperçu sur-le-champ : la console montre
-  // alors les débris et le niveau choisis avant même de commencer. On met à
-  // jour l'état dans le gestionnaire d'événement (pas dans un effet), pour
-  // éviter les rendus en cascade.
-  const setConfig = useCallback(
-    (next: TetrisStartConfig) => {
-      const clamped = clampStartConfig(next);
-      setConfigState(clamped);
-      if (!started) setGame(createLocalGame(clamped));
-    },
-    [started],
-  );
-
-  const start = useCallback(() => {
-    setGame(createLocalGame(config));
-    setPaused(false);
-    setStarted(true);
-  }, [config]);
-
   const restart = useCallback(() => {
-    // Sans partie en cours (écran de démarrage), « reset » n'a rien à relancer.
-    if (!started) return;
     setGame(createLocalGame(config));
     setPaused(false);
     // Relit le stockage : le meilleur score de la partie qui vient de finir
     // y a été écrit par l'effet ci-dessous.
     setBest(readBestScore());
-  }, [config, started]);
+  }, [config]);
 
   const send = useCallback((input: TetrisInput) => {
     setGame((current) => applyInput(current, input));
@@ -214,19 +202,9 @@ export function useTetrisLoop() {
   }, [started, status, score]);
 
   // Sauvegarde la partie en cours à chaque changement, pour pouvoir la reprendre
-  // après un rechargement (comme l'original). Sur l'écran de démarrage, seule la
-  // config est retenue ; une partie terminée est effacée.
+  // après un rechargement (comme l'original) ; une partie terminée est effacée.
   useEffect(() => {
-    if (!started) {
-      saveGameState<TetrisSave>(SAVE_KEY, SAVE_VERSION, {
-        config,
-        started: false,
-        paused: false,
-        game: null,
-      });
-      return;
-    }
-    if (status === "over") {
+    if (!started || status === "over") {
       clearGameState(SAVE_KEY);
       return;
     }
@@ -252,9 +230,6 @@ export function useTetrisLoop() {
     paused,
     best,
     started,
-    config,
-    setConfig,
-    start,
     restart,
     togglePause,
     send: sendIfRunning,

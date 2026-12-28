@@ -41,17 +41,21 @@ interface RallyLoop {
  * also frozen while hidden (the page is not being watched — same rule as
  * Tetris). A manual pause always wins over the automatic one.
  */
-export function useRallyLoop(level: Difficulty): RallyLoop {
+export function useRallyLoop(prepared: Difficulty | null): RallyLoop {
   const [lastPoint, setLastPoint] = useState<RallyLoop["lastPoint"]>(null);
 
   // The match is a mutable object created once. A lazy useState holds it
   // for the life of the component and, unlike a ref, is safe to read
   // while rendering. On the very first call we rehydrate a saved match
-  // (unless it was finished or never started) instead of a fresh one.
+  // (unless it was finished or never started), or start the one that was
+  // just prepared.
   const [match] = useState(() => {
+    let booting = true;
     const options = {
-      level,
+      level: prepared ?? "club",
       onEvent: (event: RallyEvent) => {
+        // Starting here emits events while React renders: nothing to show yet.
+        if (booting) return;
         if (event.type === "point") {
           setLastPoint({ reason: event.reason, side: event.side });
         }
@@ -61,11 +65,16 @@ export function useRallyLoop(level: Difficulty): RallyLoop {
       },
     };
 
-    const saved = loadGameState<RallySave>(SAVE_KEY, SAVE_VERSION);
-    if (saved && saved.state !== "over" && saved.state !== "intro") {
-      return RallyMatch.restore(saved, options);
-    }
-    return new RallyMatch(options);
+    const saved = prepared
+      ? null
+      : loadGameState<RallySave>(SAVE_KEY, SAVE_VERSION);
+    const booted =
+      saved && saved.state !== "over" && saved.state !== "intro"
+        ? RallyMatch.restore(saved, options)
+        : new RallyMatch(options);
+    if (prepared) booted.start(prepared);
+    booting = false;
+    return booted;
   });
 
   const [hud, setHud] = useState<RallySnapshot>(() => match.snapshot());

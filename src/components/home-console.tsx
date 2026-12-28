@@ -213,7 +213,7 @@ export default function HomeConsole() {
         {...holdStill}
       >
         <Link
-          href={gameHref}
+          href={`${gameHref}/prepare`}
           className={cn(
             BUTTON,
             BUTTON_YELLOW,
@@ -224,7 +224,7 @@ export default function HomeConsole() {
         </Link>
 
         <Link
-          href={`${gameHref}/play`}
+          href={`${gameHref}/prepare?mode=online`}
           className={cn(
             BUTTON,
             "h-[54px] w-full bg-white text-[21px] shadow-[0_6px_0_#a79fc9] lg:h-[62px] lg:w-[220px] lg:text-[23px]",

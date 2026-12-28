@@ -128,7 +128,7 @@ export default function RallyPage() {
 
                 <div className="flex flex-wrap items-center gap-3">
                   <Link
-                    href="/games/rally/play"
+                    href="/games/rally/prepare?mode=online"
                     className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
                   >
                     <Globe className="size-4" strokeWidth={1.5} aria-hidden />
@@ -136,7 +136,7 @@ export default function RallyPage() {
                   </Link>
 
                   <Link
-                    href="/games/rally/local"
+                    href="/games/rally/prepare?mode=solo"
                     className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-white/[0.05] px-4 text-sm font-medium text-white ring-1 ring-inset ring-white/[0.06] outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-violet-400"
                   >
                     <Joystick

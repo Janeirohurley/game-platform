@@ -1,0 +1,139 @@
+import { expect, test } from "bun:test";
+
+import { BOT_DIFFICULTIES, BOT_DIFFICULTY_LABELS } from "@/games/ludo/bot/types";
+import { COLOR_LABELS } from "@/games/ludo/data/boardTheme";
+import { LUDO_PALETTE } from "@/games/ludo/data/track";
+import { FALL_DELAYS_MS } from "@/games/tetris/engine/constants";
+import { getGameById, type GameEntry } from "@/lib/games/registry";
+import {
+  allowedValues,
+  cleanChoices,
+  hasSetup,
+  seatViews,
+  toLaunch,
+  waysOf,
+  type WayId,
+} from "@/lib/games/setup";
+import { LUDO_TURN_DURATION_OPTIONS } from "@/lib/realtime/types";
+
+const game = (id: string) => getGameById(id)!;
+const way = (entry: GameEntry, id: WayId) =>
+  waysOf(entry).find((item) => item.id === id)!;
+const table = (entry: GameEntry, id: WayId, saved: unknown = {}) => {
+  const choices = cleanChoices(
+    entry,
+    JSON.stringify({ way: id, ways: { [id]: saved } }),
+  ).ways[id]!;
+  return {
+    choices,
+    seats: seatViews(entry, way(entry, id), choices),
+    launch: toLaunch(way(entry, id), choices),
+  };
+};
+
+const dominos: GameEntry = {
+  id: "dominos",
+  slug: "dominos",
+  title: "Dominos",
+  description: "",
+  category: "Board",
+  minPlayers: 2,
+  maxPlayers: 4,
+  status: "live",
+  playableOnline: true,
+  localModes: ["shared"],
+};
+
+test("each game offers the ways it can really play", () => {
+  const labels = (id: string) => waysOf(game(id)).map(({ label }) => label);
+
+  expect(labels("ludo")).toEqual(["En ligne", "Même écran", "Ordinateur"]);
+  expect(labels("chess")).toEqual(["En ligne", "Même écran", "Ordinateur"]);
+  expect(labels("checkers")).toEqual(["En ligne", "Même écran"]);
+  expect(labels("rally")).toEqual(["En ligne", "Ordinateur"]);
+  expect(labels("tetris")).toEqual(["En ligne", "Seul"]);
+});
+
+test("the registry offers exactly what the games accept", () => {
+  const { setup } = game("ludo");
+  expect(setup?.seats?.map(({ name }) => name)).toEqual(
+    LUDO_PALETTE.map((color) => COLOR_LABELS[color]),
+  );
+  expect(setup?.seatLevel?.values).toEqual(
+    BOT_DIFFICULTIES.map((value) => ({
+      value,
+      label: BOT_DIFFICULTY_LABELS[value],
+    })),
+  );
+  expect(setup?.online?.[0].values).toEqual([...LUDO_TURN_DURATION_OPTIONS]);
+  expect(game("tetris").setup?.solo?.options?.[1].values).toHaveLength(
+    FALL_DELAYS_MS.length,
+  );
+});
+
+test("impossible or unreadable memories are ignored", () => {
+  expect(cleanChoices(game("ludo"), "{oops").way).toBe("online");
+  expect(cleanChoices(game("checkers"), '{"way":"solo"}').way).toBe("online");
+
+  const { choices } = table(game("tetris"), "solo", {
+    options: { startLines: 99, startLevel: "6", other: 1 },
+  });
+  expect(choices.options).toEqual({ startLines: 0, startLevel: 1 });
+});
+
+test("online computers always leave a seat for you", () => {
+  const ludo = game("ludo");
+  const { choices, seats, launch } = table(ludo, "online", {
+    options: { players: 3, bots: 5, turnDurationMs: 0 },
+  });
+  const online = way(ludo, "online");
+  const bots = online.options.find(({ id }) => id === "bots")!;
+
+  expect(choices.options).toEqual({ players: 3, bots: 2, turnDurationMs: 0 });
+  expect(launch).toEqual({
+    way: "online",
+    players: 3,
+    bots: 2,
+    options: { turnDurationMs: 0 },
+    seats: [],
+  });
+  expect(allowedValues(bots, online, choices)).toHaveLength(3);
+  expect(seats.map(({ kind }) => kind)).toEqual(["you", "computer", "computer"]);
+});
+
+test("local seats keep names and levels, the first one is always yours", () => {
+  const { seats, launch } = table(game("ludo"), "shared", {
+    options: { players: 3 },
+    seats: [{ level: "hard" }, { name: "Awa", level: null }, { level: "easy" }],
+  });
+
+  expect(seats.map(({ name, detail }) => [name, detail])).toEqual([
+    ["Toi", "Jaune"],
+    ["Awa", "Rouge"],
+    ["Ordinateur", "Facile"],
+  ]);
+  expect(launch.seats).toHaveLength(3);
+  expect(
+    table(game("ludo"), "solo").seats.slice(1).map(({ detail }) => detail),
+  ).toEqual(["Normal", "Normal", "Normal"]);
+});
+
+test("you sit first even when you play second", () => {
+  const { seats } = table(game("chess"), "solo", { options: { color: 1 } });
+  expect(seats.map(({ index, name, detail }) => [index, name, detail])).toEqual([
+    [1, "Toi", "Noirs"],
+    [0, "Ordinateur", "Blancs"],
+  ]);
+});
+
+test("a new game needs only its registry entry", () => {
+  expect(waysOf(dominos).map(({ id, counts }) => [id, counts])).toEqual([
+    ["online", [2, 3, 4]],
+    ["shared", [2, 3, 4]],
+  ]);
+  expect(table(dominos, "shared").seats).toHaveLength(4);
+  expect(hasSetup(dominos)).toBe(true);
+  expect(
+    hasSetup({ ...dominos, maxPlayers: 2, playableOnline: false }),
+  ).toBe(false);
+});

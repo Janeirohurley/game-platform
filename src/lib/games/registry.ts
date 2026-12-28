@@ -9,6 +9,24 @@
  *   3. add one entry here.
  * The catalog page renders whatever this registry contains — nothing
  * is hardcoded in the page anymore.
+ *
+ * "Prépare ta partie" (`/games/<slug>/prepare`) is drawn from the same
+ * entry. The ways to play come from `playableOnline` and `localModes`, the
+ * table sizes from `minPlayers`, `maxPlayers` and `allowedPlayerCounts`.
+ * `setup` only adds what is special. Dominoes for 2 to 4, online or on one
+ * screen, need nothing more than:
+ *
+ *   { id: "dominos", slug: "dominos", title: "Dominos", description: "…",
+ *     category: "Board", minPlayers: 2, maxPlayers: 4, status: "live",
+ *     playableOnline: true, localModes: ["shared"] }
+ *
+ * and to add a choice, for instance the hand size on one screen:
+ *
+ *     setup: { shared: [{ id: "hand", label: "Dominos en main",
+ *       values: [{ value: 6 }, { value: 7 }], initial: 7 }] }
+ *
+ * `/games/<slug>/local` reads the choices with `useLocalLaunch`, and
+ * `PlayOnline` applies them by itself (see `lib/games/launch.ts`).
  */
 
 export const GAME_CATEGORIES = [
@@ -31,6 +49,34 @@ export const CATEGORY_LABELS: Record<GameCategory, string> = {
 };
 
 export type GameStatus = "live" | "coming-soon";
+
+export type ChoiceValue = number | string;
+
+export interface GameOption {
+  /**
+   * Handed to the game under this name. Online it must be a host setting
+   * the room accepts through `updateLobbySettings`. Two names also change
+   * the table: `level` is written under the computer, `color` is the seat
+   * you take (0 plays first).
+   */
+  id: string;
+  label: string;
+  /** The label defaults to the value. */
+  values: readonly { value: ChoiceValue; label?: string }[];
+  initial: ChoiceValue;
+  note?: string;
+}
+
+export interface GameSetup {
+  /** Seats in playing order. Generic colours without a name otherwise. */
+  seats?: readonly { name: string; color: string }[];
+  /** Local seats can each be a friend or a computer of one of these levels. */
+  seatLevel?: GameOption;
+  online?: readonly GameOption[];
+  shared?: readonly GameOption[];
+  /** `players` counts you and the computers. Alone when it is absent. */
+  solo?: { players?: readonly number[]; options?: readonly GameOption[] };
+}
 
 export interface GameEntry {
   /** Stable id — matches the realtime room name on the Colyseus server. */
@@ -72,11 +118,13 @@ export interface GameEntry {
   /** Square drawing on the box, under /public. Monogram when absent. */
   art?: string;
   /**
-   * What `/games/<slug>/local` offers: alone (against the computer or a
+   * What `/games/<slug>/local` offers: solo (against the computer or a
    * score), several people on one screen. `minPlayers` cannot tell: it
    * describes the online rooms.
    */
   localModes?: readonly ("solo" | "shared")[];
+  /** Special choices of "Prépare ta partie" (see the top of this file). */
+  setup?: GameSetup;
   /** Tailwind gradient for the fallback visual. */
   accent?: string;
   glow?: string;
@@ -122,7 +170,42 @@ export const GAMES: readonly GameEntry[] = [
     image: "/covers/ludo.jpg",
     color: "#24387f",
     art: "/home/ludo.svg",
-    localModes: ["shared"],
+    localModes: ["shared", "solo"],
+    setup: {
+      // LUDO_PALETTE order: the rank decides the colour.
+      seats: [
+        { name: "Jaune", color: "#f6b71c" },
+        { name: "Rouge", color: "#e23a2b" },
+        { name: "Bleu", color: "#1f7fe0" },
+        { name: "Vert", color: "#12a35a" },
+        { name: "Orange", color: "#f07f13" },
+        { name: "Violet", color: "#9a3fd0" },
+      ],
+      seatLevel: {
+        id: "level",
+        label: "Niveau",
+        values: [
+          { value: "easy", label: "Facile" },
+          { value: "normal", label: "Normal" },
+          { value: "hard", label: "Difficile" },
+        ],
+        initial: "normal",
+      },
+      online: [
+        {
+          id: "turnDurationMs",
+          label: "Temps par coup",
+          values: [
+            { value: 0, label: "Sans limite" },
+            { value: 30_000, label: "30 s" },
+            { value: 60_000, label: "60 s" },
+            { value: 90_000, label: "90 s" },
+          ],
+          initial: 30_000,
+        },
+      ],
+      solo: { players: [2, 3, 4, 5, 6] },
+    },
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",
     glow: "bg-cyan-400/20",
@@ -143,6 +226,12 @@ export const GAMES: readonly GameEntry[] = [
     color: "#7d2b18",
     art: "/home/checkers.svg",
     localModes: ["shared"],
+    setup: {
+      seats: [
+        { name: "Blancs", color: "#f3ead6" },
+        { name: "Noirs", color: "#3a3350" },
+      ],
+    },
     icon: "CH",
     accent: "from-amber-300 via-orange-500 to-rose-700",
     glow: "bg-amber-400/20",
@@ -163,6 +252,24 @@ export const GAMES: readonly GameEntry[] = [
     color: "#4d59ee",
     art: "/home/tetris.svg",
     localModes: ["solo"],
+    setup: {
+      solo: {
+        options: [
+          {
+            id: "startLines",
+            label: "Lignes de départ",
+            values: Array.from({ length: 11 }, (_, value) => ({ value })),
+            initial: 0,
+          },
+          {
+            id: "startLevel",
+            label: "Vitesse",
+            values: Array.from({ length: 6 }, (_, i) => ({ value: i + 1 })),
+            initial: 1,
+          },
+        ],
+      },
+    },
     "accent" : "from-purple-300 via-pink-500 to-rose-700",
     "glow" : "bg-purple-400/20"
   },
@@ -181,6 +288,27 @@ export const GAMES: readonly GameEntry[] = [
     color: "#d95f14",
     art: "/boxes/rally.svg",
     localModes: ["solo"],
+    setup: {
+      seats: [
+        { name: "Rouge", color: "#d9553a" },
+        { name: "Vert", color: "#23865e" },
+      ],
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "chill", label: "Tranquille" },
+              { value: "club", label: "Club" },
+              { value: "pro", label: "Pro" },
+            ],
+            initial: "club",
+          },
+        ],
+      },
+    },
     icon: "RA",
     accent: "from-orange-300 via-red-500 to-emerald-800",
     glow: "bg-orange-400/20",
@@ -201,6 +329,27 @@ export const GAMES: readonly GameEntry[] = [
     color: "#1f4a3c",
     art: "/boxes/chess.svg",
     localModes: ["solo", "shared"],
+    setup: {
+      seats: [
+        { name: "Blancs", color: "#f3ead6" },
+        { name: "Noirs", color: "#3a3350" },
+      ],
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "color",
+            label: "Ta couleur",
+            values: [
+              { value: 0, label: "Blancs" },
+              { value: 1, label: "Noirs" },
+            ],
+            initial: 0,
+            note: "Les blancs commencent.",
+          },
+        ],
+      },
+    },
     icon: "EC",
     accent: "from-stone-200 via-amber-300 to-amber-800",
     glow: "bg-amber-300/20",
@@ -266,7 +415,10 @@ export function isGamePlayableOnline(slug: string): boolean {
  */
 export function tablePlayerCounts(slug: string): number[] {
   const game = getGameBySlug(slug);
-  if (!game) return [2];
+  return game ? playerCounts(game) : [2];
+}
+
+export function playerCounts(game: GameEntry): number[] {
   if (game.allowedPlayerCounts && game.allowedPlayerCounts.length > 0) {
     return [...game.allowedPlayerCounts].sort((a, b) => a - b);
   }
@@ -276,9 +428,4 @@ export function tablePlayerCounts(slug: string): number[] {
   const min = Math.max(2, game.minPlayers);
   const max = Math.max(min, game.maxPlayers);
   return Array.from({ length: max - min + 1 }, (_, index) => min + index);
-}
-
-/** True when the realtime server can seat bots for this game. */
-export function gameSupportsBots(slug: string): boolean {
-  return Boolean(getGameBySlug(slug)?.supportsBots);
 }

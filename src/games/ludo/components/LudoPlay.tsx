@@ -3,7 +3,7 @@
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { useRef, useState, useEffect, useCallback } from "react";
-import type { GamePiece, GameState, Player } from "../types/game";
+import type { GamePiece, GameState } from "../types/game";
 import { getTrack } from "../utils/positionUtils";
 import { destinationOf } from "../utils/rules";
 import { withMove, withRoll } from "../engine/turns";
@@ -14,18 +14,21 @@ import LudoScene, { LUDO_CANVAS_PROPS } from "./board/LudoScene";
 import CameraController from "./camera/CameraController";
 import BlockedMessageNotification from "./camera/BlockedMessageNotification";
 import GameUI from "./ui/GameUI";
-import PlayerSetup from "./ui/PlayerSetup";
+import { BackToSetup } from "@/components/back-to-setup";
 import CameraPanel from "./ui/CameraPanel";
 import { useLudoBot } from "../bot/use-ludo-bot";
 import { playSound } from "@/lib/sounds";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
+import { useLocalLaunch } from "@/lib/games/launch";
 import { clearGameState, loadGameState, saveGameState } from "@/lib/games/persistence";
+import type { Launch } from "@/lib/games/setup";
+import { playersFromLaunch } from "../local-players";
 
 /** Clé + version de la sauvegarde (reprise après rafraîchissement). */
 const SAVE_KEY = "arena:ludo:local";
 const SAVE_VERSION = 1;
 
-/** Table vierge : l'écran de configuration des joueurs. */
+/** Table vierge : rien n'a encore été choisi. */
 function emptyGame(): GameState {
   return {
     players: [],
@@ -44,11 +47,24 @@ function emptyGame(): GameState {
 }
 
 /**
- * Reprend une table enregistrée si elle était en cours, sinon ouvre l'écran de
- * configuration. L'horloge du tour repart de maintenant : le joueur n'était pas
+ * Ouvre la table préparée sur « Prépare ta partie », ou reprend celle qui était
+ * en cours, sinon laisse une table vierge. L'horloge du tour repart de maintenant : le joueur n'était pas
  * là pendant le chargement, le délai d'auto-play ne doit pas avoir expiré.
  */
-function bootLudoGame(): GameState {
+function bootLudoGame(launch: Launch | null): GameState {
+  if (launch) {
+    const players = playersFromLaunch(launch);
+    return {
+      ...emptyGame(),
+      players,
+      gamePhase: "playing",
+      turnStartTime: Date.now(),
+      // La taille de la table EST le nombre de joueurs : c'est elle qui
+      // pilote la géométrie du plateau, les décalages de départ et les
+      // colonnes maison.
+      playerCount: players.length,
+    };
+  }
   const saved = loadGameState<GameState>(SAVE_KEY, SAVE_VERSION);
   if (saved?.gamePhase === "playing" && saved.players.length > 0) {
     return { ...saved, winner: null, turnStartTime: Date.now() };
@@ -62,7 +78,10 @@ export default function LudoPlay() {
   const [showBlockedMessage, setShowBlockedMessage] = useState(false);
   const [resetCamera, setResetCamera] = useState(false);
   const [cameraView, setCameraView] = useState<string | null>(null);
-  const [gameState, setGameState] = useState<GameState>(bootLudoGame);
+  const launch = useLocalLaunch("ludo");
+  const [gameState, setGameState] = useState<GameState>(() =>
+    bootLudoGame(launch),
+  );
 
   // Valeurs les plus récentes pour le gestionnaire clavier global, lié une
   // seule fois : sans ça il lirait un état figé entre deux rendus.
@@ -102,24 +121,6 @@ export default function LudoPlay() {
   const isBotTurn = gameState.players[gameState.currentPlayerIndex]?.isBot ?? false;
 
   // Game Logic Functions
-  const initializeGame = (players: Player[]) => {
-    setGameState({
-      players,
-      currentPlayerIndex: 0,
-      diceValue: null,
-      gamePhase: "playing",
-      winner: null,
-      lastRoll: null,
-      canRollAgain: false,
-      turnStartTime: Date.now(),
-      autoPlayEnabled: true,
-      // La taille de la table EST le nombre de joueurs : c'est elle qui
-      // pilote la géométrie du plateau, les décalages de départ et les
-      // colonnes maison.
-      playerCount: players.length,
-    });
-  };
-
   // Applique un coup par INDEX de pion chez le joueur courant. Le moteur
   // (`engine/turns.ts`) décide du reste : capture, victoire, tour suivant ou
   // tour supplémentaire. Un seul chemin pour l'humain et pour le bot, donc
@@ -372,16 +373,13 @@ export default function LudoPlay() {
     setTimeout(() => setResetCamera(false), 100);
   };
 
+  if (gameState.gamePhase === "setup") return <BackToSetup slug="ludo" />;
+
   return (
     <div
       className="w-full h-full overflow-hidden relative"
       style={{ backgroundColor: "#333333" }}
     >
-      {/* Player Setup Modal */}
-      {gameState.gamePhase === "setup" && (
-        <PlayerSetup onGameStart={initializeGame} />
-      )}
-
       {/* Game UI */}
       {gameState.gamePhase === "playing" && (
         <GameUI

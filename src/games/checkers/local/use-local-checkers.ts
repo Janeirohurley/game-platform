@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { useLocalLaunch } from "@/lib/games/launch";
 import { loadGameState, saveGameState, clearGameState } from "@/lib/games/persistence";
 
 import { applyMove, createInitialState } from "../engine/rules";
@@ -32,8 +33,10 @@ interface CheckersSave {
  * neuve. La partie n'est reprise que si elle était encore en cours ; un plateau
  * déjà terminé est ignoré (on rouvre une nouvelle partie).
  */
-function bootCheckers(): CheckersSave {
-  const saved = loadGameState<CheckersSave>(SAVE_KEY, SAVE_VERSION);
+function bootCheckers(prepared: boolean): CheckersSave {
+  const saved = prepared
+    ? null
+    : loadGameState<CheckersSave>(SAVE_KEY, SAVE_VERSION);
   if (saved?.state && saved.state.outcome.kind === "playing") return saved;
   return { state: createInitialState(), lastMove: [], plies: 0 };
 }
@@ -47,7 +50,8 @@ function bootCheckers(): CheckersSave {
  * mirrored to `localStorage` so a reload resumes the same game.
  */
 export function useLocalCheckers(): LocalCheckers {
-  const [boot] = useState(bootCheckers);
+  const launch = useLocalLaunch("checkers");
+  const [boot] = useState(() => bootCheckers(launch !== null));
   const [state, setState] = useState<GameState>(boot.state);
   const [lastMove, setLastMove] = useState<readonly number[]>(boot.lastMove);
   const [plies, setPlies] = useState(boot.plies);
@@ -64,10 +68,10 @@ export function useLocalCheckers(): LocalCheckers {
     setPlies(0);
   }, []);
 
-  // Sauvegarde à chaque coup ; un plateau terminé est effacé, pour repartir sur
-  // une partie neuve au prochain chargement.
+  // Sauvegarde à chaque coup ; un plateau terminé ou intact est effacé, pour
+  // repartir sur une partie neuve au prochain chargement.
   useEffect(() => {
-    if (state.outcome.kind !== "playing") {
+    if (state.outcome.kind !== "playing" || plies === 0) {
       clearGameState(SAVE_KEY);
       return;
     }

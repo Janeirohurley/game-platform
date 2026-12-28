@@ -7,7 +7,6 @@ interface PlayOnlineLudoProps {
   gameId: string;
   /** Table sizes Ludo supports — read from the games registry. */
   allowedPlayerCounts: readonly number[];
-  supportsBots?: boolean;
   viewerUserId: string;
 }
 
@@ -23,7 +22,6 @@ interface PlayOnlineLudoProps {
 export function PlayOnlineLudo({
   gameId,
   allowedPlayerCounts,
-  supportsBots = false,
   viewerUserId,
 }: PlayOnlineLudoProps) {
   return (
@@ -31,7 +29,6 @@ export function PlayOnlineLudo({
       gameId={gameId}
       viewerUserId={viewerUserId}
       allowedPlayerCounts={allowedPlayerCounts}
-      supportsBots={supportsBots}
       backHref="/games/ludo/play"
       backLabel="Retour au Ludo"
       renderRoom={({ room, joinMode, onRoomReconnected, onLeft }) => (

@@ -1,18 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
 import { Canvas } from "@react-three/fiber";
 
+import { BackToSetup } from "@/components/back-to-setup";
+import { useLocalLaunch } from "@/lib/games/launch";
+
 import { RALLY_CAMERA, RALLY_RENDERER, RallyScene } from "../components/rally-scene";
-import { TARGET_SCORE } from "../engine/constants";
 import type { Difficulty } from "../engine/types";
 import { useRallyLoop } from "./use-rally-loop";
-
-const LEVEL_LABELS: Record<Difficulty, string> = {
-  chill: "Tranquille",
-  club: "Club",
-  pro: "Pro",
-};
 
 /**
  * Rally, single screen against the computer.
@@ -22,6 +19,7 @@ const LEVEL_LABELS: Record<Difficulty, string> = {
  * the same paddle; holding any of them plays a power shot.
  */
 export function LocalRally() {
+  const launch = useLocalLaunch("rally");
   const {
     match,
     hud,
@@ -32,7 +30,7 @@ export function LocalRally() {
     aimAtRatio,
     nudge,
     setPower,
-  } = useRallyLoop("club");
+  } = useRallyLoop((launch?.options.level as Difficulty | undefined) ?? null);
 
   const court = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>());
@@ -110,10 +108,12 @@ export function LocalRally() {
     return () => cancelAnimationFrame(frame);
   }, [nudge]);
 
-  const intro = hud.state === "intro";
   const over = hud.state === "over";
   const paused = hud.state === "paused";
   const awaitingServe = hud.state === "ready";
+
+  // Never started: nobody prepared this match.
+  if (hud.state === "intro") return <BackToSetup slug="rally" />;
 
   return (
     <div
@@ -154,25 +154,6 @@ export function LocalRally() {
             : `ÉCHANGE ${hud.rally} · RECORD ${hud.best}`}
       </p>
 
-      {/* Difficulty */}
-      <div className="absolute right-3 top-3 z-10 flex gap-1.5">
-        {(Object.keys(LEVEL_LABELS) as Difficulty[]).map((option) => (
-          <button
-            key={option}
-            type="button"
-            onClick={() => start(option)}
-            aria-pressed={hud.level === option}
-            className={`rounded-md border px-3 py-1 text-[10px] font-bold tracking-[1.4px] transition ${
-              hud.level === option
-                ? "border-[#d96d53] bg-[#d9553a] text-white"
-                : "border-cyan-50/15 bg-[#102126]/85 text-cyan-50/70 hover:bg-[#183037]"
-            }`}
-          >
-            {LEVEL_LABELS[option].toUpperCase()}
-          </button>
-        ))}
-      </div>
-
       {/* Point feedback */}
       {lastPoint && !over && (
         <p className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-md border border-cyan-100/15 bg-[#102126]/92 px-4 py-1.5 text-xs font-medium text-[#e7f1ed]">
@@ -187,19 +168,17 @@ export function LocalRally() {
       </p>
 
       {/* Overlays */}
-      {(intro || over || paused) && (
+      {(over || paused) && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#071116]/85 backdrop-blur-sm">
           <div className="max-w-sm px-6 text-center">
             <h2 className="text-3xl font-black tracking-[-1.6px] text-[#f0f8f3]">
-              {intro ? "Rally" : over ? (hud.winner === 0 ? "Bien joué." : "On remet ça ?") : "Pause"}
+              {over ? (hud.winner === 0 ? "Bien joué." : "On remet ça ?") : "Pause"}
             </h2>
 
             <p className="mt-3 text-sm text-cyan-50/65">
-              {intro
-                ? `Premier à ${TARGET_SCORE} points, avec deux points d'écart. Prends ton temps.`
-                : over
-                  ? `${hud.scores[0]} – ${hud.scores[1]} · meilleur échange : ${hud.best}`
-                  : "Reprends quand tu veux."}
+              {over
+                ? `${hud.scores[0]} – ${hud.scores[1]} · meilleur échange : ${hud.best}`
+                : "Reprends quand tu veux."}
             </p>
 
             <button
@@ -207,8 +186,15 @@ export function LocalRally() {
               onClick={() => (paused ? togglePause() : start(hud.level))}
               className="mt-6 h-11 rounded-md bg-[#d9553a] px-7 text-sm font-bold text-white transition hover:bg-[#c24b32]"
             >
-              {intro ? "Commencer" : over ? "Rejouer" : "Reprendre"}
+              {over ? "Rejouer" : "Reprendre"}
             </button>
+
+            <Link
+              href="/games/rally/prepare"
+              className="mx-auto mt-4 block w-fit text-sm text-cyan-50/75 underline underline-offset-4 hover:text-white"
+            >
+              Changer les réglages
+            </Link>
           </div>
         </div>
       )}

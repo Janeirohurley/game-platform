@@ -8,12 +8,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   FlashIcon,
   Loading03Icon,
   PlusSignIcon,
-  UserGroupIcon,
 } from "@hugeicons/core-free-icons";
 import type { Room } from "@colyseus/sdk";
 
@@ -38,6 +38,9 @@ import {
   rankQuickPlayCandidates,
 } from "@/lib/realtime/quick-play";
 
+import { clearLaunch, readLaunch } from "@/lib/games/launch";
+import type { Launch } from "@/lib/games/setup";
+
 import { AuthRequiredDialog } from "./auth-required-dialog";
 import { MatchList } from "./match-list";
 import { RoomClosedNotice } from "./room-closed-notice";
@@ -54,8 +57,9 @@ import { RoomClosedNotice } from "./room-closed-notice";
  * the same page at the same moment each got their own table and waited
  * for each other forever; the only way to meet was to trade a link.
  *
- * Everything here is driven by the games registry (`allowedPlayerCounts`,
- * `supportsBots`); nothing is game-specific. The board itself stays with
+ * Everything here is driven by the games registry (`allowedPlayerCounts`);
+ * nothing is game-specific. A new table is prepared on
+ * `/games/<slug>/prepare` and opened here. The board itself stays with
  * the game, injected through `renderRoom`, because that is the one part
  * that genuinely differs.
  */
@@ -81,14 +85,6 @@ export interface PlayOnlineProps {
    * only fail at creation, so these two must agree.
    */
   allowedPlayerCounts: readonly number[];
-  /**
-   * Whether the server can seat platform bots for this game.
-   *
-   * Ludo only, today: `attachBrain` is overridden in `LudoRoom` and
-   * nowhere else, so bots seated in another game would occupy a seat and
-   * never play — they would freeze the table instead of filling it.
-   */
-  supportsBots?: boolean;
   /** Where "retour" leads when the room closes under the viewer. */
   backHref: string;
   backLabel: string;
@@ -109,7 +105,6 @@ export function PlayOnline({
   gameId,
   viewerUserId,
   allowedPlayerCounts,
-  supportsBots = false,
   backHref,
   backLabel,
   renderRoom,
@@ -227,7 +222,11 @@ export function PlayOnline({
   // Creating a table.
   // ------------------------------------------------------------------
   const openTable = useCallback(
-    async (count: number, botCount: number): Promise<Room> => {
+    async (
+      count: number,
+      botCount: number,
+      settings: Launch["options"] = {},
+    ): Promise<Room> => {
       // At least one human seat always stays: the creator's own.
       const seatedBots = Math.min(Math.max(0, botCount), Math.max(0, count - 1));
       const joined = await createRoom(gameId, count, seatedBots);
@@ -252,13 +251,17 @@ export function PlayOnline({
         // side before rendering a board that has no state yet.
         await waitForRoomReady(joined);
       }
+      // The room checks each value, and that the sender is its host.
+      if (Object.keys(settings).length > 0) {
+        joined.send("updateLobbySettings", settings);
+      }
       return joined;
     },
     [gameId],
   );
 
   const startCreation = useCallback(
-    (count: number, botCount: number) => {
+    ({ players, bots, options }: Launch) => {
       if (viewerUserId === "") {
         setAuthIntent("create");
         return;
@@ -267,7 +270,7 @@ export function PlayOnline({
       setCreating(true);
       void (async () => {
         try {
-          setRoom(await openTable(count, botCount));
+          setRoom(await openTable(players, bots, options));
         } catch (createError) {
           setSeating(null);
           if (isAuthRequiredError(createError)) {
@@ -286,6 +289,16 @@ export function PlayOnline({
     },
     [openTable, viewerUserId],
   );
+
+  // Coming from "Prépare ta partie": open that table, once.
+  useEffect(() => {
+    const launch = readLaunch(gameId);
+    if (launch?.way !== "online" || readRoomIdFromUrl()) return;
+    clearLaunch(gameId);
+    // Handed over once by the browser storage, it cannot be derived.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    startCreation(launch);
+  }, [gameId, startCreation]);
 
   // ------------------------------------------------------------------
   // Quick play — the one gesture this platform was missing.
@@ -414,7 +427,12 @@ export function PlayOnline({
     );
   }
 
-  const openTables = matchList.rooms.filter(
+  // The server keeps a deserted table for a while: nobody is left there to
+  // accept a request.
+  const rooms = matchList.rooms.filter(
+    (listing) => (listing.metadata?.players ?? 0) > 0,
+  );
+  const openTables = rooms.filter(
     (listing) => freeSeats(listing) !== null,
   ).length;
 
@@ -436,7 +454,7 @@ export function PlayOnline({
       />
 
       <MatchList
-        rooms={matchList.rooms}
+        rooms={rooms}
         loading={matchList.loading}
         error={matchList.error}
         onJoinAsPlayer={(roomId) => handleJoin({ roomId, mode: "play" })}
@@ -445,36 +463,30 @@ export function PlayOnline({
 
       <div
         id="creer"
-        className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white/70 p-5 shadow-sm shadow-slate-200/50 sm:p-6 dark:border-white/[0.07] dark:bg-white/[0.015] dark:shadow-none"
+        className="flex scroll-mt-24 flex-col gap-5 rounded-2xl border border-white/[0.07] bg-white/[0.015] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
       >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-white">
-              <HugeiconsIcon
-                icon={PlusSignIcon}
-                size={15}
-                strokeWidth={2}
-                className="text-cyan-600 dark:text-cyan-300"
-              />
-              Nouvelle table
-            </h3>
-            <p className="mt-1.5 max-w-md text-xs leading-5 text-slate-500 dark:text-white/40">
-              Tu entres directement dans le match et acceptes les demandes
-              depuis le plateau.
-              {supportsBots
-                ? " Ajoute des adversaires IA pour lancer tout de suite ;"
-                : " "}
-              {supportsBots ? " les" : "Les"} spectateurs ne comptent pas dans
-              la capacité.
-            </p>
-          </div>
-
-          <TableSizePicker
-            counts={counts}
-            supportsBots={supportsBots}
-            onPick={startCreation}
-          />
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
+            <HugeiconsIcon
+              icon={PlusSignIcon}
+              size={15}
+              strokeWidth={2}
+              className="text-cyan-300"
+            />
+            Nouvelle table
+          </h3>
+          <p className="mt-1.5 max-w-md text-xs leading-5 text-white/40">
+            Tu entres directement dans le match et acceptes les demandes depuis
+            le plateau. Les spectateurs ne comptent pas dans la capacité.
+          </p>
         </div>
+
+        <Link
+          href={`/games/${gameId}/prepare?mode=online`}
+          className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-white transition hover:bg-white/10"
+        >
+          Préparer ma table
+        </Link>
       </div>
 
       <AuthRequiredDialog
@@ -574,114 +586,6 @@ function QuickPlayBar({
         <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={2} />
         Jouer maintenant
       </button>
-    </div>
-  );
-}
-
-/**
- * Capacity selector: compact chips reading their values from the games
- * registry — nothing hardcoded, so a size a game does not support simply
- * never appears. The bot row shows only where the server has a brain for
- * the game; at least one seat is always kept for the human creator.
- */
-function TableSizePicker({
-  counts,
-  supportsBots,
-  onPick,
-}: {
-  counts: readonly number[];
-  supportsBots: boolean;
-  onPick: (count: number, bots: number) => void;
-}) {
-  const [bots, setBots] = useState(0);
-
-  const maxBots = Math.max(1, Math.max(...counts) - 1);
-  const botOptions = useMemo(
-    () => Array.from({ length: maxBots + 1 }, (_, index) => index),
-    [maxBots],
-  );
-
-  // A single allowed size is not a choice: label the button instead of
-  // showing a one-option "picker" that looks broken (Checkers and Rally
-  // are two-seat games — their old settings dialog had exactly this
-  // problem, one chip already active).
-  const single = counts.length === 1;
-
-  return (
-    <div className="flex flex-col items-stretch gap-3 sm:items-end">
-      {supportsBots && (
-        <div className="flex flex-col items-stretch gap-1.5 sm:items-end">
-          <span className="text-[11px] font-medium text-slate-500 dark:text-white/45">
-            Adversaires IA
-          </span>
-          <div
-            className="flex gap-1.5"
-            role="radiogroup"
-            aria-label="Nombre d’adversaires IA"
-          >
-            {botOptions.map((value) => {
-              const active = value === bots;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setBots(value)}
-                  className={`flex size-8 items-center justify-center rounded-lg text-xs font-semibold tabular-nums transition ${
-                    active
-                      ? "bg-violet-600 text-white"
-                      : "border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/[0.08] dark:bg-white/[0.03] dark:text-white/70 dark:hover:bg-white/[0.07]"
-                  }`}
-                >
-                  {value}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {single ? (
-        <button
-          type="button"
-          onClick={() => onPick(counts[0], Math.min(bots, counts[0] - 1))}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-medium text-slate-900 transition hover:bg-slate-50 dark:border-white/15 dark:bg-transparent dark:text-white dark:hover:bg-white/10"
-        >
-          <HugeiconsIcon icon={UserGroupIcon} size={15} strokeWidth={1.8} />
-          Ouvrir une table de {counts[0]}
-        </button>
-      ) : (
-        <>
-          <div
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label="Nombre de joueurs"
-          >
-            {counts.map((count) => (
-              <button
-                key={count}
-                type="button"
-                onClick={() => onPick(count, Math.min(bots, count - 1))}
-                className="group flex size-14 flex-col items-center justify-center rounded-xl border border-slate-300 bg-white text-center transition hover:border-cyan-500/50 hover:bg-cyan-50 dark:border-white/[0.08] dark:bg-white/[0.03] dark:hover:border-cyan-300/40 dark:hover:bg-cyan-300/[0.07]"
-              >
-                <HugeiconsIcon
-                  icon={UserGroupIcon}
-                  size={14}
-                  strokeWidth={1.8}
-                  className="text-slate-400 transition group-hover:text-cyan-600 dark:text-white/35 dark:group-hover:text-cyan-200"
-                />
-                <span className="mt-0.5 text-sm font-semibold tabular-nums text-slate-700 group-hover:text-slate-950 dark:text-white/80 dark:group-hover:text-white">
-                  {count}
-                </span>
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-slate-400 dark:text-white/30">
-            Nombre de places à la table
-          </p>
-        </>
-      )}
     </div>
   );
 }

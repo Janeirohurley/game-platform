@@ -5,7 +5,6 @@ import { headers } from "next/headers";
 
 import { auth } from "@/lib/auth";
 import {
-  gameSupportsBots,
   getGameBySlug,
   isGamePlayableOnline,
   tablePlayerCounts,
@@ -200,7 +199,6 @@ export default async function LudoPlayOnlinePage() {
             <PlayOnlineLudo
               gameId={game?.slug ?? "ludo"}
               allowedPlayerCounts={allowedPlayerCounts}
-              supportsBots={gameSupportsBots("ludo")}
               viewerUserId={viewerUserId}
             />
           </div>

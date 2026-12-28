@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Alert02Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+
+import { BackToSetup } from "@/components/back-to-setup";
+import { useLocalLaunch } from "@/lib/games/launch";
 
 import { ChessScene } from "../three/chess-scene";
 import type {
@@ -11,27 +15,39 @@ import type {
   ChessSnapshot,
 } from "../types";
 import { ChessHud } from "./chess-hud";
-import { ChessMenu } from "./chess-menu";
 import { PromotionDialog } from "./promotion-dialog";
 import { ResultBanner } from "./result-banner";
+
+/** Reads the choices of "Prépare ta partie", then opens the board. */
+export function LocalChess() {
+  const launch = useLocalLaunch("chess");
+  if (!launch) return <BackToSetup slug="chess" />;
+
+  const mode: ChessMode =
+    launch.way === "shared"
+      ? "hotseat"
+      : launch.options.color === 1
+        ? "vs-bot-black"
+        : "vs-bot-white";
+  return <ChessTable mode={mode} />;
+}
 
 /**
  * Owns the React <-> Three.js bridge. The scene is created once on mount and
  * disposed on unmount; all game state arrives through snapshots, so React
  * never reaches into the board.
  */
-export function LocalChess() {
+function ChessTable({ mode }: { mode: ChessMode }) {
+  const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ChessScene | null>(null);
 
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [mode, setMode] = useState<ChessMode | null>(null);
   const [snapshot, setSnapshot] = useState<ChessSnapshot | null>(null);
   const [promotion, setPromotion] = useState<{ from: string; to: string } | null>(
     null,
   );
-  const [showMenu, setShowMenu] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,37 +67,22 @@ export function LocalChess() {
     });
 
     sceneRef.current = scene;
+    // Kept by the scene until its models are loaded.
+    scene.startGame(mode);
     void scene.mount();
 
     return () => {
       scene.dispose();
       if (sceneRef.current === scene) sceneRef.current = null;
     };
-  }, []);
-
-  const startGame = (nextMode: ChessMode) => {
-    setMode(nextMode);
-    setShowMenu(false);
-    setPromotion(null);
-    setError(null);
-    sceneRef.current?.startGame(nextMode);
-  };
+  }, [mode]);
 
   const restart = () => {
     setPromotion(null);
-    if (mode) {
-      sceneRef.current?.resetGame();
-      return;
-    }
-    setShowMenu(true);
+    sceneRef.current?.resetGame();
   };
 
-  const openMenu = () => {
-    sceneRef.current?.stopGame();
-    setMode(null);
-    setPromotion(null);
-    setShowMenu(true);
-  };
+  const openMenu = () => router.push("/games/chess/prepare");
 
   const pickPromotion = (piece: ChessPromotionPiece) => {
     setPromotion(null);
@@ -129,9 +130,7 @@ export function LocalChess() {
           </div>
         )}
 
-        {ready && showMenu && <ChessMenu onStart={startGame} />}
-
-        {ready && !showMenu && snapshot && (
+        {ready && snapshot && (
           <ChessHud
             snapshot={snapshot}
             mode={mode}
@@ -141,7 +140,7 @@ export function LocalChess() {
           />
         )}
 
-        {ready && !showMenu && snapshot?.isGameOver && !promotion && (
+        {ready && snapshot?.isGameOver && !promotion && (
           <ResultBanner
             snapshot={snapshot}
             onRestart={restart}

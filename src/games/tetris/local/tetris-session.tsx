@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+
+import { BackToSetup } from "@/components/back-to-setup";
 
 import type {
   ConsoleKey,
@@ -9,7 +12,6 @@ import type {
 } from "../components/console/console-keys";
 import { ConsoleFit } from "../components/console/console-fit";
 import { TetrisConsole } from "../components/console/tetris-console";
-import { TetrisStart } from "../components/console/tetris-start";
 import type { TetrisInput } from "../engine";
 import { useTetrisLoop } from "./use-tetris-loop";
 import { useTetrisSound } from "./use-tetris-sound";
@@ -46,7 +48,7 @@ const DROP_RECOIL_MS = 100;
  * Ludo local.
  */
 export function TetrisSession() {
-  const { game, paused, best, started, config, setConfig, start, send, restart, togglePause } =
+  const { game, paused, best, started, send, restart, togglePause } =
     useTetrisLoop();
   const [soundOn, setSoundOn] = useState(true);
   const [pressed, setPressed] = useState<ConsolePressed>({});
@@ -134,8 +136,6 @@ export function TetrisSession() {
       if (!key || event.metaKey || event.ctrlKey || event.altKey) return;
       // Évite que les flèches et l'espace fassent défiler la page.
       event.preventDefault();
-      // Sur l'écran de démarrage, le clavier ne pilote pas la partie : les
-      // réglages se choisissent à la souris ou au doigt, via les boutons.
       if (!started || event.repeat) return;
       handleKey(key, "down");
     }
@@ -171,6 +171,8 @@ export function TetrisSession() {
     previous.current = { lines: game.lines, status: game.status };
   }, [game.lines, game.status, play]);
 
+  if (!started) return <BackToSetup slug="tetris" />;
+
   return (
     <section aria-label="Tetris — partie locale">
       <ConsoleFit>
@@ -182,19 +184,18 @@ export function TetrisSession() {
           pressed={{ ...pressed, music: soundOn, pause: paused }}
           dropped={dropped}
           onKey={handleKey}
-          overlay={
-            !started && (
-              <TetrisStart
-                startLines={config.startLines}
-                startLevel={config.startLevel}
-                best={best}
-                onChange={setConfig}
-                onStart={start}
-              />
-            )
-          }
         />
       </ConsoleFit>
+
+      <p className="mt-4 flex justify-center gap-5 text-sm text-white/70">
+        {best > 0 && <span>Record : {best}</span>}
+        <Link
+          href="/games/tetris/prepare"
+          className="underline underline-offset-4 hover:text-white"
+        >
+          Changer les réglages
+        </Link>
+      </p>
     </section>
   );
 }
