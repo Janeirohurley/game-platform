@@ -1,42 +1,40 @@
 import type { ScreenPainter } from "@/components/controller-viewer";
-import { getGameById, type GameEntry, type GameId } from "@/lib/games/registry";
+import {
+  gameName,
+  getGameById,
+  playersLabel,
+  type GameId,
+} from "@/lib/games/registry";
 
 type Context = CanvasRenderingContext2D;
 
 export interface HomeGame {
   slug: string;
   image: string;
-  /** French name: the registry titles are partly in English. */
   name: string;
   playLabel: string;
   players: string;
 }
 
-const LABELS: ReadonlyArray<{ id: GameId; name: string; playLabel: string }> = [
-  { id: "ludo", name: "Ludo", playLabel: "Jouer au Ludo" },
-  { id: "checkers", name: "Dames", playLabel: "Jouer aux Dames" },
-  { id: "rally", name: "Rally", playLabel: "Jouer à Rally" },
-  { id: "chess", name: "Échecs", playLabel: "Jouer aux Échecs" },
-  { id: "tetris", name: "Tetris", playLabel: "Jouer à Tetris" },
+/** At most five: the controller is a shortcut, `/games` shows everything. */
+const LABELS: ReadonlyArray<{ id: GameId; playLabel: string }> = [
+  { id: "ludo", playLabel: "Jouer au Ludo" },
+  { id: "checkers", playLabel: "Jouer aux Dames" },
+  { id: "rally", playLabel: "Jouer à Rally" },
+  { id: "chess", playLabel: "Jouer aux Échecs" },
+  { id: "tetris", playLabel: "Jouer à Tetris" },
 ];
-
-function playersLabel({ minPlayers, maxPlayers }: GameEntry): string {
-  if (minPlayers === maxPlayers) return `${maxPlayers} joueurs`;
-
-  const link = maxPlayers - minPlayers === 1 ? "ou" : "à";
-  return `${minPlayers} ${link} ${maxPlayers} joueurs`;
-}
 
 /** Order shared with the palettes of `lib/controller-config.ts`. */
 export const HOME_GAMES: readonly HomeGame[] = LABELS.map(
-  ({ id, name, playLabel }) => {
+  ({ id, playLabel }) => {
     const game = getGameById(id);
     if (!game) throw new Error(`Unknown home game: ${id}`);
 
     return {
       slug: game.slug,
       image: `/home/${game.slug}.svg`,
-      name,
+      name: gameName(game),
       playLabel,
       players: playersLabel(game),
     };

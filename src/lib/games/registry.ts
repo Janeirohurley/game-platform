@@ -21,6 +21,15 @@ export const GAME_CATEGORIES = [
 
 export type GameCategory = (typeof GAME_CATEGORIES)[number];
 
+/** Shelf and filter names of the library (`/games`). */
+export const CATEGORY_LABELS: Record<GameCategory, string> = {
+  Board: "Plateau",
+  Arcade: "Arcade",
+  Strategy: "Stratégie",
+  Racing: "Course",
+  Puzzle: "Réflexion",
+};
+
 export type GameStatus = "live" | "coming-soon";
 
 export interface GameEntry {
@@ -29,6 +38,8 @@ export interface GameEntry {
   /** Route segment under /games. */
   slug: string;
   title: string;
+  /** French name, when it differs from `title`. */
+  name?: string;
   description: string;
   category: GameCategory;
   /** Player bounds for the realtime rooms (mirrors the server registry). */
@@ -56,6 +67,16 @@ export interface GameEntry {
   image?: string;
   /** Two-letter monogram used when no image is available. */
   icon?: string;
+  /** Color of the box in the library (hex). Derived from the id when absent. */
+  color?: string;
+  /** Square drawing on the box, under /public. Monogram when absent. */
+  art?: string;
+  /**
+   * What `/games/<slug>/local` offers: alone (against the computer or a
+   * score), several people on one screen. `minPlayers` cannot tell: it
+   * describes the online rooms.
+   */
+  localModes?: readonly ("solo" | "shared")[];
   /** Tailwind gradient for the fallback visual. */
   accent?: string;
   glow?: string;
@@ -99,6 +120,9 @@ export const GAMES: readonly GameEntry[] = [
     status: "live",
     playableOnline: true,
     image: "/covers/ludo.jpg",
+    color: "#24387f",
+    art: "/home/ludo.svg",
+    localModes: ["shared"],
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",
     glow: "bg-cyan-400/20",
@@ -109,12 +133,16 @@ export const GAMES: readonly GameEntry[] = [
     title: "Checkers",
     description:
       "Le jeu de dames classique — capture obligatoire, rafles et promotion en dame. À deux sur un écran ou en ligne.",
-    category: "Strategy",
+    category: "Board",
     minPlayers: 2,
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
     image: "/covers/checkers.jpg",
+    name: "Dames",
+    color: "#7d2b18",
+    art: "/home/checkers.svg",
+    localModes: ["shared"],
     icon: "CH",
     accent: "from-amber-300 via-orange-500 to-rose-700",
     glow: "bg-amber-400/20",
@@ -132,6 +160,9 @@ export const GAMES: readonly GameEntry[] = [
     "playableOnline" : true,
     "icon" : "TE",
     "image" : "/covers/tetris.jpg",
+    color: "#4d59ee",
+    art: "/home/tetris.svg",
+    localModes: ["solo"],
     "accent" : "from-purple-300 via-pink-500 to-rose-700",
     "glow" : "bg-purple-400/20"
   },
@@ -147,6 +178,9 @@ export const GAMES: readonly GameEntry[] = [
     status: "live",
     playableOnline: true,
     image: "/Rally.jpg",
+    color: "#d95f14",
+    art: "/boxes/rally.svg",
+    localModes: ["solo"],
     icon: "RA",
     accent: "from-orange-300 via-red-500 to-emerald-800",
     glow: "bg-orange-400/20",
@@ -157,17 +191,35 @@ export const GAMES: readonly GameEntry[] = [
     title: "Chess",
     description:
       "Échecs 3D : deux joueurs sur un écran ou contre Stockfish. Règles complètes, promotion, roque et échec et mat.",
-    category: "Strategy",
+    category: "Board",
     minPlayers: 2,
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
     image: "/covers/chess.jpg",
+    name: "Échecs",
+    color: "#1f4a3c",
+    art: "/boxes/chess.svg",
+    localModes: ["solo", "shared"],
     icon: "EC",
     accent: "from-stone-200 via-amber-300 to-amber-800",
     glow: "bg-amber-300/20",
   },
 ] as const;
+
+/** Name shown to players. */
+export function gameName(game: GameEntry): string {
+  return game.name ?? game.title;
+}
+
+/** "2 joueurs", "1 ou 2 joueurs", "2 à 6 joueurs". */
+export function playersLabel({ minPlayers, maxPlayers }: GameEntry): string {
+  if (maxPlayers === 1) return "1 joueur";
+  if (minPlayers === maxPlayers) return `${maxPlayers} joueurs`;
+
+  const link = maxPlayers - minPlayers === 1 ? "ou" : "à";
+  return `${minPlayers} ${link} ${maxPlayers} joueurs`;
+}
 
 /** All catalog entries, newest additions last. */
 export function listGames(): GameEntry[] {

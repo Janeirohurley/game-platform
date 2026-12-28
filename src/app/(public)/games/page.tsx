@@ -1,25 +1,19 @@
 import type { Metadata } from "next";
 
-import {
-  listGames,
-  listCategories,
-  type GameEntry,
-} from "@/lib/games/registry";
+import ArcadeShell from "@/components/arcade-shell";
+import { listGames } from "@/lib/games/registry";
 import { GamesBrowser } from "./games-browser";
 
-
-
 export const metadata: Metadata = {
-  title: "Games | Game Arena",
+  title: "Jeux",
   description:
-    "Browse the Game Arena catalog — realtime multiplayer games playable online or locally.",
+    "Tous les jeux de Game Arena : seul, à deux sur le même écran ou en ligne.",
 };
 
 export default function GamesPage() {
-  const games = listGames();
-  const categories = listCategories();
-
-  return <GamesBrowser games={games} categories={categories} />;
+  return (
+    <ArcadeShell>
+      <GamesBrowser games={listGames()} />
+    </ArcadeShell>
+  );
 }
-
-export type { GameEntry };

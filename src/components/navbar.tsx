@@ -3,12 +3,19 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LogOut, RefreshCw } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { LogOut, Menu, RefreshCw } from "lucide-react";
 
 import Dice from "@/components/dice";
 import { WifiOff } from "lucide-react";
 import { useResilientSession } from "@/components/auth/use-resilient-session";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { signOut } from "@/lib/auth-client";
 import { cn } from "cn";
 
@@ -171,6 +178,7 @@ export default function Navbar({
 }) {
   const home = variant === "home";
   const text = TEXT[variant];
+  const pathname = usePathname();
   const { session, isLoadingSession, isReconnecting, isOffline } =
     useResilientSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
@@ -268,10 +276,11 @@ export default function Navbar({
             <Link
               key={item.href}
               href={item.href}
+              aria-current={pathname === item.href ? "page" : undefined}
               className={cn(
                 "transition-colors",
                 home
-                  ? "text-base font-semibold text-white/85 hover:text-white"
+                  ? "text-base font-medium text-white/85 hover:text-white aria-[current=page]:font-bold aria-[current=page]:text-white"
                   : "text-sm text-slate-500 hover:text-slate-950 dark:text-white/65 dark:hover:text-white",
               )}
             >
@@ -373,6 +382,40 @@ export default function Navbar({
             >
               {text.signIn}
             </Link>
+          )}
+
+          {/* Sous `md`, la navigation ci-dessus est masquée. */}
+          {home && (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                aria-label="Menu"
+                className="grid size-11 cursor-pointer place-items-center rounded-full bg-white/15 transition-colors hover:bg-white/25 focus-visible:outline-3 focus-visible:outline-white md:hidden"
+              >
+                <Menu className="size-5" aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                sideOffset={8}
+                className="w-52 rounded-2xl bg-white p-2 text-[#14102b]"
+              >
+                {links.map((item) => (
+                  <DropdownMenuItem
+                    key={item.href}
+                    className="min-h-11 rounded-xl px-3 text-base font-medium text-[#14102b] focus:bg-[#ffd54a] focus:text-[#14102b]"
+                    render={
+                      <Link
+                        href={item.href}
+                        aria-current={
+                          pathname === item.href ? "page" : undefined
+                        }
+                      />
+                    }
+                  >
+                    {item.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
 
           {/* Play Now : l'accueil a son propre grand bouton. */}

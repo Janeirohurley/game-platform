@@ -4,24 +4,17 @@ import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 
 import ControllerViewer, {
   type ControllerButton,
 } from "@/components/controller-viewer";
+import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { controllerViewerConfig } from "@/lib/controller-config";
 import { HOME_GAMES, HOME_SCREENS } from "@/lib/home-games";
 import { cn } from "cn";
 
 const AUTOPLAY_MS = 4500;
-
-const FOCUS =
-  "focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-white";
-
-const BUTTON = cn(
-  "flex items-center justify-center whitespace-nowrap rounded-[18px] text-[#14102b] transition-transform active:translate-y-1 motion-reduce:transition-none",
-  "font-(family-name:--font-lilita)",
-  FOCUS,
-);
 
 const FALLBACK = (
   <Image
@@ -165,50 +158,66 @@ export default function HomeConsole() {
       </div>
 
       <div
-        role="group"
-        aria-label="Choisir un jeu"
-        className="relative z-10 mt-5 flex w-full max-w-[390px] justify-between px-6 md:max-w-[560px] lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:w-auto lg:flex-col lg:justify-evenly lg:self-stretch lg:px-0"
+        className="relative z-10 mt-5 flex w-full flex-col items-center lg:col-start-3 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:w-auto lg:self-stretch lg:pb-4"
         {...holdStill}
       >
-        {HOME_GAMES.map(({ slug, name, image }, index) => (
-          <button
-            key={slug}
-            type="button"
-            aria-pressed={index === selected}
-            onClick={() => {
-              stopAutoplay();
-              setSelected(index);
-            }}
-            className={cn(
-              "group flex cursor-pointer flex-col items-center gap-2.5 rounded-2xl text-sm font-medium transition-colors lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
-              index === selected ? "text-[#ffd54a]" : "text-[#d9d0ff]",
-              FOCUS,
-            )}
-          >
-            <span
+        <div
+          role="group"
+          aria-label="Choisir un jeu"
+          className="flex w-full max-w-[390px] justify-between px-6 md:max-w-[560px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
+        >
+          {HOME_GAMES.map(({ slug, name, image }, index) => (
+            <button
+              key={slug}
+              type="button"
+              aria-pressed={index === selected}
+              onClick={() => {
+                stopAutoplay();
+                setSelected(index);
+              }}
               className={cn(
-                "relative block size-[54px] rounded-[10px] outline-3 outline-offset-8 lg:outline-4 transition-[outline-color] md:size-[72px] lg:size-[82px]",
-                index === selected
-                  ? "outline-[#ffd54a]"
-                  : "outline-transparent group-hover:outline-white/40",
+                "group flex cursor-pointer flex-col items-center gap-2.5 rounded-2xl text-sm font-medium transition-colors lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
+                index === selected ? "text-[#ffd54a]" : "text-[#d9d0ff]",
+                FOCUS,
               )}
             >
-              <Image src={image} alt="" fill sizes="82px" />
-            </span>
-            {name}
-          </button>
-        ))}
+              <span
+                className={cn(
+                  "relative block size-[54px] rounded-[10px] outline-3 outline-offset-8 lg:outline-4 transition-[outline-color] md:size-[72px] lg:size-[min(82px,9.5svh)]",
+                  index === selected
+                    ? "outline-[#ffd54a]"
+                    : "outline-transparent group-hover:outline-white/40",
+                )}
+              >
+                <Image src={image} alt="" fill sizes="82px" />
+              </span>
+              {name}
+            </button>
+          ))}
+        </div>
+
+        <Link
+          href="/games"
+          className={cn(
+            "mt-1.5 flex min-h-10 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 font-semibold underline-offset-4 hover:underline lg:text-[15px]",
+            FOCUS,
+          )}
+        >
+          Tous les jeux
+          <ArrowRight aria-hidden className="size-4" />
+        </Link>
       </div>
 
       <div
-        className="relative z-10 mt-6 flex w-full max-w-[390px] flex-col items-center gap-5 px-6 lg:col-start-1 lg:row-start-2 lg:mt-8 lg:w-auto lg:items-start lg:self-start lg:px-0"
+        className="relative z-10 mt-3 flex w-full max-w-[390px] flex-col items-center gap-5 px-6 lg:col-start-1 lg:row-start-2 lg:mt-8 lg:w-auto lg:items-start lg:self-start lg:px-0"
         {...holdStill}
       >
         <Link
           href={gameHref}
           className={cn(
             BUTTON,
-            "h-[62px] w-full bg-linear-to-b from-[#ffd54a] to-[#f6b71c] text-[27px] shadow-[0_6px_0_#b87c00] lg:h-[74px] lg:w-[300px] lg:text-[30px]",
+            BUTTON_YELLOW,
+            "h-[62px] w-full text-[27px] lg:h-[74px] lg:w-[300px] lg:text-[30px]",
           )}
         >
           {game.playLabel}

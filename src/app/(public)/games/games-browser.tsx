@@ -2,280 +2,160 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowRight,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  Dices,
-  Flame,
-  Gamepad2,
-  Globe,
-  Joystick,
-  LayoutGrid,
-  Menu,
-  Monitor,
-  Search,
-  Sparkles,
-  Swords,
-  Users,
-  X,
-} from "lucide-react";
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 
-import { useResilientSession } from "@/components/auth/use-resilient-session";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
+import {
+  availableFilters,
+  boxColors,
+  buildShelves,
+  filterGames,
+  SHELVES_FROM,
+  type LibraryFilters,
+} from "@/lib/games/library";
+import {
+  CATEGORY_LABELS,
+  gameName,
+  playersLabel,
+  type GameEntry,
+} from "@/lib/games/registry";
 import { cn } from "cn";
 
-import type { GameEntry, GameCategory } from "@/lib/games/registry";
+const NO_FILTERS: LibraryFilters = { query: "", category: null, mode: null };
 
-type FilterCategory = "All" | GameCategory;
-type ModeFilter = "all" | "online" | "local";
+const LILITA = "font-(family-name:--font-lilita)";
 
-interface GamesBrowserProps {
-  games: GameEntry[];
-  categories: GameCategory[];
-}
+/** Every size of a box follows `--box`, its width. Phones show 3.5 boxes. */
+const BOX_WIDTH = "[--box:calc((100vw-3.25rem)/3.5)]";
+const BOX_SIZE = "h-[calc(var(--box)*1.22)] w-(--box) shrink-0";
 
-const SURFACE = {
-  page: "bg-[#090B12]",
-  bar: "bg-[#101521]",
-  card: "bg-[#101521]",
-  field: "bg-[#171D2B]",
-  hover: "hover:bg-white/[0.05]",
-  border: "border-white/[0.06]",
-  ring: "ring-white/[0.07]",
-  text: "text-white",
-  muted: "text-white/45",
-};
+function GameBox({
+  game,
+  open,
+  onOpen,
+  onClose,
+}: {
+  game: GameEntry;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  const { box, ink } = boxColors(game);
+  const name = gameName(game);
+  const live = game.status === "live";
 
-const CATEGORY_ICON: Record<string, typeof Dices> = {
-  Board: Dices,
-  Strategy: Swords,
-  Arcade: Joystick,
-  Action: Flame,
-  Puzzle: Sparkles,
-};
-
-function categoryIcon(name: string) {
-  return CATEGORY_ICON[name] ?? Gamepad2;
-}
-
-function matchesQuery(game: GameEntry, query: string) {
-  if (!query) return true;
-  return [game.title, game.description, game.category].some((value) =>
-    value.toLowerCase().includes(query),
-  );
-}
-
-function isOnline(game: GameEntry) {
-  return game.status === "live" && game.playableOnline;
-}
-
-function playerRange(game: GameEntry) {
-  return game.minPlayers === game.maxPlayers
-    ? `${game.minPlayers}`
-    : `${game.minPlayers}–${game.maxPlayers}`;
-}
-
-function LiveDot() {
   return (
-    <span className="relative inline-flex size-1.5 shrink-0">
-      <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-400/50 [animation-duration:2.4s]" />
-      <span className="relative inline-flex size-1.5 rounded-full bg-emerald-400" />
-    </span>
-  );
-}
-
-function StatusLine({ game }: { game: GameEntry }) {
-  return (
-    <p className="flex items-center gap-1.5 text-[11px] text-white/45">
-      {isOnline(game) ? (
-        <>
-          <LiveDot />
-          <span className="text-emerald-300/90">En ligne</span>
-        </>
-      ) : (
-        <span>Bientôt</span>
+    <li
+      // Touch opens on click instead: the first tap must not start the game.
+      onPointerEnter={(event) => event.pointerType === "mouse" && onOpen()}
+      onPointerLeave={(event) => event.pointerType === "mouse" && onClose()}
+      onClick={onOpen}
+      onFocus={onOpen}
+      onBlur={onClose}
+      style={{ "--color": box, color: ink } as CSSProperties}
+      className={cn(
+        BOX_SIZE,
+        "relative flex snap-start rounded-lg outline-4 outline-offset-6 transition-[translate,outline-color] duration-200 motion-reduce:transition-none",
+        open ? "z-10 -translate-y-3 outline-[#ffd54a]" : "outline-transparent",
       )}
-      <span className="text-white/25" aria-hidden>
-        ·
-      </span>
-      <span className="truncate">{game.category}</span>
-    </p>
+    >
+      <div
+        aria-hidden
+        className="w-[9%] bg-[color-mix(in_srgb,var(--color),#000_45%)] [clip-path:polygon(0_5%,100%_0,100%_100%,0_100%)]"
+      />
+
+      <div className="relative flex min-w-0 flex-1 flex-col items-center justify-between rounded-r-md bg-(--color) bg-[linear-gradient(135deg,#ffffff38,transparent_45%,#0000001f)] px-[5%] pb-[6%] pt-[7%] shadow-[4px_4px_10px_#14102b55]">
+        <h3
+          className={cn(
+            LILITA,
+            "line-clamp-2 max-w-full text-center leading-[1.05] wrap-anywhere",
+            name.length > 11
+              ? "text-[calc(var(--box)*0.118)]"
+              : "text-[calc(var(--box)*0.155)]",
+          )}
+        >
+          {name}
+        </h3>
+
+        <div className="relative my-[4%] min-h-0 w-full flex-1">
+          {game.art ? (
+            <Image
+              src={game.art}
+              alt=""
+              fill
+              sizes="180px"
+              className="object-contain"
+            />
+          ) : (
+            <span
+              aria-hidden
+              className={cn(
+                LILITA,
+                "grid h-full place-items-center text-[calc(var(--box)*0.36)] leading-none opacity-45",
+              )}
+            >
+              {game.icon ?? name.slice(0, 2).toUpperCase()}
+            </span>
+          )}
+        </div>
+
+        <p className="w-full whitespace-nowrap rounded-full bg-[#14102b]/75 py-[2.5%] text-center text-[max(10.5px,calc(var(--box)*0.072))] font-medium leading-tight text-white">
+          {live ? playersLabel(game) : "Bientôt"}
+        </p>
+      </div>
+
+      {live && (
+        <Link
+          href={`/games/${game.slug}`}
+          aria-label={`Jouer : ${name}`}
+          className={cn(
+            "absolute inset-0 flex items-end pb-[7%] pl-[13%] pr-[4%] outline-none transition-opacity motion-reduce:transition-none",
+            // The whole raised box is the button.
+            open ? "opacity-100" : "pointer-events-none opacity-0",
+          )}
+        >
+          <span
+            className={cn(
+              BUTTON,
+              BUTTON_YELLOW,
+              "h-[calc(var(--box)*0.25)] w-full rounded-[calc(var(--box)*0.08)] text-[calc(var(--box)*0.125)] shadow-[0_4px_0_#b87c00]",
+            )}
+          >
+            Jouer
+          </span>
+        </Link>
+      )}
+    </li>
   );
 }
 
-function Monogram({ game, large = false }: { game: GameEntry; large?: boolean }) {
+function Plank({ children }: { children?: ReactNode }) {
   return (
-    <div className="grid h-full w-full place-items-center bg-[#101521]">
-      <span
-        className={cn(
-          "font-mono font-medium text-white/25",
-          large ? "text-5xl" : "text-2xl",
-        )}
-      >
-        {game.icon}
-      </span>
+    <div className="border-b-[14px] border-[#4a2614] bg-linear-to-b from-[#a4663a] to-[#7b4727] md:rounded-sm">
+      <div className="flex min-h-11 items-center gap-6 px-6 text-[#ffe6c4] md:px-7">
+        {children}
+      </div>
     </div>
   );
 }
 
-function HeroTable({ game }: { game: GameEntry }) {
-  return (
-    <article className="overflow-hidden rounded-2xl bg-[#101521] ring-1 ring-inset ring-white/[0.07]">
-      <div className="grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <div className="order-2 flex flex-col justify-between gap-6 p-5 sm:p-7 lg:order-1 lg:p-8">
-          <p className="flex items-center gap-2 text-[11px] font-medium">
-            {isOnline(game) ? (
-              <>
-                <LiveDot />
-                <span className="text-emerald-300/90">Table ouverte</span>
-              </>
-            ) : (
-              <span className="text-white/45">Bientôt disponible</span>
-            )}
-            <span className="text-white/25" aria-hidden>
-              ·
-            </span>
-            <span className="font-mono text-white/45">{game.category}</span>
-          </p>
-
-          <div>
-            <h2 className="font-display text-3xl font-semibold leading-none text-white sm:text-4xl">
-              {game.title}
-            </h2>
-            <p className="mt-3 max-w-md text-sm leading-6 text-white/60 line-clamp-3">
-              {game.description}
-            </p>
-            <p className="mt-4 flex items-center gap-2 font-mono text-[12px] text-white/45">
-              <Users className="size-3.5" strokeWidth={1.5} aria-hidden />
-              <span className="tabular-nums">{playerRange(game)}</span>
-              <span>joueurs</span>
-            </p>
-          </div>
-
-          <div>
-            <Link
-              href={`/games/${game.slug}`}
-              className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
-            >
-              Jouer
-              <ArrowRight className="size-4" strokeWidth={1.5} aria-hidden />
-            </Link>
-          </div>
-        </div>
-
-        <div className="relative order-1 min-h-[200px] overflow-hidden bg-[#090B12] lg:order-2 lg:min-h-[360px]">
-          {game.image ? (
-            <Image
-              src={game.image}
-              alt=""
-              fill
-              priority
-              sizes="(max-width: 1024px) 100vw, 55vw"
-              className="object-cover"
-            />
-          ) : (
-            <Monogram game={game} large />
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function GameTile({ game, priority = false }: { game: GameEntry; priority?: boolean }) {
-  return (
-    <article className="group relative flex flex-col overflow-hidden rounded-xl bg-[#101521] ring-1 ring-inset ring-white/[0.07] transition-colors duration-150 hover:ring-white/[0.16] focus-within:ring-white/25">
-      <div className="relative aspect-square w-full overflow-hidden bg-[#090B12]">
-        {game.image ? (
-          <Image
-            src={game.image}
-            alt=""
-            fill
-            priority={priority}
-            sizes="(max-width: 640px) 45vw, (max-width: 1280px) 22vw, 15rem"
-            className="object-cover"
-          />
-        ) : (
-          <Monogram game={game} />
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-3 py-2.5">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-medium text-white">{game.title}</h3>
-          <div className="mt-0.5">
-            <StatusLine game={game} />
-          </div>
-        </div>
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-white/45">
-          <Users className="size-3" strokeWidth={1.5} aria-hidden />
-          <span className="tabular-nums">{playerRange(game)}</span>
-        </span>
-      </div>
-
-      <Link
-        href={`/games/${game.slug}`}
-        className="absolute inset-0 rounded-xl outline-none ring-violet-400 focus-visible:ring-2"
-      >
-        <span className="sr-only">Ouvrir {game.title}</span>
-      </Link>
-    </article>
-  );
-}
-
-function FeatureCard({ game }: { game: GameEntry }) {
-  return (
-    <article className="group relative flex shrink-0 grow basis-64 snap-start flex-col overflow-hidden rounded-xl bg-[#101521] ring-1 ring-inset ring-white/[0.07] transition-colors duration-150 hover:ring-white/[0.16] focus-within:ring-white/25">
-      <div className="relative aspect-video w-full overflow-hidden bg-[#090B12]">
-        {game.image ? (
-          <Image
-            src={game.image}
-            alt=""
-            fill
-            sizes="(max-width: 640px) 70vw, 20rem"
-            className="object-cover"
-          />
-        ) : (
-          <Monogram game={game} />
-        )}
-      </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-3 py-2.5">
-        <div className="min-w-0">
-          <h3 className="truncate text-sm font-medium text-white">{game.title}</h3>
-          <div className="mt-0.5">
-            <StatusLine game={game} />
-          </div>
-        </div>
-        <span className="flex shrink-0 items-center gap-1 text-[11px] text-white/45">
-          <Users className="size-3" strokeWidth={1.5} aria-hidden />
-          <span className="tabular-nums">{playerRange(game)}</span>
-        </span>
-      </div>
-
-      <Link
-        href={`/games/${game.slug}`}
-        className="absolute inset-0 rounded-xl outline-none ring-violet-400 focus-visible:ring-2"
-      >
-        <span className="sr-only">Ouvrir {game.title}</span>
-      </Link>
-    </article>
-  );
-}
-
-function ScrollRow({
+function Shelf({
   title,
   count,
   children,
 }: {
   title: string;
-  count?: number;
-  children: React.ReactNode;
+  count: number;
+  children: ReactNode;
 }) {
-  const trackRef = useRef<HTMLDivElement | null>(null);
+  const trackRef = useRef<HTMLUListElement | null>(null);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(true);
 
@@ -286,498 +166,326 @@ function ScrollRow({
     const sync = () => {
       const overflow = track.scrollWidth - track.clientWidth;
       setAtStart(track.scrollLeft <= 2);
-      setAtEnd(overflow <= 2 || track.scrollLeft >= overflow - 2);
+      setAtEnd(track.scrollLeft >= overflow - 2);
     };
 
     sync();
     track.addEventListener("scroll", sync, { passive: true });
     const observer = new ResizeObserver(sync);
     observer.observe(track);
-    for (const child of Array.from(track.children)) observer.observe(child);
 
     return () => {
       track.removeEventListener("scroll", sync);
       observer.disconnect();
     };
-  }, [children]);
+  }, [count]);
 
-  const nudge = (direction: 1 | -1) => {
+  const slide = (direction: 1 | -1) => {
     const track = trackRef.current;
-    if (!track) return;
-    track.scrollBy({
-      left: direction * Math.max(240, track.clientWidth * 0.8),
-      behavior: "smooth",
+    track?.scrollBy({
+      left: direction * track.clientWidth * 0.8,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
     });
   };
 
-  const scrollable = !atStart || !atEnd;
+  const arrow = cn(
+    "grid size-9 place-items-center rounded-full bg-[#14102b]/35 transition-colors hover:bg-[#14102b]/60 disabled:opacity-30",
+    FOCUS,
+  );
 
   return (
-    <section className="mt-10">
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="flex items-baseline gap-2 font-display text-lg font-semibold text-white">
-          {title}
-          {typeof count === "number" && (
-            <span className="font-mono text-[12px] font-normal tabular-nums text-white/35">
-              {count}
-            </span>
-          )}
-        </h2>
-        {scrollable && (
-          <div className="flex gap-1.5">
+    // The heading comes first for screen readers, below the boxes on screen.
+    <section className="flex flex-col-reverse">
+      <Plank>
+        <h2 className={cn(LILITA, "text-lg md:text-xl")}>{title}</h2>
+        <p className="text-[15px]">
+          {count} {count > 1 ? "jeux" : "jeu"}
+        </p>
+
+        {(!atStart || !atEnd) && (
+          <div className="ml-auto hidden gap-2 md:flex">
             <button
               type="button"
-              onClick={() => nudge(-1)}
+              className={arrow}
               disabled={atStart}
-              aria-label={`Faire défiler ${title} vers la gauche`}
-              className="grid size-8 place-items-center rounded-lg bg-white/[0.05] text-white/60 ring-1 ring-inset ring-white/[0.06] transition-colors hover:bg-white/[0.08] hover:text-white disabled:pointer-events-none disabled:opacity-25"
+              onClick={() => slide(-1)}
+              aria-label={`${title} : jeux précédents`}
             >
-              <ChevronLeft className="size-4" strokeWidth={1.5} aria-hidden />
+              <ChevronLeft aria-hidden className="size-5" />
             </button>
             <button
               type="button"
-              onClick={() => nudge(1)}
+              className={arrow}
               disabled={atEnd}
-              aria-label={`Faire défiler ${title} vers la droite`}
-              className="grid size-8 place-items-center rounded-lg bg-white/[0.05] text-white/60 ring-1 ring-inset ring-white/[0.06] transition-colors hover:bg-white/[0.08] hover:text-white disabled:pointer-events-none disabled:opacity-25"
+              onClick={() => slide(1)}
+              aria-label={`${title} : jeux suivants`}
             >
-              <ChevronRight className="size-4" strokeWidth={1.5} aria-hidden />
+              <ChevronRight aria-hidden className="size-5" />
             </button>
           </div>
         )}
-      </div>
+      </Plank>
 
-      <div
+      {/* The top padding leaves room for the raised box: the track clips. */}
+      <ul
         ref={trackRef}
-        className="flex snap-x gap-3 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex snap-x scroll-px-4 gap-2.5 overflow-x-auto px-4 pt-7 [scrollbar-width:none] md:scroll-px-7 md:gap-[min(1.2vw,20px)] md:px-7 [&::-webkit-scrollbar]:hidden"
       >
         {children}
-      </div>
+      </ul>
     </section>
   );
 }
 
-function SidebarLink({
+function Chip({
   active,
   onClick,
-  icon: Icon,
-  label,
-  count,
+  children,
 }: {
   active: boolean;
   onClick: () => void;
-  icon: typeof LayoutGrid;
-  label: string;
-  count?: number;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-9 w-full items-center gap-2.5 rounded-lg px-3 text-sm transition-colors",
-        active
-          ? "bg-white/[0.06] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
-          : cn("text-white/60", SURFACE.hover, "hover:text-white"),
+        "h-10 shrink-0 cursor-pointer rounded-full px-5 text-base font-medium transition-colors",
+        active ? "bg-[#ffd54a] text-[#14102b]" : "bg-white/15 hover:bg-white/25",
+        FOCUS,
+        "focus-visible:outline-offset-2",
       )}
     >
-      <Icon
-        className={cn(
-          "size-[18px] shrink-0",
-          active ? "text-white/70" : "text-white/45",
-        )}
-        strokeWidth={1.5}
-        aria-hidden
-      />
-      <span className="truncate">{label}</span>
-      {count !== undefined && (
-        <span className="ml-auto font-mono text-[11px] tabular-nums text-white/35">
-          {count}
-        </span>
-      )}
+      {children}
     </button>
   );
 }
 
-export function GamesBrowser({ games, categories }: GamesBrowserProps) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<FilterCategory>("All");
-  const [mode, setMode] = useState<ModeFilter>("all");
-  const [menuOpen, setMenuOpen] = useState(false);
+export function GamesBrowser({ games }: { games: GameEntry[] }) {
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [openId, setOpenId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const { session, isLoadingSession } = useResilientSession();
 
   useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenuOpen(false);
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) {
         return;
       }
+
       const target = event.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT" ||
-          target.isContentEditable)
-      ) {
-        return;
-      }
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+
       event.preventDefault();
       searchRef.current?.focus();
-    }
+    };
+
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const byCategory = games.length >= SHELVES_FROM;
+  const { categories, modes } = availableFilters(games);
+  const visible = filterGames(games, filters);
+  const { query, category, mode } = filters;
+  const untouched = query.trim() === "" && !category && !mode;
 
-  const base = useMemo(
-    () =>
-      games.filter((game) => {
-        if (mode === "online" && !isOnline(game)) return false;
-        if (mode === "local" && isOnline(game)) return false;
-        return matchesQuery(game, normalizedQuery);
-      }),
-    [games, mode, normalizedQuery],
-  );
-
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const game of base) {
-      map.set(game.category, (map.get(game.category) ?? 0) + 1);
-    }
-    return map;
-  }, [base]);
-
-  const visible = useMemo(
-    () =>
-      category === "All" ? base : base.filter((g) => g.category === category),
-    [base, category],
-  );
-
-  const hasFilters = query !== "" || category !== "All" || mode !== "all";
-
-  const ranked = useMemo(
-    () =>
-      [...visible].sort((a, b) => {
-        const rank = (g: GameEntry) =>
-          isOnline(g) ? 0 : g.status === "live" ? 1 : 2;
-        return rank(a) - rank(b) || a.title.localeCompare(b.title);
-      }),
-    [visible],
-  );
-
-  const byCategory = useMemo(
-    () =>
-      categories
-        .map((name) => ({
-          name,
-          games: visible.filter((g) => g.category === name),
-        }))
-        .filter((row) => row.games.length > 1),
-    [categories, visible],
-  );
-
-  const onlineCount = games.filter(isOnline).length;
-  const localCount = games.length - onlineCount;
-
-  function resetFilters() {
-    setQuery("");
-    setCategory("All");
-    setMode("all");
-  }
-
-  const sidebar = (
-    <nav aria-label="Parcourir les jeux" className="space-y-6">
-      <div className="space-y-1">
-        <SidebarLink
-          active={category === "All" && mode === "all" && query === ""}
-          onClick={resetFilters}
-          icon={LayoutGrid}
-          label="Tous les jeux"
-          count={games.length}
-        />
-        <SidebarLink
-          active={mode === "online"}
-          onClick={() => setMode(mode === "online" ? "all" : "online")}
-          icon={Globe}
-          label="Multijoueur"
-          count={onlineCount}
-        />
-        <SidebarLink
-          active={mode === "local"}
-          onClick={() => setMode(mode === "local" ? "all" : "local")}
-          icon={Monitor}
-          label="Hors ligne"
-          count={localCount}
-        />
-      </div>
-
-      <div className="space-y-1 border-t border-white/[0.06] pt-5">
-        <p className="px-3 pb-2 text-[12px] font-medium text-white/40">
-          Catégories
-        </p>
-        {categories.map((name) => (
-          <SidebarLink
-            key={name}
-            active={category === name}
-            onClick={() => setCategory(category === name ? "All" : name)}
-            icon={categoryIcon(name)}
-            label={name}
-            count={counts.get(name) ?? 0}
-          />
-        ))}
-      </div>
-
-      <div className="space-y-1 border-t border-white/[0.06] pt-5">
-        {[
-          { href: "/how-it-works", label: "Comment ça marche" },
-          { href: "/community", label: "Communauté" },
-        ].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              "flex h-9 items-center rounded-lg px-3 text-sm text-white/55 transition-colors hover:text-white",
-              SURFACE.hover,
-            )}
-          >
-            {item.label}
-          </Link>
-        ))}
-      </div>
-    </nav>
-  );
+  const update = (change: Partial<LibraryFilters>) =>
+    setFilters((current) => ({ ...current, ...change }));
 
   return (
-    <div className={cn("min-h-screen", SURFACE.page, SURFACE.text)}>
-      <header
-        className={cn(
-          "sticky top-0 z-40 border-b backdrop-blur",
-          SURFACE.bar,
-          SURFACE.border,
-        )}
-      >
-        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-3 px-3 sm:px-5">
-          <button
-            type="button"
-            onClick={() => setMenuOpen((open) => !open)}
-            aria-label={menuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-            aria-expanded={menuOpen}
+    <div
+      className={cn(
+        "mx-auto flex w-full max-w-[1520px] flex-1 flex-col pb-10 pt-3 md:px-6 lg:px-11 lg:pt-5",
+        BOX_WIDTH,
+        byCategory
+          ? "md:[--box:clamp(140px,11.5vw,170px)]"
+          : "md:[--box:clamp(140px,13.7vw,206px)]",
+      )}
+    >
+      <div className="flex flex-col gap-4 px-5 md:flex-row md:items-start md:justify-between md:px-6">
+        <div>
+          <h1
             className={cn(
-              "grid size-9 shrink-0 place-items-center rounded-lg text-white/60 transition-colors hover:text-white lg:hidden",
-              SURFACE.hover,
+              LILITA,
+              "text-[38px] leading-none md:text-[52px] lg:text-[64px]",
             )}
           >
-            {menuOpen ? (
-              <X className="size-5" strokeWidth={1.5} aria-hidden />
-            ) : (
-              <Menu className="size-5" strokeWidth={1.5} aria-hidden />
-            )}
-          </button>
-
-          <Link href="/" className="flex shrink-0 items-center gap-2 pr-2">
-            <Gamepad2
-              className="size-5 text-violet-400"
-              strokeWidth={1.5}
-              aria-hidden
-            />
-            <span className="hidden text-[15px] font-semibold tracking-tight text-white sm:block">
-              Game Arena
-            </span>
-          </Link>
-
-          <div className="mx-auto w-full max-w-sm">
-            <label htmlFor="games-search" className="sr-only">
-              Rechercher un jeu
-            </label>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-white/35"
-                strokeWidth={1.5}
-                aria-hidden
-              />
-              <input
-                id="games-search"
-                ref={searchRef}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Rechercher un jeu"
-                className="h-10 w-full rounded-[10px] bg-[#171D2B] pl-9 pr-10 text-sm text-white outline-none ring-1 ring-inset ring-white/10 transition placeholder:text-white/35 focus:ring-2 focus:ring-violet-400/60"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={() => setQuery("")}
-                  aria-label="Effacer la recherche"
-                  className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-white/45 transition-colors hover:bg-white/10 hover:text-white"
-                >
-                  <X className="size-3.5" strokeWidth={1.5} aria-hidden />
-                </button>
-              ) : (
-                <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-white/40 sm:block">
-                  /
-                </kbd>
-              )}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            {isLoadingSession ? (
-              <div
-                className="size-9 animate-pulse rounded-full bg-white/10"
-                role="status"
-                aria-label="Chargement de la session"
-              />
-            ) : session ? (
-              <>
-                <Link
-                  href="/wallet"
-                  aria-label="Notifications et portefeuille"
-                  className={cn(
-                    "hidden size-9 place-items-center rounded-lg text-white/60 transition-colors hover:text-white sm:grid",
-                    SURFACE.hover,
-                  )}
-                >
-                  <Bell className="size-4" strokeWidth={1.5} aria-hidden />
-                </Link>
-                <Link
-                  href="/profile"
-                  aria-label="Ouvrir ton profil"
-                  className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
-                >
-                  <Avatar className="size-9 ring-1 ring-white/10 transition hover:ring-white/25">
-                    {session.user.image ? (
-                      <AvatarImage
-                        className="object-cover"
-                        src={session.user.image}
-                        alt=""
-                      />
-                    ) : (
-                      <AvatarFallback className="bg-white/10 text-xs font-medium text-white">
-                        {session.user.name?.charAt(0).toUpperCase() ?? "?"}
-                      </AvatarFallback>
-                    )}
-                  </Avatar>
-                </Link>
-              </>
-            ) : (
-              <Link
-                href="/sign-in"
-                className="inline-flex h-9 items-center rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
-              >
-                Connexion
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <div className="mx-auto w-full max-w-[1600px] lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside
-          className={cn(
-            "hidden border-r px-3 py-5 lg:block",
-            SURFACE.border,
-            "lg:sticky lg:top-14 lg:h-[calc(100vh-3.5rem)] lg:overflow-y-auto",
+            Choisis ton jeu
+          </h1>
+          {!byCategory && (
+            <p className="mt-3 text-lg text-[#d9d0ff]">
+              Prends une boîte sur l’étagère.
+            </p>
           )}
-        >
-          {sidebar}
-        </aside>
+        </div>
 
-        {menuOpen && (
-          <>
+        <div className="relative w-full md:mt-1 md:w-[min(364px,40vw)]">
+          <Search
+            aria-hidden
+            strokeWidth={3}
+            className="pointer-events-none absolute left-4 top-1/2 size-6 -translate-y-1/2 text-[#5d5679]"
+          />
+          <input
+            ref={searchRef}
+            type="text"
+            role="searchbox"
+            aria-label="Chercher un jeu"
+            aria-keyshortcuts="/"
+            placeholder="Chercher un jeu"
+            value={query}
+            onChange={(event) => update({ query: event.target.value })}
+            className={cn(
+              "h-[50px] w-full rounded-full bg-white pl-[52px] pr-12 text-lg text-[#14102b] placeholder:text-[#5d5679]",
+              FOCUS,
+              "focus-visible:outline-offset-2 focus-visible:outline-[#ffd54a]",
+            )}
+          />
+          {query ? (
             <button
               type="button"
-              aria-label="Fermer le menu"
-              onClick={() => setMenuOpen(false)}
-              className="fixed inset-0 z-40 bg-black/60 lg:hidden"
-            />
-            <aside
-              className={cn(
-                "fixed inset-y-0 left-0 z-50 w-72 overflow-y-auto border-r px-3 py-5 lg:hidden",
-                SURFACE.bar,
-                SURFACE.border,
-              )}
+              aria-label="Effacer la recherche"
+              onClick={() => {
+                update({ query: "" });
+                searchRef.current?.focus();
+              }}
+              className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-[#5d5679] hover:bg-[#14102b]/10"
             >
-              {sidebar}
-            </aside>
-          </>
-        )}
-
-        <main className="min-w-0 px-4 pb-20 pt-6 sm:px-6 lg:px-8">
-          {visible.length === 0 ? (
-            <div className="rounded-xl border border-white/[0.08] px-6 py-16 text-center">
-              <p className="text-sm font-medium text-white">
-                Aucun jeu ne correspond
-              </p>
-              <p className="mt-1.5 text-[13px] text-white/45">
-                Essaie un autre mot, ou enlève les filtres.
-              </p>
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="mt-5 inline-flex h-9 items-center rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
-              >
-                Tout afficher
-              </button>
-            </div>
-          ) : hasFilters ? (
-            <>
-              <div className="mb-5 flex flex-wrap items-center gap-3">
-                <h1 className="text-xl font-medium text-white">
-                  {category === "All" ? "Résultats" : category}
-                </h1>
-                <span className="font-mono text-[12px] tabular-nums text-white/40">
-                  {visible.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={resetFilters}
-                  className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/[0.05] px-3 text-xs font-medium text-white/60 ring-1 ring-inset ring-white/[0.06] transition-colors hover:bg-white/[0.08] hover:text-white"
-                >
-                  <X className="size-3.5" strokeWidth={1.5} aria-hidden />
-                  Effacer
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                {ranked.map((game, index) => (
-                  <GameTile key={game.id} game={game} priority={index < 4} />
-                ))}
-              </div>
-            </>
+              <X aria-hidden className="size-5" />
+            </button>
           ) : (
-            <>
-              <section>
-                <HeroTable game={ranked[0]} />
-              </section>
-
-              {ranked.length > 1 && (
-                <ScrollRow title="En vedette" count={ranked.length}>
-                  {ranked.map((game) => (
-                    <FeatureCard key={game.id} game={game} />
-                  ))}
-                </ScrollRow>
-              )}
-
-              {byCategory.map((row) => (
-                <ScrollRow key={row.name} title={row.name} count={row.games.length}>
-                  {row.games.map((game) => (
-                    <div
-                      key={game.id}
-                      className="max-w-52 shrink-0 grow basis-36 snap-start sm:basis-40"
-                    >
-                      <GameTile game={game} />
-                    </div>
-                  ))}
-                </ScrollRow>
-              ))}
-            </>
+            <kbd
+              aria-hidden
+              className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 rounded-md border border-[#14102b]/20 px-2 text-sm text-[#5d5679] lg:block"
+            >
+              /
+            </kbd>
           )}
-        </main>
+        </div>
       </div>
+
+      {byCategory && (
+        <div
+          role="group"
+          aria-label="Filtrer les jeux"
+          className="mt-1 flex items-center gap-2 overflow-x-auto px-5 py-3 [scrollbar-width:none] md:flex-wrap md:px-6 [&::-webkit-scrollbar]:hidden"
+        >
+          <Chip
+            active={!category && !mode}
+            onClick={() => update({ category: null, mode: null })}
+          >
+            Tous
+          </Chip>
+          {categories.map((id) => (
+            <Chip
+              key={id}
+              active={category === id}
+              onClick={() => update({ category: category === id ? null : id })}
+            >
+              {CATEGORY_LABELS[id]}
+            </Chip>
+          ))}
+          <span aria-hidden className="mx-1 h-6 w-px shrink-0 bg-white/30" />
+          {modes.map(({ id, label }) => (
+            <Chip
+              key={id}
+              active={mode === id}
+              onClick={() => update({ mode: mode === id ? null : id })}
+            >
+              {label}
+            </Chip>
+          ))}
+        </div>
+      )}
+
+      <p role="status" className="sr-only">
+        {!untouched &&
+          visible.length > 0 &&
+          `${visible.length} ${visible.length > 1 ? "jeux trouvés" : "jeu trouvé"}`}
+      </p>
+
+      {visible.length === 0 ? (
+        <div role="status" className="m-auto px-6 py-16 text-center">
+          <p className={cn(LILITA, "text-3xl")}>Aucun jeu ne correspond</p>
+          <p className="mt-3 text-lg text-[#d9d0ff]">
+            Essaie un autre mot, ou enlève les filtres.
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilters(NO_FILTERS)}
+            className={cn(
+              BUTTON,
+              BUTTON_YELLOW,
+              "mx-auto mt-7 h-[58px] cursor-pointer px-8 text-[22px]",
+            )}
+          >
+            Tout afficher
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-col gap-3 md:mt-2">
+          {buildShelves(visible, byCategory).map((shelf) => (
+            <Shelf
+              key={shelf.title}
+              title={shelf.title}
+              count={shelf.games.length}
+            >
+              {shelf.games.map((game) => (
+                <GameBox
+                  key={game.id}
+                  game={game}
+                  open={openId === game.id}
+                  onOpen={() => setOpenId(game.id)}
+                  onClose={() =>
+                    setOpenId((id) => (id === game.id ? null : id))
+                  }
+                />
+              ))}
+
+              {!byCategory && untouched && (
+                <li
+                  className={cn(
+                    BOX_SIZE,
+                    "grid place-content-center rounded-lg border-3 border-b-0 border-dashed border-[#ffd54a] text-center",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      LILITA,
+                      "text-[calc(var(--box)*0.14)] text-[#ffd54a]",
+                    )}
+                  >
+                    Bientôt
+                  </span>
+                  <span className="text-[max(12px,calc(var(--box)*0.08))] text-[#d9d0ff]">
+                    d’autres jeux
+                  </span>
+                </li>
+              )}
+            </Shelf>
+          ))}
+
+          {!byCategory && untouched && (
+            <div className="mt-6 md:mt-8">
+              <Image
+                src="/boxes/pieces.svg"
+                alt=""
+                width={440}
+                height={128}
+                className="relative z-10 -mb-3 ml-6 h-[86px] w-auto md:ml-16 md:h-[116px]"
+              />
+              <Plank>
+                <p className="ml-auto text-[15px] md:text-lg">
+                  La place des prochains jeux
+                </p>
+              </Plank>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
