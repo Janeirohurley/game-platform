@@ -16,6 +16,7 @@ import {
 } from "@/components/auth/form-parts";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError } from "@/lib/auth/errors";
+import { sanitizeCallbackUrl, withRedirect } from "@/lib/validation/redirect";
 import {
   verifyEmailSchema,
   type VerifyEmailInput,
@@ -30,7 +31,10 @@ export default function VerifyEmailPage() {
 }
 
 function VerifyEmailContent() {
-  const emailFromUrl = useSearchParams().get("email") ?? "";
+  const searchParams = useSearchParams();
+  const emailFromUrl = searchParams.get("email") ?? "";
+  const redirectTo = sanitizeCallbackUrl(searchParams.get("redirect"));
+  const signIn = withRedirect("/sign-in", redirectTo);
   const [resent, setResent] = useState(false);
 
   const {
@@ -49,7 +53,7 @@ function VerifyEmailContent() {
 
     const { error } = await authClient.sendVerificationEmail({
       email: data.email,
-      callbackURL: "/games",
+      callbackURL: redirectTo,
     });
 
     if (error) {
@@ -69,7 +73,7 @@ function VerifyEmailContent() {
       visual="orange"
       heading="Vérifie ton e-mail."
       phrase="Encore une étape avant de jouer."
-      backHref="/sign-in"
+      backHref={signIn}
       backLabel="Retour à la connexion"
     >
       <p className="leading-snug text-[#6b6380]">
@@ -92,7 +96,7 @@ function VerifyEmailContent() {
           <Notice kind="error">{errors.root.server.message}</Notice>
         )}
 
-        <Link href="/sign-in" className={PRIMARY}>
+        <Link href={signIn} className={PRIMARY}>
           Continuer vers la connexion
         </Link>
 
@@ -113,7 +117,7 @@ function VerifyEmailContent() {
         ) : (
           <>
             Rien reçu ? Regarde dans tes spams, ou{" "}
-            <Link href="/sign-up" className={LINK}>
+            <Link href={withRedirect("/sign-up", redirectTo)} className={LINK}>
               recommence l’inscription
             </Link>
             .

@@ -24,7 +24,7 @@ export function CheckersEntryActions({
             href={
               signedIn
                 ? "/games/checkers/play"
-                : "/sign-in?callbackUrl=%2Fgames%2Fcheckers%2Fplay"
+                : "/sign-in?redirect=%2Fgames%2Fcheckers%2Fplay"
             }
             className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-violet-500 px-4 text-sm font-medium text-white outline-none transition-colors hover:bg-violet-400 focus-visible:ring-2 focus-visible:ring-violet-400"
           >

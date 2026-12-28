@@ -21,8 +21,8 @@ interface GameArenaEmailLayoutProps {
 export function GameArenaEmailLayout({
   preview,
   children,
-  footerText = "You are receiving this email because you have a Game Arena account.",
-  lang = "en",
+  footerText = "Tu reçois cet e-mail car cette adresse est liée à un compte Game Arena.",
+  lang = "fr",
 }: GameArenaEmailLayoutProps) {
   return (
     <Html lang={lang}>

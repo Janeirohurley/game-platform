@@ -17,8 +17,8 @@ export async function proxy(request: NextRequest) {
     const signInUrl = new URL("/sign-in", request.url);
 
     signInUrl.searchParams.set(
-      "callbackUrl",
-      request.nextUrl.pathname,
+      "redirect",
+      request.nextUrl.pathname + request.nextUrl.search,
     );
 
     return NextResponse.redirect(signInUrl);
@@ -29,10 +29,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/profile/:path*",
-    "/settings/:path*",
-    "/account/:path*",
-    "/play/:path*",
-    "/admin/:path*"
+    // Not "/profile/:path*": /profile/<username> is public.
+    "/profile",
+    "/wallet/:path*",
+    "/admin/:path*",
   ],
 };

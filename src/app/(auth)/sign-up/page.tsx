@@ -23,7 +23,11 @@ import {
 import MagicLinkForm from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
-import { callbackWithRedirect } from "@/lib/validation/redirect";
+import {
+  callbackWithRedirect,
+  sanitizeCallbackUrl,
+  withRedirect,
+} from "@/lib/validation/redirect";
 import { signUpSchema, type SignUpInput } from "@/lib/validation/auth";
 
 export default function SignUpPage() {
@@ -36,7 +40,9 @@ export default function SignUpPage() {
 
 function SignUpContent() {
   // A magic-link verification failure bounces back here with ?error=CODE.
-  const errorCode = useSearchParams().get("error");
+  const searchParams = useSearchParams();
+  const redirectTo = sanitizeCallbackUrl(searchParams.get("redirect"));
+  const errorCode = searchParams.get("error");
   const deadLink = isDeadLink(errorCode);
 
   const [method, setMethod] = useState<AuthMethod>("magic");
@@ -84,22 +90,22 @@ function SignUpContent() {
         <div id="panel-magic" role="tabpanel" aria-labelledby="tab-magic">
           <MagicLinkForm
             mode="sign-up"
-            // Straight to the games, unless the username went to someone else
+            // Straight to the page asked for, unless the username went to someone else
             // between the request and the click.
-            callbackURL={callbackWithRedirect("/choose-username", "/games")}
-            errorCallbackURL="/sign-up"
+            callbackURL={callbackWithRedirect("/choose-username", redirectTo)}
+            errorCallbackURL={callbackWithRedirect("/sign-up", redirectTo)}
             submitLabel={deadLink ? "Recevoir un nouveau lien" : undefined}
             onSentChange={setSent}
           />
         </div>
       ) : (
         <div id="panel-password" role="tabpanel" aria-labelledby="tab-password">
-          <PasswordSignUp />
+          <PasswordSignUp redirectTo={redirectTo} />
         </div>
       )}
 
       {!sent && (
-        <OtherWay question="Déjà un compte ?" href="/sign-in">
+        <OtherWay question="Déjà un compte ?" href={withRedirect("/sign-in", redirectTo)}>
           Se connecter
         </OtherWay>
       )}
@@ -107,7 +113,7 @@ function SignUpContent() {
   );
 }
 
-function PasswordSignUp() {
+function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
   const router = useRouter();
 
   const {
@@ -135,7 +141,7 @@ function PasswordSignUp() {
       name: data.username,
       email: data.email,
       password: data.password,
-      callbackURL: "/games",
+      callbackURL: redirectTo,
     });
 
     if (error) {
@@ -147,7 +153,9 @@ function PasswordSignUp() {
       return;
     }
 
-    router.push(`/verify-email?email=${encodeURIComponent(data.email)}`);
+    router.push(
+      `${withRedirect("/verify-email", redirectTo)}&email=${encodeURIComponent(data.email)}`,
+    );
   }
 
   return (

@@ -9,28 +9,29 @@ interface ResetPasswordProps {
 
 export function ResetPassword({ username, resetUrl }: ResetPasswordProps) {
   return (
-    <GameArenaEmailLayout preview="Reset your Game Arena password.">
-      <Heading style={styles.heading}>Reset your password</Heading>
+    <GameArenaEmailLayout preview="Choisis un nouveau mot de passe pour Game Arena.">
+      <Heading style={styles.heading}>Nouveau mot de passe</Heading>
 
-      <Text style={styles.text}>Hi {username},</Text>
+      <Text style={styles.text}>{username ? `Bonjour ${username},` : "Bonjour,"}</Text>
 
       <Text style={styles.text}>
-        We received a request to reset the password for your Game Arena account.
+        Tu as demandé à changer le mot de passe de ton compte Game Arena.
       </Text>
 
       <Section style={styles.buttonSection}>
         <GameArenaEmailButton href={resetUrl}>
-          Reset password
+          Changer mon mot de passe
         </GameArenaEmailButton>
       </Section>
 
       <Text style={styles.text}>
-        For your security, this link should only be used by you. If you did not
-        request a password reset, no action is required.
+        Ce lien est personnel : ne le partage pas. Si tu n&apos;as rien
+        demandé, tu n&apos;as rien à faire.
       </Text>
 
       <Text style={styles.helper}>
-        You can also copy and paste this URL into your browser:
+        Si le bouton ne fonctionne pas, copie et colle ce lien dans ton
+        navigateur :
       </Text>
 
       <Link href={resetUrl} style={styles.link}>
@@ -38,15 +39,15 @@ export function ResetPassword({ username, resetUrl }: ResetPasswordProps) {
       </Link>
 
       <Section style={styles.securityNotice}>
-        <Text style={styles.securityTitle}>Security reminder</Text>
+        <Text style={styles.securityTitle}>Rappel de sécurité</Text>
 
         <Text style={styles.securityText}>
-          Game Arena will never ask you to send your password by email or
+          Game Arena ne te demandera jamais ton mot de passe par e-mail ou par
           message.
         </Text>
       </Section>
 
-      <Text style={styles.signature}>— The Game Arena team</Text>
+      <Text style={styles.signature}>— L&apos;équipe Game Arena</Text>
     </GameArenaEmailLayout>
   );
 }

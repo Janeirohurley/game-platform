@@ -1,5 +1,6 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, magicLink } from "better-auth/plugins";
 import * as authSchema from "@/lib/db/schema/auth";
 
@@ -7,6 +8,8 @@ import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
+import { isUsernameFree } from "@/lib/profile/queries";
+import { usernameField } from "@/lib/validation/auth";
 import {
   sendMagicLinkEmail,
   sendPasswordResetEmail,
@@ -116,12 +119,53 @@ export const auth = betterAuth({
     }),
   ],
 
+  /*
+   * Both sign-up forms send the username as `name`. Refused here, before
+   * any account or e-mail, rather than turned into "pseudo_1" at the table.
+   * The answer is the same whoever holds it: it must not tell which e-mail
+   * goes with a username.
+   */
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      const signUp = ctx.path === "/sign-up/email";
+      const name: unknown = ctx.body?.name;
+      if (!signUp && !(ctx.path === "/sign-in/magic-link" && name)) return;
+
+      const parsed = usernameField.safeParse(name);
+      if (!parsed.success) {
+        throw new APIError("BAD_REQUEST", {
+          code: "USERNAME_INVALID",
+          message: "Invalid username",
+        });
+      }
+      if (!(await isUsernameFree(parsed.data))) {
+        throw new APIError("BAD_REQUEST", {
+          code: "USERNAME_TAKEN",
+          message: "Username already taken",
+        });
+      }
+    }),
+  },
+
   databaseHooks: {
     user: {
       create: {
-        async before(user) {
+        async before(user, ctx) {
+          // The username may have gone between the link and the click: the
+          // account starts without one and picks another (/choose-username).
+          const gone =
+            ctx?.path === "/magic-link/verify" &&
+            Boolean(user.name) &&
+            !(await isUsernameFree(user.name));
+
           // Backfill the default role for users created without one.
-          return { data: { ...user, role: user.role ?? "user" } };
+          return {
+            data: {
+              ...user,
+              name: gone ? "" : user.name,
+              role: user.role ?? "user",
+            },
+          };
         },
       },
     },

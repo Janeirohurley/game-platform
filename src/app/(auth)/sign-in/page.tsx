@@ -23,6 +23,7 @@ import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
 import {
   callbackWithRedirect,
   sanitizeCallbackUrl,
+  withRedirect,
 } from "@/lib/validation/redirect";
 import { signInSchema, type SignInInput } from "@/lib/validation/auth";
 
@@ -39,13 +40,10 @@ function SignInContent() {
 
   /*
    * Internal return path, when the visitor came from an auth-required
-   * popup ("Procéder à la connexion"), or from a protected page and the
-   * game pages, which name it `callbackUrl`. Validated centrally — an open
-   * redirect is never acceptable.
+   * popup ("Procéder à la connexion"), a protected page or a game page.
+   * Validated centrally — an open redirect is never acceptable.
    */
-  const redirectTo = sanitizeCallbackUrl(
-    searchParams.get("redirect") ?? searchParams.get("callbackUrl"),
-  );
+  const redirectTo = sanitizeCallbackUrl(searchParams.get("redirect"));
 
   // A magic-link verification failure bounces back here with ?error=CODE.
   const errorCode = searchParams.get("error");
@@ -110,7 +108,7 @@ function SignInContent() {
       )}
 
       {!sent && (
-        <OtherWay question="Pas encore de compte ?" href="/sign-up">
+        <OtherWay question="Pas encore de compte ?" href={withRedirect("/sign-up", redirectTo)}>
           Créer un compte
         </OtherWay>
       )}

@@ -12,7 +12,6 @@ interface MagicLinkEmailProps {
 export function MagicLinkEmail({ url, username }: MagicLinkEmailProps) {
   return (
     <GameArenaEmailLayout
-      lang="fr"
       preview="Ton lien de connexion à Game Arena — valable 10 minutes."
       footerText="Tu reçois cet e-mail car une connexion à Game Arena a été demandée pour cette adresse."
     >

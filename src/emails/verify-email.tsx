@@ -9,24 +9,25 @@ interface VerifyEmailProps {
 
 export function VerifyEmail({ username, verificationUrl }: VerifyEmailProps) {
   return (
-    <GameArenaEmailLayout preview="Verify your email address to finish creating your Game Arena account.">
-      <Heading style={styles.heading}>Verify your email</Heading>
+    <GameArenaEmailLayout preview="Vérifie ton adresse e-mail pour activer ton compte Game Arena.">
+      <Heading style={styles.heading}>Vérifie ton e-mail</Heading>
 
-      <Text style={styles.text}>Hi {username},</Text>
+      <Text style={styles.text}>{username ? `Bonjour ${username},` : "Bonjour,"}</Text>
 
       <Text style={styles.text}>
-        Thanks for joining Game Arena. Before you start playing, verify your
-        email address to activate your account.
+        Bienvenue sur Game Arena ! Avant de jouer, vérifie ton adresse e-mail
+        pour activer ton compte.
       </Text>
 
       <Section style={styles.buttonSection}>
         <GameArenaEmailButton href={verificationUrl}>
-          Verify email address
+          Vérifier mon e-mail
         </GameArenaEmailButton>
       </Section>
 
       <Text style={styles.helper}>
-        If the button does not work, copy and paste this URL into your browser:
+        Si le bouton ne fonctionne pas, copie et colle ce lien dans ton
+        navigateur :
       </Text>
 
       <Link href={verificationUrl} style={styles.link}>
@@ -34,15 +35,15 @@ export function VerifyEmail({ username, verificationUrl }: VerifyEmailProps) {
       </Link>
 
       <Section style={styles.notice}>
-        <Text style={styles.noticeTitle}>Didn&apos;t create this account?</Text>
+        <Text style={styles.noticeTitle}>Tu n&apos;as pas créé ce compte ?</Text>
 
         <Text style={styles.noticeText}>
-          You can safely ignore this email. No changes will be made to your
-          account.
+          Tu peux ignorer cet e-mail : sans clic sur le lien, le compte ne sera
+          pas activé.
         </Text>
       </Section>
 
-      <Text style={styles.signature}>— The Game Arena team</Text>
+      <Text style={styles.signature}>— L&apos;équipe Game Arena</Text>
     </GameArenaEmailLayout>
   );
 }

@@ -113,7 +113,7 @@ export async function sendVerificationEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Verify your Game Arena email",
+    subject: "Vérifie ton e-mail pour Game Arena",
     react: VerifyEmail({
       username,
       verificationUrl: url,
@@ -132,7 +132,7 @@ export async function sendPasswordResetEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Reset your Game Arena password",
+    subject: "Change ton mot de passe Game Arena",
     react: ResetPassword({
       username,
       resetUrl: url,
@@ -152,7 +152,7 @@ export async function sendMagicLinkEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Votre lien de connexion à Game Arena",
+    subject: "Ton lien de connexion à Game Arena",
     react: MagicLinkEmail({ url, username }),
   });
 }
