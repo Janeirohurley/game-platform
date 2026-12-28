@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { Canvas } from "@react-three/fiber";
 
-import { RoomChat } from "@/components/realtime/chat";
 import { RALLY_CAMERA, RALLY_RENDERER, RallyScene } from "../components/rally-scene";
 import { PADDLE_RANGE } from "../engine/constants";
 import { useOnlineRally } from "./use-online-rally";
@@ -140,7 +139,8 @@ export function RallyRoomView({
   const iWon = over && winnerUserId === viewerUserId;
 
   return (
-    <div className="flex flex-col items-center gap-4">
+    // Room for the match bar above the court and the call bar below it.
+    <div className="flex size-full items-center justify-center px-3 py-18">
       <div
         ref={court}
         onPointerMove={handlePointer}
@@ -151,7 +151,7 @@ export function RallyRoomView({
         }}
         onPointerUp={() => setPower(false)}
         onPointerLeave={() => setPower(false)}
-        className="relative aspect-[4/3] w-full max-w-4xl touch-none overflow-hidden rounded-2xl border border-[#b6c4bd] bg-[#738589] select-none sm:aspect-[16/10] dark:border-white/10"
+        className="relative aspect-[4/3] w-full max-w-[calc((100dvh-9rem)*1.6)] touch-none overflow-hidden rounded-2xl border border-[#b6c4bd] bg-[#738589] select-none sm:aspect-[16/10] dark:border-white/10"
       >
         <Canvas
           shadows="percentage"
@@ -202,8 +202,6 @@ export function RallyRoomView({
           </div>
         )}
       </div>
-
-      <RoomChat room={room} viewerUserId={viewerUserId} />
     </div>
   );
 }

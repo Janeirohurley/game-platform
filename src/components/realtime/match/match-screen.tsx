@@ -670,7 +670,8 @@ export function MatchScreen({
 
   return (
     <RoomContext.Provider value={voice.mediaRoom ?? undefined}>
-      <div className="fixed inset-0 z-50">
+      {/* Opaque: smaller boards must not let the page show through. */}
+      <div className="fixed inset-0 z-50 bg-neutral-950">
       {/* The board owns the viewport — the game stays the main event.
           Full-size boards fill the wrapper; column layouts center. */}
       <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
@@ -783,29 +784,11 @@ export function MatchScreen({
         />
       )}
 
-      <JoinRequestsPanel
-        snapshot={lobby}
-        role={role}
-        onApprove={(userId, requestId) =>
-          room.send("approveJoin", { userId, requestId })
-        }
-        onReject={(userId, requestId) =>
-          room.send("rejectJoin", { userId, requestId })
-        }
-      />
-
-      {/* Transient match notices (departures, reconnections…), stacked
-          in the bottom-left zone; nudged up when the admin's request
-          panel occupies the corner. */}
-      {notices.length > 0 && (
-        <div
-          className={`pointer-events-none absolute left-3 z-40 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-1.5 sm:left-4 ${
-            role === "admin" && lobby.pendingPlayerRequests.length > 0
-              ? "bottom-52"
-              : "bottom-3 sm:bottom-4"
-          }`}
-          aria-live="polite"
-        >
+      {/* Bottom-left corner: transient notices, then the host's join
+          requests. Above the call bar until the window is wide enough for
+          both, or the bar would cover « Accepter ». */}
+      <div className="pointer-events-none absolute bottom-32 left-3 z-40 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-1.5 sm:left-4 lg:bottom-4">
+        <div className="flex flex-col gap-1.5" aria-live="polite">
           {notices.map((text) => (
             <p
               key={text}
@@ -815,7 +798,17 @@ export function MatchScreen({
             </p>
           ))}
         </div>
-      )}
+        <JoinRequestsPanel
+          snapshot={lobby}
+          role={role}
+          onApprove={(userId, requestId) =>
+            room.send("approveJoin", { userId, requestId })
+          }
+          onReject={(userId, requestId) =>
+            room.send("rejectJoin", { userId, requestId })
+          }
+        />
+      </div>
 
       {/* Remote voices FIRST, unconditionally while the media room is
           connected: hearing the match must never depend on anyone
@@ -842,7 +835,7 @@ export function MatchScreen({
       />
 
       {/* Chat panel — opens above the call bar, bottom-centre-right. */}
-      <div className="pointer-events-none absolute bottom-16 right-3 z-50 flex justify-end sm:bottom-[4.5rem] sm:right-4">
+      <div className="pointer-events-none absolute bottom-32 right-3 z-50 flex justify-end sm:right-4 lg:bottom-[4.5rem]">
         <Floating storageKey="match-screen.chat">
           <RoomChat
             room={room}

@@ -116,3 +116,11 @@ test("no joinable table at all yields an empty ranking", () => {
     ]),
   ).toEqual([]);
 });
+
+test("a deserted table is never proposed: nobody could accept", () => {
+  const empty = listing("a", { targetPlayers: 2, players: 0 });
+  const waiting = listing("b", { targetPlayers: 4, players: 1 });
+
+  expect(freeSeats(empty)).toBeNull();
+  expect(rankQuickPlayCandidates([empty, waiting])).toEqual([waiting]);
+});

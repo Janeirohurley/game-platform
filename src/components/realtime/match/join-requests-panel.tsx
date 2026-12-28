@@ -44,7 +44,7 @@ export function JoinRequestsPanel({
   const isFull = snapshot.players.length >= snapshot.targetPlayers;
 
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-3 z-40 w-64 max-w-[calc(100vw-1.5rem)] rounded-xl border border-white/10 bg-black/55 p-2.5 text-white shadow-lg backdrop-blur-md sm:bottom-4 sm:left-4">
+    <div className="pointer-events-auto max-h-[40dvh] overflow-y-auto rounded-xl border border-white/10 bg-black/55 p-2.5 text-white shadow-lg backdrop-blur-md">
       <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-white/60">
         <HugeiconsIcon icon={UserAdd01Icon} size={12} strokeWidth={1.8} />
         Demandes d&apos;accès ({requests.length})

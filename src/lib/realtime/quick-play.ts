@@ -21,8 +21,8 @@ import type { RoomListing } from "./types";
 /**
  * Free player seats at a table, or `null` when it cannot take one.
  *
- * `null` covers three different refusals on purpose — the match has
- * started, it is finished, or it is full — because the caller only ever
+ * `null` covers four different refusals on purpose — the match has
+ * started, it is finished, it is full, or everybody left — because the caller only ever
  * needs "can this seat me?". Spectators never count: they are outside
  * capacity, which is why `players` is compared to `targetPlayers` rather
  * than to the client count.
@@ -36,6 +36,8 @@ export function freeSeats(room: RoomListing): number | null {
   const capacity = meta?.targetPlayers ?? meta?.maxPlayers ?? 0;
   if (capacity <= 0) return null;
   const seated = meta?.players ?? 0;
+  // Deserted, but kept a while by the server: no host to accept anyone.
+  if (seated === 0) return null;
   return seated < capacity ? capacity - seated : null;
 }
 

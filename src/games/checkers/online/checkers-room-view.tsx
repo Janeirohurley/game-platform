@@ -2,7 +2,6 @@
 
 import type { Room } from "@colyseus/sdk";
 
-import { RoomChat } from "@/components/realtime/chat";
 import { CheckersBoard } from "../components/checkers-board";
 import { GameStatus } from "../components/game-status";
 import { useCheckersSelection } from "../use-checkers-selection";
@@ -81,9 +80,6 @@ export function CheckersRoomView({
           En attente du coup adverse…
         </p>
       )}
-
-      {/* Room chat — generic infrastructure, not Checkers-specific. */}
-      <RoomChat room={room} viewerUserId={viewerUserId} />
     </div>
   );
 }
