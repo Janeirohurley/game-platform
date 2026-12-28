@@ -55,3 +55,12 @@ export function sanitizeCallbackUrl(
 
   return value;
 }
+
+/**
+ * Callback page carrying the return path, for Better Auth's magic link.
+ * Encoded twice because its verify route decodes the address once more:
+ * with a single pass, a path containing `&` would lose its end.
+ */
+export function callbackWithRedirect(page: string, redirectTo: string): string {
+  return `${page}?redirect=${encodeURIComponent(encodeURIComponent(redirectTo))}`;
+}

@@ -28,6 +28,7 @@ describe("magicLinkSignUpSchema", () => {
     const parsed = magicLinkSignUpSchema.parse({
       email: "Bob@Example.com",
       name: "bob_95",
+      acceptedLegal: true,
     });
 
     expect(parsed.email).toBe("bob@example.com");
@@ -38,6 +39,7 @@ describe("magicLinkSignUpSchema", () => {
     const parsed = magicLinkSignUpSchema.parse({
       email: "bob@example.com",
       name: "  bob_95  ",
+      acceptedLegal: true,
     });
 
     expect(parsed.name).toBe("bob_95");
@@ -47,6 +49,7 @@ describe("magicLinkSignUpSchema", () => {
     const result = magicLinkSignUpSchema.safeParse({
       email: "bob@example.com",
       name: "ab",
+      acceptedLegal: true,
     });
 
     expect(result.success).toBe(false);
@@ -56,6 +59,7 @@ describe("magicLinkSignUpSchema", () => {
     const result = magicLinkSignUpSchema.safeParse({
       email: "bob@example.com",
       name: "bad name!",
+      acceptedLegal: true,
     });
 
     expect(result.success).toBe(false);
@@ -65,6 +69,17 @@ describe("magicLinkSignUpSchema", () => {
     const result = magicLinkSignUpSchema.safeParse({
       email: "nope",
       name: "bob_95",
+      acceptedLegal: true,
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  test("rejects a sign-up without the legal agreement", () => {
+    const result = magicLinkSignUpSchema.safeParse({
+      email: "bob@example.com",
+      name: "bob_95",
+      acceptedLegal: false,
     });
 
     expect(result.success).toBe(false);

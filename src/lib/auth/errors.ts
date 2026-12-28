@@ -14,6 +14,16 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   INVALID_TOKEN:
     "Ce lien de connexion est invalide ou a déjà été utilisé. Demande-en un nouveau.",
   EXPIRED_TOKEN: "Ce lien de connexion a expiré. Demande-en un nouveau.",
+  TOKEN_EXPIRED: "Ce lien a expiré. Demande-en un nouveau.",
+  INVALID_EMAIL_OR_PASSWORD: "E-mail ou mot de passe incorrect.",
+  USERNAME_TAKEN:
+    "Ce pseudo est déjà pris. Essaies-en un autre, ou connecte-toi si c'est le tien.",
+  USERNAME_INVALID:
+    "Ton pseudo doit contenir 3 à 24 lettres sans accent, chiffres ou _.",
+  INVALID_EMAIL: "Cette adresse e-mail n'est pas valide.",
+  PASSWORD_TOO_SHORT: "Ton mot de passe doit contenir au moins 8 caractères.",
+  PASSWORD_TOO_LONG: "Ton mot de passe doit contenir au plus 128 caractères.",
+  EMAIL_ALREADY_VERIFIED: "Ton adresse e-mail est déjà vérifiée. Connecte-toi.",
   new_user_signup_disabled:
     "La création de compte par lien est désactivée. Contacte le support.",
   failed_to_create_user:
@@ -24,6 +34,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   EMAIL_NOT_VERIFIED:
     "Vérifie ton adresse e-mail pour continuer.",
   USER_BANNED: "Ce compte est suspendu.",
+  BANNED_USER: "Ce compte est suspendu.",
 };
 
 /** Substrings in a raw message → French copy (fallback layer). */
@@ -47,6 +58,11 @@ const MESSAGE_HINTS: Array<{ match: RegExp; message: string }> = [
       "Impossible d'envoyer l'e-mail pour le moment. Réessaie dans un instant.",
   },
 ];
+
+/** The link itself is dead, as opposed to the account or the server. */
+export function isDeadLink(code: string | null): boolean {
+  return code !== null && /^(INVALID|EXPIRED)_TOKEN$|^TOKEN_EXPIRED$/i.test(code);
+}
 
 export const GENERIC_AUTH_ERROR_MESSAGE =
   "Une erreur est survenue. Réessaie dans un instant.";

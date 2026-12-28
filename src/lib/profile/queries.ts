@@ -8,7 +8,7 @@
  * REALTIME_TOKEN_SECRET (see app/api/profile/match-results).
  */
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
@@ -392,6 +392,48 @@ export async function isGamerTagAvailable(username: string, excludeUserId?: stri
         .limit(1);
     if (rows.length === 0) return true;
     return excludeUserId !== undefined && rows[0].userId === excludeUserId;
+}
+
+/** How long a released gamerTag stays reserved for its previous owner. */
+const GAMERTAG_QUARANTINE_DAYS = 14;
+
+/** True when someone gave this gamerTag up too recently to hand it out. */
+export async function isGamerTagReserved(username: string) {
+    const rows = await db
+        .select({ userId: profiles.userId })
+        .from(profiles)
+        .where(
+            sql`lower(${profiles.previousUsername}) = lower(${username})
+        and ${profiles.usernameChangedAt} is not null
+        and ${profiles.usernameChangedAt} > now() - interval '${sql.raw(
+          String(GAMERTAG_QUARANTINE_DAYS),
+        )} days'`,
+        )
+        .limit(1);
+    return rows.length > 0;
+}
+
+/**
+ * True when nobody else holds this username: neither as a gamerTag, nor as
+ * a tag released recently, nor as the name of an account whose profile
+ * does not exist yet.
+ */
+export async function isUsernameFree(username: string, userId?: string) {
+    const [available, reserved, sameName] = await Promise.all([
+        isGamerTagAvailable(username, userId),
+        isGamerTagReserved(username),
+        db
+            .select({ id: user.id })
+            .from(user)
+            .where(
+                and(
+                    sql`lower(${user.name}) = lower(${username})`,
+                    userId ? ne(user.id, userId) : undefined,
+                ),
+            )
+            .limit(1),
+    ]);
+    return available && !reserved && sameName.length === 0;
 }
 
 /**

@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { DEFAULT_AUTH_REDIRECT, sanitizeCallbackUrl } from "./redirect";
+import {
+  callbackWithRedirect,
+  DEFAULT_AUTH_REDIRECT,
+  sanitizeCallbackUrl,
+} from "./redirect";
 
 describe("sanitizeCallbackUrl", () => {
   test("keeps same-site relative paths, including query strings", () => {
@@ -68,4 +72,11 @@ describe("sanitizeCallbackUrl", () => {
   test("honours a custom fallback", () => {
     expect(sanitizeCallbackUrl("//evil.example", "/")).toBe("/");
   });
+});
+
+test("callbackWithRedirect survives the extra decoding of the verify route", () => {
+  const path = "/games/ludo/play?room=a&seat=2";
+  const opened = decodeURIComponent(callbackWithRedirect("/sign-in", path));
+
+  expect(new URL(opened, "http://x").searchParams.get("redirect")).toBe(path);
 });

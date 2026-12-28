@@ -8,9 +8,15 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { profiles } from "@/lib/db/schema/profiles";
 import { isGameId } from "@/lib/games/registry";
+import {
+  chooseUsernameSchema,
+  type ChooseUsernameInput,
+} from "@/lib/validation/auth";
 import { profileSchema, type ProfileInput } from "@/lib/validation/profile";
 import {
   isGamerTagAvailable,
+  isGamerTagReserved,
+  isUsernameFree,
   ensureProfileForUser,
   getProfileByUserId,
 } from "./queries";
@@ -26,9 +32,6 @@ import {
 type SaveProfileResult =
   | { success: true }
   | { success: false; message: string };
-
-/** How long a released gamerTag stays reserved for its previous owner. */
-const GAMERTAG_QUARANTINE_DAYS = 14;
 
 async function requireUserId(): Promise<string | null> {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -68,19 +71,7 @@ export async function saveProfile(
 
   // Quarantine: a tag someone gave up less than 14 days ago stays
   // reserved for them (squatter protection on released names).
-  const recentlyReleased = await db
-    .select({ userId: profiles.userId })
-    .from(profiles)
-    .where(
-      sql`lower(${profiles.previousUsername}) = lower(${username})
-        and ${profiles.usernameChangedAt} is not null
-        and ${profiles.usernameChangedAt} > now() - interval '${sql.raw(
-          String(GAMERTAG_QUARANTINE_DAYS),
-        )} days'`,
-    )
-    .limit(1);
-
-  if (recentlyReleased.length > 0) {
+  if (await isGamerTagReserved(username)) {
     return {
       success: false,
       message:
@@ -130,6 +121,66 @@ export async function saveProfile(
     return {
       success: false,
       message: "Unable to save your profile. Please try again.",
+    };
+  }
+}
+
+/**
+ * First username of an account created by a sign-in link, which has none.
+ * Refuses to act once the account is named: renaming goes through
+ * `saveProfile`, with its quarantine bookkeeping.
+ */
+export async function chooseUsername(
+  input: ChooseUsernameInput,
+): Promise<SaveProfileResult> {
+  const parsed = chooseUsernameSchema.safeParse(input);
+  if (!parsed.success) {
+    return { success: false, message: parsed.error.issues[0].message };
+  }
+
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
+  if (!session) {
+    return {
+      success: false,
+      message: "Ta session a expiré. Reconnecte-toi pour choisir ton pseudo.",
+    };
+  }
+  if (session.user.name.trim()) return { success: true };
+
+  const userId = session.user.id;
+  const name = parsed.data.username;
+  const taken = {
+    success: false,
+    message: "Ce pseudo est déjà pris. Essaies-en un autre.",
+  } as const;
+
+  try {
+    if (!(await isUsernameFree(name, userId))) return taken;
+
+    // The unique constraint settles two players asking at the same moment.
+    const saved = await db
+      .insert(profiles)
+      .values({ userId, username: name })
+      .onConflictDoNothing()
+      .returning({ userId: profiles.userId });
+    if (saved.length === 0) {
+      // Either the profile exists with a generated tag, or the name just went.
+      const profile = await getProfileByUserId(userId);
+      if (!profile) return taken;
+      await db
+        .update(profiles)
+        .set({ username: name })
+        .where(eq(profiles.userId, userId));
+    }
+
+    await auth.api.updateUser({ body: { name }, headers: requestHeaders });
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to choose a username:", error);
+    return {
+      success: false,
+      message: "Impossible d’enregistrer ton pseudo. Réessaie dans un instant.",
     };
   }
 }
