@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import * as THREE from "three";
 
 type GradientStop = [position: number, color: string];
@@ -35,7 +35,34 @@ interface ColorPalette {
   environment?: Partial<EnvironmentConfig>;
 }
 
+export type ControllerButton = "left" | "right" | "cross";
+
+/** Draws one touchpad screen; `style` is the computed style of the stage. */
+export type ScreenPainter = (
+  context: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  style: CSSStyleDeclaration,
+) => void;
+
 interface ControllerViewerProps {
+  /**
+   * Selected look: 0 is the base shell, then `colorAnimation.palettes` in
+   * order. Read from the render loop: changing it never rebuilds the scene.
+   */
+  selected?: number;
+
+  /** Touchpad screens, same order as `selected`. Must be a stable array. */
+  screens?: readonly ScreenPainter[];
+
+  onButtonPress?: (button: ControllerButton) => void;
+
+  /** The person grabbed the controller. */
+  onInteract?: () => void;
+
+  /** Shown instead of the canvas while WebGL is unavailable. */
+  fallback?: ReactNode;
+
   className?: string;
   style?: CSSProperties;
 
@@ -117,7 +144,7 @@ interface ControllerViewerProps {
   }>;
 
   colorAnimation?: Partial<{
-    enabled: boolean;
+    /** Length of the fade when `selected` changes, in ms. */
     duration: number;
     palettes: ColorPalette[];
   }>;
@@ -140,7 +167,17 @@ interface ResolvedPalette {
   environment: EnvironmentConfig;
 }
 
+const NO_SCREENS: readonly ScreenPainter[] = [];
+
+/** Above this distance (px) a press is a rotation, not a click. */
+const CLICK_TOLERANCE = 6;
+
 export default function ControllerViewer({
+  selected = 0,
+  screens = NO_SCREENS,
+  onButtonPress,
+  onInteract,
+  fallback,
   className,
   style,
   ariaLabel = "3D model of a wireless game controller with a black to ice-blue gradient shell. Drag to rotate.",
@@ -159,6 +196,17 @@ export default function ControllerViewer({
   logo: logoOverrides,
 }: ControllerViewerProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
+
+  // Bumped when a lost WebGL context comes back: rebuilds the scene.
+  const [contextEpoch, setContextEpoch] = useState(0);
+
+  // Through a ref, never through the effect's dependencies: those destroy
+  // and recreate the whole scene, which makes the controller blink.
+  const live = useRef({ selected, onButtonPress, onInteract });
+
+  useEffect(() => {
+    live.current = { selected, onButtonPress, onInteract };
+  }, [selected, onButtonPress, onInteract]);
 
   const options = useMemo(() => {
     return {
@@ -281,8 +329,7 @@ export default function ControllerViewer({
       },
 
       colorAnimation: {
-        enabled: false,
-        duration: 4500,
+        duration: 900,
         palettes: [],
 
         ...colorAnimationOverrides,
@@ -328,10 +375,39 @@ export default function ControllerViewer({
        RENDERER
        ========================================================= */
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-    });
+    let renderer: THREE.WebGLRenderer;
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+      });
+    } catch {
+      stage.dataset.fallback = "";
+      return;
+    }
+
+    delete stage.dataset.fallback;
+
+    const contextLost = (event: Event): void => {
+      // Without preventDefault the browser never restores the context.
+      event.preventDefault();
+      cancelAnimationFrame(animationFrame);
+      stage.dataset.fallback = "";
+    };
+
+    const contextRestored = (): void => {
+      if (!disposed) {
+        setContextEpoch((epoch) => epoch + 1);
+      }
+    };
+
+    renderer.domElement.addEventListener("webglcontextlost", contextLost);
+
+    renderer.domElement.addEventListener(
+      "webglcontextrestored",
+      contextRestored,
+    );
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -620,6 +696,55 @@ export default function ControllerViewer({
       colors: options.colors,
 
       environment: options.environment,
+    };
+
+    const COLOR_KEYS = Object.keys(options.colors) as Array<
+      keyof ControllerColors
+    >;
+
+    const mixPalettes = (
+      from: ResolvedPalette,
+      to: ResolvedPalette,
+      amount: number,
+    ): ResolvedPalette => {
+      const mix = (
+        a: THREE.ColorRepresentation,
+        b: THREE.ColorRepresentation,
+      ): string => interpolateColor(a, b, amount).getStyle();
+
+      const colors = { ...to.colors };
+
+      COLOR_KEYS.forEach((key) => {
+        colors[key] = mix(from.colors[key], to.colors[key]);
+      });
+
+      const a = from.environment;
+      const b = to.environment;
+
+      return {
+        gradient: interpolateGradient(from.gradient, to.gradient, amount),
+        colors,
+        environment: {
+          keyColor: mix(a.keyColor, b.keyColor),
+          rimColor: mix(a.rimColor, b.rimColor),
+          fillColor: mix(a.fillColor, b.fillColor),
+          keyIntensity: THREE.MathUtils.lerp(
+            a.keyIntensity,
+            b.keyIntensity,
+            amount,
+          ),
+          rimIntensity: THREE.MathUtils.lerp(
+            a.rimIntensity,
+            b.rimIntensity,
+            amount,
+          ),
+          fillIntensity: THREE.MathUtils.lerp(
+            a.fillIntensity,
+            b.fillIntensity,
+            amount,
+          ),
+        },
+      };
     };
 
     const animationPalettes =
@@ -1234,6 +1359,111 @@ export default function ControllerViewer({
 
     ctrl.add(touchpad);
 
+    /* =========================================================
+       TOUCHPAD SCREEN
+       ========================================================= */
+
+    const SCREEN_WIDTH = 1024;
+
+    const tpXs = tpPts.map((point) => point[0]);
+    const tpYs = tpPts.map((point) => point[1]);
+    const tpMinX = Math.min(...tpXs);
+    const tpMinY = Math.min(...tpYs);
+    const tpWidth = Math.max(...tpXs) - tpMinX;
+    const tpHeight = Math.max(...tpYs) - tpMinY;
+
+    const SCREEN_HEIGHT = Math.round((SCREEN_WIDTH * tpHeight) / tpWidth);
+
+    const createScreenContext = (): CanvasRenderingContext2D => {
+      const canvas = document.createElement("canvas");
+
+      canvas.width = SCREEN_WIDTH;
+      canvas.height = SCREEN_HEIGHT;
+
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        throw new Error("Could not create screen context.");
+      }
+
+      return context;
+    };
+
+    const screenContexts = screens.map(createScreenContext);
+
+    const paintScreens = (): void => {
+      const style = getComputedStyle(stage);
+
+      screens.forEach((paint, index) => {
+        const context = screenContexts[index];
+
+        context.save();
+        paint(context, SCREEN_WIDTH, SCREEN_HEIGHT, style);
+        context.restore();
+      });
+    };
+
+    const screenContext = createScreenContext();
+    const previousScreen = createScreenContext();
+
+    const screenTexture = anisotropy(
+      new THREE.CanvasTexture(screenContext.canvas),
+    );
+
+    screenTexture.colorSpace = THREE.SRGBColorSpace;
+
+    /** Fades from `previousScreen` to the screen of `index`. */
+    const showScreen = (index: number, amount: number): void => {
+      const next = screenContexts[index];
+
+      if (!next) {
+        return;
+      }
+
+      screenContext.globalAlpha = 1;
+      screenContext.drawImage(previousScreen.canvas, 0, 0);
+      screenContext.globalAlpha = amount;
+      screenContext.drawImage(next.canvas, 0, 0);
+      screenTexture.needsUpdate = true;
+    };
+
+    if (screens.length > 0) {
+      const centerX = tpMinX + tpWidth / 2;
+      const centerY = tpMinY + tpHeight / 2;
+
+      // A thin black bezel stays visible around the picture.
+      const screenGeometry = new THREE.ShapeGeometry(
+        roundedShape(
+          tpPts.map(([x, y]) => [
+            centerX + (x - centerX) * 0.965,
+            centerY + (y - centerY) * 0.93,
+          ]),
+          0.8,
+        ),
+        10,
+      );
+
+      const position = screenGeometry.attributes.position;
+      const uv = screenGeometry.attributes.uv;
+
+      for (let i = 0; i < position.count; i += 1) {
+        uv.setXY(
+          i,
+          (position.getX(i) - tpMinX) / tpWidth,
+          (position.getY(i) - tpMinY) / tpHeight,
+        );
+      }
+
+      const screen = new THREE.Mesh(
+        screenGeometry,
+        new THREE.MeshBasicMaterial({ map: screenTexture, toneMapped: false }),
+      );
+
+      screen.position.z = TOPZ + 0.14;
+
+      ctrl.add(screen);
+    }
+
     const barPts = tpPts.map(
       (point) => [point[0] * 1.045, point[1]] as [number, number],
     );
@@ -1246,6 +1476,46 @@ export default function ControllerViewer({
     lightBar.position.z = TOPZ - 0.06;
 
     ctrl.add(lightBar);
+
+    /* =========================================================
+       PRESSABLE BUTTONS
+       ========================================================= */
+
+    const PRESS_DEPTH = 0.2;
+
+    interface Pressable {
+      parts: Array<{ mesh: THREE.Mesh; z: number }>;
+      press: number;
+    }
+
+    const pressables = new Map<ControllerButton, Pressable>();
+
+    // Invisible, larger than the drawn buttons: those are barely 20 px wide
+    // on a phone. The raycaster ignores `visible`.
+    const hitAreas: THREE.Mesh[] = [];
+
+    const pressable = (
+      name: ControllerButton,
+      meshes: THREE.Mesh[],
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+    ): void => {
+      pressables.set(name, {
+        parts: meshes.map((mesh) => ({ mesh, z: mesh.position.z })),
+        press: 0,
+      });
+
+      const area = new THREE.Mesh(new THREE.PlaneGeometry(width, height));
+
+      area.name = name;
+      area.visible = false;
+      area.position.set(x, y, TOPZ + 0.4);
+
+      hitAreas.push(area);
+      ctrl.add(area);
+    };
 
     /* =========================================================
    FACE BUTTONS
@@ -1348,13 +1618,17 @@ export default function ControllerViewer({
 
         group.add(mesh);
 
-        decal(
+        const symbol = decal(
           symbolTex(kind),
           symbolSize,
           centerX + x,
           centerY + y - (kind === "triangle" ? 0.03 : 0),
           buttonZ + symbolZOffset,
         );
+
+        if (kind === "cross") {
+          pressable("cross", [mesh, symbol], centerX + x, centerY + y, 2.2, 2);
+        }
       });
 
       return group;
@@ -1421,7 +1695,7 @@ export default function ControllerViewer({
 
       ctrl.add(mesh);
 
-      decal(
+      const arrow = decal(
         arrowTexture,
         0.55,
         dx + offsetX + offsetX * 0.08,
@@ -1429,6 +1703,17 @@ export default function ControllerViewer({
         TOPZ + 0.305,
         rotation,
       );
+
+      if (offsetX !== 0) {
+        pressable(
+          offsetX < 0 ? "left" : "right",
+          [mesh, arrow],
+          dx + offsetX * 1.2,
+          dy,
+          2.2,
+          2.2,
+        );
+      }
     });
 
     const hub = new THREE.Mesh(
@@ -1530,19 +1815,6 @@ export default function ControllerViewer({
 
       ctrl.add(instances);
     }
-
-    /* =========================================================
-       LOGO
-       ========================================================= */
-
-    const logo = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 1.75),
-      logoMaterial,
-    );
-
-    logo.position.set(0, -0.07, TOPZ + 0.008);
-
-    ctrl.add(logo);
 
     /* =========================================================
        MUTE
@@ -1721,7 +1993,7 @@ export default function ControllerViewer({
 
       const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 
-      baseDist = Math.max(9.2 / tangent, 11.6 / (tangent * camera.aspect));
+      baseDist = Math.max(10.4 / tangent, 11.6 / (tangent * camera.aspect));
 
       camera.updateProjectionMatrix();
     };
@@ -1748,6 +2020,28 @@ export default function ControllerViewer({
     let lastX = 0;
     let lastY = 0;
 
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+
+    const raycaster = new THREE.Raycaster();
+
+    const buttonAt = (event: PointerEvent): ControllerButton | null => {
+      const rect = stage.getBoundingClientRect();
+
+      raycaster.setFromCamera(
+        new THREE.Vector2(
+          ((event.clientX - rect.left) / rect.width) * 2 - 1,
+          1 - ((event.clientY - rect.top) / rect.height) * 2,
+        ),
+        camera,
+      );
+
+      const hit = raycaster.intersectObjects(hitAreas, false)[0];
+
+      return hit ? (hit.object.name as ControllerButton) : null;
+    };
+
     const reduceMotion =
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -1756,12 +2050,17 @@ export default function ControllerViewer({
     const introStart = performance.now();
 
     const pointerDown = (event: PointerEvent): void => {
+      live.current.onInteract?.();
+
+      startX = event.clientX;
+      startY = event.clientY;
+      moved = false;
+
       if (!options.interaction.rotatable) {
         return;
       }
 
       dragging = true;
-      intro = 1;
 
       lastX = event.clientX;
 
@@ -1781,7 +2080,18 @@ export default function ControllerViewer({
 
     const pointerMove = (event: PointerEvent): void => {
       if (!dragging) {
+        stage.style.cursor = buttonAt(event) ? "pointer" : "grab";
         return;
+      }
+
+      moved ||=
+        Math.hypot(event.clientX - startX, event.clientY - startY) >=
+        CLICK_TOLERANCE;
+
+      // A mere click lets the intro finish, or the controller would stay
+      // frozen half-turned.
+      if (moved) {
+        intro = 1;
       }
 
       const dx = event.clientX - lastX;
@@ -1810,6 +2120,28 @@ export default function ControllerViewer({
       stage.classList.remove("drag");
     };
 
+    const pointerUp = (event: PointerEvent): void => {
+      endDrag();
+
+      const button = moved || event.button !== 0 ? null : buttonAt(event);
+
+      if (!button) {
+        return;
+      }
+
+      // A click is not a throw: the controller stays where it is.
+      velX = 0;
+      velY = 0;
+
+      const target = pressables.get(button);
+
+      if (target) {
+        target.press = 1;
+      }
+
+      live.current.onButtonPress?.(button);
+    };
+
     const wheel = (event: WheelEvent): void => {
       if (!options.interaction.zoomable) {
         return;
@@ -1830,7 +2162,7 @@ export default function ControllerViewer({
 
     stage.addEventListener("pointermove", pointerMove);
 
-    stage.addEventListener("pointerup", endDrag);
+    stage.addEventListener("pointerup", pointerUp);
 
     stage.addEventListener("pointercancel", endDrag);
 
@@ -1878,6 +2210,29 @@ export default function ControllerViewer({
       fill.intensity = current.environment.fillIntensity;
     };
 
+    const lastPalette = animationPalettes.length - 1;
+
+    const selectedIndex = (): number =>
+      Math.min(lastPalette, Math.max(0, live.current.selected));
+
+    let shownIndex = selectedIndex();
+    let fading = false;
+    let fadeStart = 0;
+    let fromPalette = animationPalettes[shownIndex];
+    let currentPalette = fromPalette;
+
+    updateColors(currentPalette);
+    paintScreens();
+    showScreen(shownIndex, 1);
+
+    // Canvas text falls back silently while a web font is still loading.
+    const repaintScreens = (): void => {
+      paintScreens();
+      if (!fading) showScreen(shownIndex, 1);
+    };
+
+    document.fonts.addEventListener("loadingdone", repaintScreens);
+
     /* =========================================================
        RENDER LOOP
        ========================================================= */
@@ -1922,125 +2277,46 @@ export default function ControllerViewer({
          Smooth color transition
          ------------------------------------------------------- */
 
-      if (options.colorAnimation.enabled && animationPalettes.length > 1) {
-        const duration = Math.max(1, options.colorAnimation.duration);
+      const target = selectedIndex();
 
-        const elapsed = now % (duration * animationPalettes.length);
+      if (target !== shownIndex) {
+        // Start from what is on screen now, even in the middle of a fade.
+        fromPalette = currentPalette;
+        previousScreen.drawImage(screenContext.canvas, 0, 0);
 
-        const palettePosition = elapsed / duration;
+        shownIndex = target;
+        fadeStart = now;
+        fading = true;
+      }
 
-        const currentIndex = Math.floor(palettePosition);
+      if (fading) {
+        const progress = reduceMotion
+          ? 1
+          : clamp01(
+              (now - fadeStart) / Math.max(1, options.colorAnimation.duration),
+            );
 
-        const nextIndex = (currentIndex + 1) % animationPalettes.length;
+        const eased = smootherStep(progress);
 
-        const localProgress = palettePosition - currentIndex;
-
-        const eased = smootherStep(localProgress);
-
-        const from = animationPalettes[currentIndex];
-
-        const to = animationPalettes[nextIndex];
-
-        const currentGradient = interpolateGradient(
-          from.gradient,
-          to.gradient,
+        currentPalette = mixPalettes(
+          fromPalette,
+          animationPalettes[target],
           eased,
         );
 
-        const currentColors: ControllerColors = {
-          buttons: interpolateColor(
-            from.colors.buttons,
-            to.colors.buttons,
-            eased,
-          ).getStyle(),
+        updateColors(currentPalette);
+        showScreen(target, eased);
 
-          sticks: interpolateColor(
-            from.colors.sticks,
-            to.colors.sticks,
-            eased,
-          ).getStyle(),
-
-          decals: interpolateColor(
-            from.colors.decals,
-            to.colors.decals,
-            eased,
-          ).getStyle(),
-
-          touchpad: interpolateColor(
-            from.colors.touchpad,
-            to.colors.touchpad,
-            eased,
-          ).getStyle(),
-
-          lightBar: interpolateColor(
-            from.colors.lightBar,
-            to.colors.lightBar,
-            eased,
-          ).getStyle(),
-
-          logo: interpolateColor(
-            from.colors.logo,
-            to.colors.logo,
-            eased,
-          ).getStyle(),
-
-          speaker: interpolateColor(
-            from.colors.speaker,
-            to.colors.speaker,
-            eased,
-          ).getStyle(),
-
-          triggers: interpolateColor(
-            from.colors.triggers,
-            to.colors.triggers,
-            eased,
-          ).getStyle(),
-        };
-
-        const currentEnvironment: EnvironmentConfig = {
-          keyColor: interpolateColor(
-            from.environment.keyColor,
-            to.environment.keyColor,
-            eased,
-          ).getStyle(),
-
-          rimColor: interpolateColor(
-            from.environment.rimColor,
-            to.environment.rimColor,
-            eased,
-          ).getStyle(),
-
-          fillColor: interpolateColor(
-            from.environment.fillColor,
-            to.environment.fillColor,
-            eased,
-          ).getStyle(),
-
-          keyIntensity: THREE.MathUtils.lerp(
-            from.environment.keyIntensity,
-            to.environment.keyIntensity,
-            eased,
-          ),
-
-          rimIntensity: THREE.MathUtils.lerp(
-            from.environment.rimIntensity,
-            to.environment.rimIntensity,
-            eased,
-          ),
-
-          fillIntensity: THREE.MathUtils.lerp(
-            from.environment.fillIntensity,
-            to.environment.fillIntensity,
-            eased,
-          ),
-        };
-
-        updateColors({
-          gradient: currentGradient,
-          colors: currentColors,
-          environment: currentEnvironment,
-        });
+        fading = progress < 1;
       }
+
+      pressables.forEach((button) => {
+        button.press = button.press < 0.01 ? 0 : button.press * 0.86;
+
+        button.parts.forEach(({ mesh, z }) => {
+          mesh.position.z = z - PRESS_DEPTH * button.press;
+        });
+      });
 
       /* -------------------------------------------------------
          Controller rotation
@@ -2084,11 +2360,13 @@ export default function ControllerViewer({
 
       resizeObserver.disconnect();
 
+      document.fonts.removeEventListener("loadingdone", repaintScreens);
+
       stage.removeEventListener("pointerdown", pointerDown);
 
       stage.removeEventListener("pointermove", pointerMove);
 
-      stage.removeEventListener("pointerup", endDrag);
+      stage.removeEventListener("pointerup", pointerUp);
 
       stage.removeEventListener("pointercancel", endDrag);
 
@@ -2162,6 +2440,8 @@ export default function ControllerViewer({
 
       environmentTexture.dispose();
 
+      screenTexture.dispose();
+
       scene.clear();
 
       renderer.dispose();
@@ -2170,7 +2450,7 @@ export default function ControllerViewer({
         stage.removeChild(renderer.domElement);
       }
     };
-  }, [ariaLabel, options]);
+  }, [ariaLabel, options, screens, contextEpoch]);
 
   const stageStyle: CSSProperties = {
     ...(fullscreen
@@ -2226,6 +2506,24 @@ export default function ControllerViewer({
           height: 100%;
         }
 
+        [data-controller-fallback] {
+          display: none;
+        }
+
+        [data-controller-stage][data-fallback] {
+          cursor: default !important;
+        }
+
+        [data-controller-stage][data-fallback] canvas {
+          display: none !important;
+        }
+
+        [data-controller-stage][data-fallback] [data-controller-fallback] {
+          display: block;
+          position: absolute;
+          inset: 0;
+        }
+
         @media (prefers-color-scheme: dark) {
           :root:not([data-theme="light"])
             [data-controller-stage] {
@@ -2260,7 +2558,9 @@ export default function ControllerViewer({
         data-controller-stage
         className={className}
         style={stageStyle}
-      />
+      >
+        <div data-controller-fallback>{fallback}</div>
+      </div>
     </>
   );
 }

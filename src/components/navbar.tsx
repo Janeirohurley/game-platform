@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { LogOut, RefreshCw } from "lucide-react";
 
@@ -25,6 +26,40 @@ const navigation = [
     href: "/community",
   },
 ];
+
+const homeNavigation = [
+  { label: "Jeux", href: "/games" },
+  { label: "En ce moment", href: "/community" },
+  { label: "Comment jouer", href: "/how-it-works" },
+];
+
+/** `home` : textes français, blanc sur violet, dé fixe (pas de WebGL). */
+type NavbarVariant = "default" | "home";
+
+const TEXT = {
+  default: {
+    offline: "Offline",
+    reconnecting: "Reconnecting…",
+    offlineHint: "You are offline. Waiting for the network to come back.",
+    reconnectingHint: "Connection lost. Reconnecting to the server.",
+    navigation: "Main navigation",
+    profile: "Open your profile",
+    signIn: "Sign in",
+    signOut: "Sign out",
+    signingOut: "Logging out...",
+  },
+  home: {
+    offline: "Hors ligne",
+    reconnecting: "Reconnexion…",
+    offlineHint: "Tu es hors ligne. En attente du retour du réseau.",
+    reconnectingHint: "Connexion perdue. Reconnexion au serveur.",
+    navigation: "Navigation principale",
+    profile: "Ouvrir ton profil",
+    signIn: "Connexion",
+    signOut: "Se déconnecter",
+    signingOut: "Déconnexion…",
+  },
+};
 
 /**
  * Placeholder du tout premier aller-retour de session.
@@ -68,20 +103,20 @@ function SessionSkeleton() {
 function ConnectionStatus({
   offline,
   compact = false,
+  text,
 }: {
   offline: boolean;
   compact?: boolean;
+  text: (typeof TEXT)[NavbarVariant];
 }) {
-  const label = offline ? "Offline" : "Reconnecting…";
+  const label = offline ? text.offline : text.reconnecting;
 
   return (
     <div
       role="status"
       aria-live="polite"
       aria-label={
-        offline
-          ? "You are offline. Waiting for the network to come back."
-          : "Connection lost. Reconnecting to the server."
+        offline ? text.offlineHint : text.reconnectingHint
       }
       title={label}
       className={cn(
@@ -129,14 +164,22 @@ function ConnectionStatus({
   );
 }
 
-export default function Navbar() {
+export default function Navbar({
+  variant = "default",
+}: {
+  variant?: NavbarVariant;
+}) {
+  const home = variant === "home";
+  const text = TEXT[variant];
   const { session, isLoadingSession, isReconnecting, isOffline } =
     useResilientSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const baseLinks = home ? homeNavigation : navigation;
+
   const links = session
-    ? [...navigation, { label: "Wallet", href: "/wallet" }]
-    : navigation;
+    ? [...baseLinks, { label: "Wallet", href: "/wallet" }]
+    : baseLinks;
 
   const handleSignOut = async () => {
     if (isLoggingOut) return;
@@ -152,61 +195,85 @@ export default function Navbar() {
 
   return (
     <header className="relative z-30">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between bg-transparent px-4 sm:px-6 lg:px-8">
+      <div className={cn(
+          "mx-auto flex items-center justify-between bg-transparent px-4 sm:px-6",
+          home
+            ? "h-16 max-w-[1520px] lg:h-[88px] lg:px-10 xl:px-16"
+            : "h-16 max-w-7xl lg:px-8",
+        )}>
         {/* Logo */}
         <Link
           href="/"
-          className="flex items-center gap-2 text-sm font-semibold tracking-wide sm:text-base"
+          className={cn(
+            "flex items-center gap-2",
+            home
+              ? "font-(family-name:--font-lilita) text-xl lg:text-2xl"
+              : "text-sm font-semibold tracking-wide sm:text-base",
+          )}
           aria-label="Game Arena"
         >
           <span className="relative size-9 shrink-0">
-            <Dice
-              size={2.4}
-              clickable={false}
-              autoRotate
-              autoRotateSpeed={0.5}
-              style={{
-                minHeight: 0,
-                width: "100%",
-                height: "100%",
-              }}
-              colorAnimation={{
-                enabled: true,
-                duration: 4000,
-                palettes: [
-                  {
-                    body: "#5bd8f3",
-                    pip: "#07101b",
-                    light: "#63dcff",
-                  },
-                  {
-                    body: "#bd67ff",
-                    pip: "#08040e",
-                    light: "#c77dff",
-                  },
-                  {
-                    body: "#ffad4d",
-                    pip: "#161006",
-                    light: "#ffb45c",
-                  },
-                ],
-              }}
-            />
+            {home ? (
+              <Image src="/home/dice.svg" alt="" fill sizes="36px" />
+            ) : (
+              <Dice
+                size={2.4}
+                clickable={false}
+                autoRotate
+                autoRotateSpeed={0.5}
+                style={{
+                  minHeight: 0,
+                  width: "100%",
+                  height: "100%",
+                }}
+                colorAnimation={{
+                  enabled: true,
+                  duration: 4000,
+                  palettes: [
+                    {
+                      body: "#5bd8f3",
+                      pip: "#07101b",
+                      light: "#63dcff",
+                    },
+                    {
+                      body: "#bd67ff",
+                      pip: "#08040e",
+                      light: "#c77dff",
+                    },
+                    {
+                      body: "#ffad4d",
+                      pip: "#161006",
+                      light: "#ffb45c",
+                    },
+                  ],
+                }}
+              />
+            )}
           </span>
 
-          <span className="hidden sm:inline">Game Arena</span>
+          <span className={home ? undefined : "hidden sm:inline"}>
+            Game Arena
+          </span>
         </Link>
 
         {/* Navigation */}
         <nav
-          className="hidden items-center gap-8 md:flex"
-          aria-label="Main navigation"
+          className={cn(
+            "hidden items-center gap-8 md:flex",
+            home && "ml-auto mr-8",
+          )}
+          aria-label={text.navigation}
         >
           {links.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className="text-sm text-slate-500 transition-colors hover:text-slate-950 dark:text-white/65 dark:hover:text-white"
+              className={cn(
+                "transition-colors",
+                home
+                  ? "text-base font-semibold text-white/85 hover:text-white"
+                  : "text-sm text-slate-500 hover:text-slate-950 dark:text-white/65 dark:hover:text-white",
+              )}
             >
               {item.label}
             </Link>
@@ -228,16 +295,18 @@ export default function Navbar() {
           {isLoadingSession ? (
             <SessionSkeleton />
           ) : isReconnecting && !session ? (
-            <ConnectionStatus offline={isOffline} />
+            <ConnectionStatus offline={isOffline} text={text} />
           ) : session ? (
             <div className="flex items-center gap-4">
-              {isReconnecting && <ConnectionStatus offline={isOffline} compact />}
+              {isReconnecting && (
+                <ConnectionStatus offline={isOffline} compact text={text} />
+              )}
 
               {/* Profile Avatar */}
               <Link
                 href="/profile"
                 className="flex items-center rounded-full border border-border bg-card p-1 transition hover:border-ring/60"
-                aria-label="Open your profile"
+                aria-label={text.profile}
               >
                 <Avatar className="size-8 transition hover:ring-2 hover:ring-ring">
                   {session.user.image ? (
@@ -259,8 +328,8 @@ export default function Navbar() {
                 type="button"
                 onClick={handleSignOut}
                 disabled={isLoggingOut}
-                aria-label={isLoggingOut ? "Logging out..." : "Sign out"}
-                title={isLoggingOut ? "Logging out..." : "Sign out"}
+                aria-label={isLoggingOut ? text.signingOut : text.signOut}
+                title={isLoggingOut ? text.signingOut : text.signOut}
                 className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isLoggingOut ? (
@@ -295,19 +364,26 @@ export default function Navbar() {
           ) : (
             <Link
               href="/sign-in"
-              className="rounded-lg px-3 py-2 text-sm text-slate-600 transition-colors hover:text-slate-950 dark:text-white/70 dark:hover:text-white"
+              className={cn(
+                "transition-colors",
+                home
+                  ? "rounded-full bg-white/15 px-5 py-2.5 text-base font-semibold text-white hover:bg-white/25"
+                  : "rounded-lg px-3 py-2 text-sm text-slate-600 hover:text-slate-950 dark:text-white/70 dark:hover:text-white",
+              )}
             >
-              Sign in
+              {text.signIn}
             </Link>
           )}
 
-          {/* Play Now */}
-          <Link
-            href="/games"
-            className="rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] dark:bg-white dark:text-black sm:px-4"
-          >
-            Play now
-          </Link>
+          {/* Play Now : l'accueil a son propre grand bouton. */}
+          {!home && (
+            <Link
+              href="/games"
+              className="rounded-lg bg-slate-950 px-3 py-2 text-sm font-semibold text-white transition-transform hover:scale-[1.02] dark:bg-white dark:text-black sm:px-4"
+            >
+              Play now
+            </Link>
+          )}
         </div>
       </div>
     </header>

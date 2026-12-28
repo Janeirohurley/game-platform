@@ -5,8 +5,9 @@ import ControllerViewer from "@/components/controller-viewer";
 export const controllerViewerConfig: ComponentProps<
   typeof ControllerViewer
 > = {
+  // Previous logo: "/playstation.svg".
   logo: {
-    src: "/playstation.svg",
+    src: "/home/controller-logo.svg",
   },
 
 
@@ -27,10 +28,41 @@ export const controllerViewerConfig: ComponentProps<
   },
 
   colorAnimation: {
-    enabled: true,
-    duration: 4500,
+    duration: 900,
 
+    // Same order as HOME_GAMES (lib/home-games.ts); 0 is `shell` above.
     palettes: [
+      // 1 — Dames
+      {
+        gradient: [
+          [6.6, "#050505"],
+          [4.4, "#161006"],
+          [3.4, "#452008"],
+          [2.6, "#7f3d0b"],
+          [1.6, "#bd6114"],
+          [0.4, "#e88a26"],
+          [-1.5, "#ffad4d"],
+          [-6.6, "#ffd18a"],
+        ],
+
+        colors: {
+          buttons: "#0c0804",
+          sticks: "#e88a26",
+          decals: "#ffd18a",
+          lightBar: "#ff9e38",
+          logo: "#8b4b0e",
+          speaker: "#0c0703",
+          triggers: "#0c0804",
+          touchpad: "#050403",
+        },
+
+        environment: {
+          rimColor: "#ffb45c",
+          rimIntensity: 0.9,
+        },
+      },
+
+      // 2 — Rally
       {
         gradient: [
           [6.6, "#030507"],
@@ -60,6 +92,7 @@ export const controllerViewerConfig: ComponentProps<
         },
       },
 
+      // 3 — Échecs
       {
         gradient: [
           [6.6, "#030206"],
@@ -89,31 +122,32 @@ export const controllerViewerConfig: ComponentProps<
         },
       },
 
+      // 4 — Tetris
       {
         gradient: [
           [6.6, "#050505"],
-          [4.4, "#161006"],
-          [3.4, "#452008"],
-          [2.6, "#7f3d0b"],
-          [1.6, "#bd6114"],
-          [0.4, "#e88a26"],
-          [-1.5, "#ffad4d"],
-          [-6.6, "#ffd18a"],
+          [4.4, "#141104"],
+          [3.4, "#4a3c05"],
+          [2.6, "#8c7208"],
+          [1.6, "#c9a50e"],
+          [0.4, "#efcb1c"],
+          [-1.5, "#ffe04a"],
+          [-6.6, "#fff0a0"],
         ],
 
         colors: {
-          buttons: "#0c0804",
-          sticks: "#e88a26",
-          decals: "#ffd18a",
-          lightBar: "#ff9e38",
-          logo: "#8b4b0e",
-          speaker: "#0c0703",
-          triggers: "#0c0804",
-          touchpad: "#050403",
+          buttons: "#0b0a04",
+          sticks: "#4d59ee",
+          decals: "#ffe88a",
+          lightBar: "#ffd21c",
+          logo: "#7a6204",
+          speaker: "#0b0a03",
+          triggers: "#0b0a04",
+          touchpad: "#040403",
         },
 
         environment: {
-          rimColor: "#ffb45c",
+          rimColor: "#ffe680",
           rimIntensity: 0.9,
         },
       },
@@ -121,9 +155,10 @@ export const controllerViewerConfig: ComponentProps<
   },
 
   interaction: {
-    zoomable: true,
-    minZoom: 0.7,
-    maxZoom: 2,
+    // The wheel scrolls the page.
+    zoomable: false,
+    initialYaw: -0.2,
+    initialPitch: 0.1,
     rotationSensitivityX: 0.005,
     rotationSensitivityY: 0.008,
     inertia: 0.96,
@@ -134,11 +169,16 @@ export const controllerViewerConfig: ComponentProps<
     duration: 2200,
   },
 
+  transform: {
+    scale: 1.2,
+  },
+
   shadow: {
     enabled: true,
     opacity: 0.4,
-    width: 38,
-    height: 22,
+    // Fades out inside the frame: a wider one shows a hard edge.
+    width: 22,
+    height: 14,
     y: -8,
   },
 
