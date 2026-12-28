@@ -30,6 +30,13 @@ export const RALLY_CAMERA: {
   fov: 46,
 };
 
+/** Keeps the table and the wall score in sight (see `FrameCamera`). */
+export const RALLY_FRAMING = {
+  // No step back: the ceiling and the front wall would hide the court.
+  target: null,
+  minAspect: 0.9,
+};
+
 /** Shared renderer settings keep local and online Rally visually identical. */
 export const RALLY_RENDERER = {
   antialias: true,
@@ -105,7 +112,7 @@ export function RallyScene({
       </mesh>
 
       {/* Table edge */}
-      <mesh position={[0, top - 0.04, 0]} castShadow receiveShadow>
+      <mesh position={[0, top - 0.042, 0]} castShadow receiveShadow>
         <boxGeometry args={[halfWidth * 2 + 0.06, 0.08, halfLength * 2 + 0.06]} />
         <meshStandardMaterial color="#e9e5d9" roughness={0.5} metalness={0.08} />
       </mesh>

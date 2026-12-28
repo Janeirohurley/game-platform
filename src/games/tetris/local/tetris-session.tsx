@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import { Volume2, VolumeX } from "lucide-react";
 
 import { BackToSetup } from "@/components/back-to-setup";
+import { TurnMessage } from "@/components/game-frame/game-frame";
+import { isPageKey } from "@/components/game-frame/keys";
+import { LocalFrame } from "@/components/game-frame/local-frame";
 
 import type {
   ConsoleKey,
@@ -134,6 +137,7 @@ export function TetrisSession() {
     function onKeyDown(event: KeyboardEvent) {
       const key = KEYBOARD_TO_CONSOLE[event.key];
       if (!key || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isPageKey(event)) return;
       // Évite que les flèches et l'espace fassent défiler la page.
       event.preventDefault();
       if (!started || event.repeat) return;
@@ -174,7 +178,43 @@ export function TetrisSession() {
   if (!started) return <BackToSetup slug="tetris" />;
 
   return (
-    <section aria-label="Tetris — partie locale">
+    <LocalFrame
+      slug="tetris"
+      paused={paused}
+      onPause={(next) => {
+        if (next !== paused) togglePause();
+      }}
+      onRestart={() => act("reset")}
+      keepsGame
+      end={
+        game.status === "over"
+          ? {
+              title: game.score > best ? "Nouveau record !" : "Partie terminée",
+              text: `Score : ${game.score}. Lignes : ${game.lines}.`,
+            }
+          : null
+      }
+      players={[
+        {
+          id: "you",
+          name: "Toi",
+          info: best > 0 ? `Record : ${best}` : "Pas encore de record",
+          color: "#4d59ee",
+        },
+      ]}
+      actions={[
+        {
+          label: soundOn ? "Couper le son" : "Remettre le son",
+          icon: soundOn ? Volume2 : VolumeX,
+          onClick: () => act("music"),
+        },
+      ]}
+      bottom={
+        <TurnMessage hint="Flèches pour bouger et tourner, Espace pour lâcher, P pause, R recommencer, S son.">
+          {`Niveau ${game.level}`}
+        </TurnMessage>
+      }
+    >
       <ConsoleFit>
         <TetrisConsole
           game={game}
@@ -186,16 +226,6 @@ export function TetrisSession() {
           onKey={handleKey}
         />
       </ConsoleFit>
-
-      <p className="mt-4 flex justify-center gap-5 text-sm text-white/70">
-        {best > 0 && <span>Record : {best}</span>}
-        <Link
-          href="/games/tetris/prepare"
-          className="underline underline-offset-4 hover:text-white"
-        >
-          Changer les réglages
-        </Link>
-      </p>
-    </section>
+    </LocalFrame>
   );
 }

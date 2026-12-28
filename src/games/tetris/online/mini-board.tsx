@@ -2,6 +2,8 @@
 
 import { useEffect, useRef } from "react";
 
+import { cn } from "cn";
+
 import { BOARD_HEIGHT, BOARD_WIDTH, getCells } from "../engine";
 import { boardFromString } from "./tetris-view";
 import type { TetrisPlayerView } from "./types";
@@ -60,10 +62,10 @@ export function MiniBoard({ player, dimmed = false }: MiniBoardProps) {
       height={BOARD_HEIGHT * CELL}
       role="img"
       aria-label={`Plateau de ${player.name} : ${player.lines} lignes, score ${player.score}`}
-      className={`rounded-sm border border-white/15 bg-black/40 ${
-        dimmed ? "opacity-35" : ""
-      }`}
-      style={{ width: BOARD_WIDTH * CELL, height: BOARD_HEIGHT * CELL }}
+      className={cn(
+        "h-12 w-6 rounded-[3px] bg-[#14102b] lg:h-[60px] lg:w-[30px]",
+        dimmed && "opacity-35",
+      )}
     />
   );
 }

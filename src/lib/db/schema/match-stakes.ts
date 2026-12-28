@@ -29,6 +29,8 @@ export const matchStakes = pgTable(
     gameId: text("game_id").notNull(),
     currency: text("currency").notNull(),
     stakeMinor: bigint("stake_minor", { mode: "number" }).notNull(),
+    /** Percentages of the pot for the first, the second… (see lib/games/stake). */
+    split: integer("split").array().notNull().default([100]),
     rakeBps: integer("rake_bps").notNull().default(0),
     status: text("status").notNull().default("open"),
     winnerUserId: text("winner_user_id"),

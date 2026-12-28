@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { Plus } from "lucide-react";
 
 import { FOCUS } from "@/components/arcade-styles";
+import { Pawn } from "@/components/pawn";
 import { BoxFace, BOX_SIZE } from "@/components/game-box";
 import { boxColors } from "@/lib/games/library";
 import type { GameEntry } from "@/lib/games/registry";
@@ -10,29 +11,6 @@ import { cn } from "cn";
 
 /** From this many seats, smaller pawns and labels. */
 const CROWDED = 7;
-
-function Pawn({ color }: { color: string }) {
-  return (
-    <svg
-      aria-hidden
-      viewBox="-37 -7 74 108"
-      className="absolute bottom-[18%] left-1/2 w-[62%] -translate-x-1/2"
-    >
-      <ellipse cy="92" rx="36" ry="8" fill="#14102b" opacity=".45" />
-      {/* The outline keeps dark pawns visible on the dark page. */}
-      <g fill={color} stroke="#fff" strokeOpacity=".55" strokeWidth="5" paintOrder="stroke">
-        <path d="M-13 30h26c2 24 8 38 20 50 2 8-10 14-33 14s-35-6-33-14c12-12 18-26 20-50z" />
-        <circle cy="18" r="24" />
-      </g>
-      <path
-        d="M2 30h11c2 24 8 38 20 50 2 8-9 13-29 14z"
-        fill="#14102b"
-        opacity=".28"
-      />
-      <circle cx="-8" cy="10" r="6" fill="#fff" opacity=".6" />
-    </svg>
-  );
-}
 
 function Seat({ seat, selected }: { seat: SeatView; selected: boolean }) {
   const free = seat.kind === "free";
@@ -52,7 +30,10 @@ function Seat({ seat, selected }: { seat: SeatView; selected: boolean }) {
         {free ? (
           <Plus aria-hidden strokeWidth={3} className="size-1/2" />
         ) : (
-          <Pawn color={seat.color} />
+          <Pawn
+            color={seat.color}
+            className="absolute bottom-[18%] left-1/2 w-[62%] -translate-x-1/2"
+          />
         )}
       </span>
       <span

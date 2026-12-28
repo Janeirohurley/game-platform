@@ -2,16 +2,17 @@
 
 import type { Room } from "@colyseus/sdk";
 
+import {
+  Announcement,
+  TurnMessage,
+} from "@/components/game-frame/game-frame";
+import { OnlineFrame } from "@/components/realtime/match";
+
 import { CheckersBoard } from "../components/checkers-board";
-import { GameStatus } from "../components/game-status";
+import { countPieces } from "../engine/board";
+import { INVALID_HINT, outcomeText, ROOM_REASONS, SIDES } from "../labels";
 import { useCheckersSelection } from "../use-checkers-selection";
 import { useOnlineCheckers } from "./use-online-checkers";
-
-interface CheckersRoomViewProps {
-  room: Room;
-  viewerUserId: string;
-  onLeave: () => void;
-}
 
 /**
  * Online board.
@@ -23,7 +24,10 @@ interface CheckersRoomViewProps {
 export function CheckersRoomView({
   room,
   viewerUserId,
-}: CheckersRoomViewProps) {
+}: {
+  room: Room;
+  viewerUserId: string;
+}) {
   const {
     state,
     viewerColor,
@@ -31,37 +35,45 @@ export function CheckersRoomView({
     labels,
     lastMove,
     turnSecondsLeft,
+    roomReason,
     sendMove,
-  } =
-    useOnlineCheckers(room, viewerUserId);
+  } = useOnlineCheckers(room, viewerUserId);
 
   const { from, pending, targets, movableFrom, rejected, select } =
     useCheckersSelection(state, canPlay, sendMove);
 
+  const { outcome } = state;
+  const result = outcomeText(outcome, labels);
+
   return (
-    <div className="flex flex-col items-center gap-4">
-      <GameStatus
-        board={state.board}
-        turn={state.turn}
-        outcome={state.outcome}
-        labels={labels}
-        viewerColor={viewerColor ?? undefined}
-        invalidHint={rejected !== null}
-      />
-      {state.outcome.kind === "playing" && turnSecondsLeft > 0 && (
-        <p
-          className={`text-sm font-semibold tabular-nums ${
-            turnSecondsLeft <= 15
-              ? "text-red-500 dark:text-red-400"
-              : "text-slate-600 dark:text-white/65"
-          }`}
-          role="status"
-        >
-          <span>{canPlay ? "À toi" : "Tour adverse"}</span>
-          <span aria-hidden> · </span>
-          <span>{`${turnSecondsLeft}s`}</span>
-        </p>
-      )}
+    <OnlineFrame
+      playerDetails={(_, seat) => {
+        const side = seat === 0 ? "white" : "black";
+        return {
+          color: SIDES[side].color,
+          info: `${SIDES[side].name} · ${countPieces(state.board, side)} pièces`,
+          active: state.turn === side,
+          secondsLeft: turnSecondsLeft || null,
+        };
+      }}
+      end={
+        result && {
+          title:
+            outcome.kind === "win" && outcome.winner === viewerColor
+              ? "Bien joué !"
+              : result.title,
+          text: ROOM_REASONS[roomReason] ?? result.text,
+        }
+      }
+      announcement={
+        rejected !== null && <Announcement>{INVALID_HINT}</Announcement>
+      }
+      bottom={
+        <TurnMessage>
+          {canPlay ? "À toi de jouer" : `Au tour de ${labels[state.turn]}`}
+        </TurnMessage>
+      }
+    >
       <CheckersBoard
         board={state.board}
         orientation={viewerColor ?? "white"}
@@ -74,12 +86,6 @@ export function CheckersRoomView({
         disabled={!canPlay}
         onSelect={select}
       />
-
-      {!canPlay && state.outcome.kind === "playing" && (
-        <p className="text-xs text-slate-400 dark:text-white/35" role="status">
-          En attente du coup adverse…
-        </p>
-      )}
-    </div>
+    </OnlineFrame>
   );
 }

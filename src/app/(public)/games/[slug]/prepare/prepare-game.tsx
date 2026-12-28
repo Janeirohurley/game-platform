@@ -8,15 +8,15 @@ import {
   useState,
   useSyncExternalStore,
   useTransition,
-  type ReactNode,
 } from "react";
 import { Bot, Globe, User, Users, type LucideIcon } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
+import { Choices, INK_FOCUS } from "@/components/choices";
+import { StakePicker, TokenBalance, useTokens } from "@/components/stakes";
 import { saveLaunch } from "@/lib/games/launch";
 import {
   gameName,
-  type ChoiceValue,
   type GameEntry,
 } from "@/lib/games/registry";
 import {
@@ -33,12 +33,11 @@ import {
   type WayChoices,
   type WayId,
 } from "@/lib/games/setup";
+import { NO_STAKE } from "@/lib/games/stake";
 import { cn } from "cn";
 import { GameTable } from "./game-table";
 
 const LILITA = "font-(family-name:--font-lilita)";
-const INK_FOCUS =
-  "outline-[#5b3fd0] has-focus-visible:outline-3 has-focus-visible:outline-offset-2";
 
 function iconOf(way: Way): LucideIcon {
   if (way.id === "online") return Globe;
@@ -86,78 +85,6 @@ function useStoredText(key: string): string | null {
 }
 
 /* Controls ----------------------------------------------------------------- */
-
-function Group({
-  label,
-  note,
-  children,
-}: {
-  label: string;
-  note?: string;
-  children: ReactNode;
-}) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="mb-2 font-semibold">{label}</legend>
-      {children}
-      {note && <p className="mt-2 text-sm text-[#6b6380]">{note}</p>}
-    </fieldset>
-  );
-}
-
-function Choices({
-  label,
-  note,
-  values,
-  value,
-  onChange,
-}: {
-  label: string;
-  note?: string;
-  values: readonly { value: ChoiceValue; label?: string }[];
-  value: ChoiceValue;
-  onChange: (value: ChoiceValue) => void;
-}) {
-  const name = useId();
-  const words = values.some((choice) => choice.label);
-  // Long rows of numbers are cut in two equal ones.
-  const columns =
-    values.length > 7 ? Math.ceil(values.length / 2) : values.length;
-
-  return (
-    <Group label={label} note={note}>
-      <div
-        className={cn("gap-2", words ? "flex flex-wrap" : "grid")}
-        style={
-          words
-            ? undefined
-            : { gridTemplateColumns: `repeat(${columns}, minmax(0, 76px))` }
-        }
-      >
-        {values.map((choice) => (
-          <label
-            key={choice.value}
-            className={cn(
-              "relative flex h-11 cursor-pointer items-center justify-center rounded-xl border-2 border-[#d8d2e6] bg-white font-semibold transition-colors hover:border-[#a79fc9] motion-reduce:transition-none",
-              "has-checked:border-[#b87c00] has-checked:bg-[#ffd54a]",
-              INK_FOCUS,
-              words && "grow px-3",
-            )}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={choice.value === value}
-              onChange={() => onChange(choice.value)}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            />
-            {choice.label ?? choice.value}
-          </label>
-        ))}
-      </div>
-    </Group>
-  );
-}
 
 function WayTiles({
   ways,
@@ -296,6 +223,9 @@ export function PrepareGame({
   const editable = choices.seats.length > 0;
   const seat = Math.min(picked, playersOf(way, choices) - 1);
 
+  const staked = online && (choices.stake?.amount ?? 0) > 0;
+  const wallet = useTokens(staked && signedIn);
+
   const save = (id: WayId, next: WayChoices) => {
     setAsked(undefined);
     writeText(
@@ -373,6 +303,24 @@ export function PrepareGame({
             }
           />
         ))}
+
+        {online &&
+          (choices.options.bots ? (
+            <p className="text-sm text-[#6b6380]">
+              Avec l’ordinateur à la table, on joue sans mise.
+            </p>
+          ) : (
+            <StakePicker
+              // Another table size starts from what it can still share.
+              key={playersOf(way, choices)}
+              stake={choices.stake ?? NO_STAKE}
+              players={playersOf(way, choices)}
+              onChange={(stake) => save(way.id, { ...choices, stake })}
+            />
+          ))}
+        {staked && signedIn && (
+          <TokenBalance wallet={wallet} needed={choices.stake?.amount} />
+        )}
 
         {editable && (
           <div>

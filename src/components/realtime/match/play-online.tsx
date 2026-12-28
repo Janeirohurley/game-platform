@@ -6,17 +6,11 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from "react";
-import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  FlashIcon,
-  Loading03Icon,
-  PlusSignIcon,
-} from "@hugeicons/core-free-icons";
 import type { Room } from "@colyseus/sdk";
 
+import ArcadeShell from "@/components/arcade-shell";
+import { GameLoading } from "@/components/game-frame/game-loading";
 import {
   createRoom,
   fetchRealtimeToken,
@@ -33,48 +27,21 @@ import {
   readRoomIdFromUrl,
   readRoomSession,
 } from "@/lib/realtime/session-url";
-import {
-  freeSeats,
-  rankQuickPlayCandidates,
-} from "@/lib/realtime/quick-play";
-
+import { rankQuickPlayCandidates } from "@/lib/realtime/quick-play";
 import { clearLaunch, readLaunch } from "@/lib/games/launch";
 import type { Launch } from "@/lib/games/setup";
 
-import { AuthRequiredDialog } from "./auth-required-dialog";
-import { MatchList } from "./match-list";
-import { RoomClosedNotice } from "./room-closed-notice";
+import { OnlineMatch } from "./online-match";
+import { SignInCard } from "./sign-in-card";
+import { TableList } from "./table-list";
 
 /**
- * The online entry point of EVERY game — one implementation.
+ * « Tables ouvertes », the online entry point of EVERY game: quick play, the
+ * tables of the others, and the match once seated.
  *
- * It replaces four hand-written variants (Ludo 458 lines, Tetris 199,
- * Checkers 126, Rally 113) that had drifted apart badly: only Ludo
- * listed the open tables, only Ludo offered bots, two games never showed
- * the sign-in dialog and three never told you the room had closed. Worse,
- * Checkers and Rally called `createRoom` on mount, and `createRoom` maps
- * to Colyseus' `client.create()` — ALWAYS a new room. Two players opening
- * the same page at the same moment each got their own table and waited
- * for each other forever; the only way to meet was to trade a link.
- *
- * Everything here is driven by the games registry (`allowedPlayerCounts`);
- * nothing is game-specific. A new table is prepared on
- * `/games/<slug>/prepare` and opened here. The board itself stays with
- * the game, injected through `renderRoom`, because that is the one part
- * that genuinely differs.
+ * Everything here is driven by the games registry; nothing is game-specific.
+ * A new table is prepared on `/games/<slug>/prepare` and opened here.
  */
-
-/** What a game needs to render its own board once a room is joined. */
-export interface PlayOnlineRoomRenderArgs {
-  room: Room;
-  viewerUserId: string;
-  /** Seat or stand: how this viewer entered (restored from the session). */
-  joinMode: "play" | "watch";
-  /** The realtime layer handed us a NEW Room object after reconnecting. */
-  onRoomReconnected: (room: Room) => void;
-  /** A confirmed leave — the double-confirmation lives in the match screen. */
-  onLeft: () => void;
-}
 
 export interface PlayOnlineProps {
   gameId: string;
@@ -85,17 +52,23 @@ export interface PlayOnlineProps {
    * only fail at creation, so these two must agree.
    */
   allowedPlayerCounts: readonly number[];
-  /** Where "retour" leads when the room closes under the viewer. */
-  backHref: string;
-  backLabel: string;
-  renderRoom: (args: PlayOnlineRoomRenderArgs) => ReactNode;
 }
+
+/** The refusals of the game server when joining, by code. */
+const REFUSALS: Record<number, string> = {
+  522: "Cette table n’existe plus.",
+  4009: "Tu es déjà à cette table, dans un autre onglet.",
+  4010: "La partie a commencé. Tu peux la regarder.",
+  4011: "La table est pleine. Tu peux la regarder.",
+  4012: "Cette table est fermée.",
+  4013: "Tu as quitté cette partie. Tu peux seulement la regarder.",
+};
 
 type PendingJoin = { roomId: string; mode: "play" | "watch" };
 
 /**
  * Detects the platform's "no session" answer from a token fetch — the
- * cue to open the sign-in popup instead of a bare error banner.
+ * cue to open the sign-in card instead of a bare error banner.
  */
 function isAuthRequiredError(error: unknown): boolean {
   return error instanceof Error && error.message.includes("Connecte-toi");
@@ -105,9 +78,6 @@ export function PlayOnline({
   gameId,
   viewerUserId,
   allowedPlayerCounts,
-  backHref,
-  backLabel,
-  renderRoom,
 }: PlayOnlineProps) {
   const [room, setRoom] = useState<Room | null>(null);
   const [pendingJoin, setPendingJoin] = useState<PendingJoin | null>(null);
@@ -119,7 +89,7 @@ export function PlayOnline({
     seated: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [authIntent, setAuthIntent] = useState<"create" | "join" | null>(null);
+  const [askSignIn, setAskSignIn] = useState(false);
 
   const matchList = useMatchList(gameId);
 
@@ -162,7 +132,7 @@ export function PlayOnline({
         // Room gone (closed, disposed) or session expired: clean slate.
         clearRoomSession(urlRoomId);
         setError(
-          "Cette partie n'est plus disponible. Voici les tables en cours.",
+          "Cette table n’existe plus. Voici les autres.",
         );
       } finally {
         setRestoring(false);
@@ -201,14 +171,13 @@ export function PlayOnline({
           setRoom(await joinExisting(join));
         } catch (joinError) {
           if (isAuthRequiredError(joinError)) {
-            setAuthIntent("join");
+            setAskSignIn(true);
             setPendingJoin(null);
             return;
           }
           setError(
-            joinError instanceof Error
-              ? joinError.message
-              : "Impossible de rejoindre cette partie.",
+            REFUSALS[(joinError as { code?: number }).code ?? 0] ??
+              "Impossible de rejoindre cette table.",
           );
         } finally {
           if (join.mode === "watch") setPendingJoin(null);
@@ -225,7 +194,7 @@ export function PlayOnline({
     async (
       count: number,
       botCount: number,
-      settings: Launch["options"] = {},
+      settings: Record<string, unknown> = {},
     ): Promise<Room> => {
       // At least one human seat always stays: the creator's own.
       const seatedBots = Math.min(Math.max(0, botCount), Math.max(0, count - 1));
@@ -261,26 +230,28 @@ export function PlayOnline({
   );
 
   const startCreation = useCallback(
-    ({ players, bots, options }: Launch) => {
+    ({ players, bots, options, stake }: Launch) => {
       if (viewerUserId === "") {
-        setAuthIntent("create");
+        setAskSignIn(true);
         return;
       }
       setError(null);
       setCreating(true);
       void (async () => {
         try {
-          setRoom(await openTable(players, bots, options));
+          setRoom(
+            await openTable(players, bots, { ...options, ...(stake && { stake }) }),
+          );
         } catch (createError) {
           setSeating(null);
           if (isAuthRequiredError(createError)) {
-            setAuthIntent("create");
+            setAskSignIn(true);
             return;
           }
           setError(
             createError instanceof Error
               ? createError.message
-              : "Création de la table impossible.",
+              : "Ta table n’a pas pu s’ouvrir. Réessaie.",
           );
         } finally {
           setCreating(false);
@@ -317,12 +288,15 @@ export function PlayOnline({
   // ------------------------------------------------------------------
   const quickPlay = useCallback(() => {
     if (viewerUserId === "") {
-      setAuthIntent("join");
+      setAskSignIn(true);
       return;
     }
     setError(null);
 
-    const candidates = rankQuickPlayCandidates(matchList.rooms);
+    // A stake is never entered by surprise.
+    const candidates = rankQuickPlayCandidates(matchList.rooms).filter(
+      (room) => !room.metadata?.stake,
+    );
 
     setPendingJoin(
       candidates[0] ? { roomId: candidates[0].roomId, mode: "play" } : null,
@@ -338,9 +312,9 @@ export function PlayOnline({
             );
             return;
           } catch (joinError) {
-            // No account: stop here, the popup is the answer.
+            // No account: stop here, the card is the answer.
             if (isAuthRequiredError(joinError)) {
-              setAuthIntent("join");
+              setAskSignIn(true);
               return;
             }
             // Table filled up or vanished between two polls: next one.
@@ -351,13 +325,13 @@ export function PlayOnline({
         setRoom(await openTable(smallestTable, 0));
       } catch (quickError) {
         if (isAuthRequiredError(quickError)) {
-          setAuthIntent("join");
+          setAskSignIn(true);
           return;
         }
         setError(
           quickError instanceof Error
             ? quickError.message
-            : "Aucune partie disponible et la création a échoué.",
+            : "Ta table n’a pas pu s’ouvrir. Réessaie.",
         );
       } finally {
         setPendingJoin(null);
@@ -379,213 +353,46 @@ export function PlayOnline({
 
   if (room) {
     return (
-      <ConnectedMatch
+      <OnlineMatch
         room={room}
-        backHref={backHref}
-        backLabel={backLabel}
+        gameId={gameId}
+        viewerUserId={viewerUserId}
+        joinMode={readRoomSession(room.roomId)?.mode ?? "play"}
+        onRoomReconnected={setRoom}
         onLeft={leaveRoom}
-      >
-        {renderRoom({
-          room,
-          viewerUserId,
-          joinMode: readRoomSession(room.roomId)?.mode ?? "play",
-          onRoomReconnected: setRoom,
-          onLeft: leaveRoom,
-        })}
-      </ConnectedMatch>
+      />
     );
   }
 
   if (restoring || pendingJoin || creating) {
     return (
-      <div
-        className="flex h-64 flex-col items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-slate-100/60 dark:border-white/[0.07] dark:bg-white/[0.02]"
-        role="status"
-      >
-        <HugeiconsIcon
-          icon={Loading03Icon}
-          size={22}
-          strokeWidth={1.8}
-          className="animate-spin text-slate-500 dark:text-white/60"
-        />
-        <p className="text-sm text-slate-500 dark:text-white/60">
-          {restoring
-            ? "Reprise de ta partie…"
+      <GameLoading
+        text={
+          restoring
+            ? "On te remet à ta table…"
             : pendingJoin
-              ? "Connexion à la partie…"
+              ? "On rejoint la table…"
               : seating
-                ? "Préparation de la partie…"
-                : "Ouverture de ta table…"}
-        </p>
-        {seating && (
-          <p className="text-xs text-slate-400 dark:text-white/35">
-            Installation des adversaires IA ({seating.seated}/
-            {seating.requested})…
-          </p>
-        )}
-      </div>
+                ? `Les ordinateurs s’installent (${seating.seated} sur ${seating.requested})…`
+                : "On ouvre ta table…"
+        }
+      />
     );
   }
 
-  // The server keeps a deserted table for a while: nobody is left there to
-  // accept a request.
-  const rooms = matchList.rooms.filter(
-    (listing) => (listing.metadata?.players ?? 0) > 0,
-  );
-  const openTables = rooms.filter(
-    (listing) => freeSeats(listing) !== null,
-  ).length;
-
   return (
-    <div className="flex flex-col gap-8">
-      {error && (
-        <p
-          role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-400/25 dark:bg-red-400/[0.08] dark:text-red-300"
-        >
-          {error}
-        </p>
-      )}
-
-      <QuickPlayBar
-        openTables={openTables}
+    <ArcadeShell>
+      <TableList
+        gameId={gameId}
+        rooms={matchList.rooms}
         loading={matchList.loading}
+        listError={matchList.error}
+        error={error}
         onQuickPlay={quickPlay}
-      />
-
-      <MatchList
-        rooms={rooms}
-        loading={matchList.loading}
-        error={matchList.error}
-        onJoinAsPlayer={(roomId) => handleJoin({ roomId, mode: "play" })}
+        onAsk={(roomId) => handleJoin({ roomId, mode: "play" })}
         onWatch={(roomId) => handleJoin({ roomId, mode: "watch" })}
       />
-
-      <div
-        id="creer"
-        className="flex scroll-mt-24 flex-col gap-5 rounded-2xl border border-white/[0.07] bg-white/[0.015] p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-      >
-        <div className="min-w-0">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-white">
-            <HugeiconsIcon
-              icon={PlusSignIcon}
-              size={15}
-              strokeWidth={2}
-              className="text-cyan-300"
-            />
-            Nouvelle table
-          </h3>
-          <p className="mt-1.5 max-w-md text-xs leading-5 text-white/40">
-            Tu entres directement dans le match et acceptes les demandes depuis
-            le plateau. Les spectateurs ne comptent pas dans la capacité.
-          </p>
-        </div>
-
-        <Link
-          href={`/games/${gameId}/prepare?mode=online`}
-          className="inline-flex h-11 shrink-0 items-center justify-center rounded-lg border border-white/15 px-5 text-sm font-medium text-white transition hover:bg-white/10"
-        >
-          Préparer ma table
-        </Link>
-      </div>
-
-      <AuthRequiredDialog
-        open={authIntent !== null}
-        intent={authIntent ?? "join"}
-        onClose={() => setAuthIntent(null)}
-      />
-    </div>
-  );
-}
-
-/**
- * Owns the "room closed under the viewer" case. Closing the tab or
- * navigating away only DROPS the connection — the server holds the seat
- * through its grace window — so this is about a room the host actually
- * ended.
- */
-function ConnectedMatch({
-  room,
-  backHref,
-  backLabel,
-  onLeft,
-  children,
-}: {
-  room: Room;
-  backHref: string;
-  backLabel: string;
-  onLeft: () => void;
-  children: ReactNode;
-}) {
-  const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    const unsubscribe = room.onMessage("roomClosed", () => setClosed(true));
-    return unsubscribe;
-  }, [room]);
-
-  if (closed) {
-    return (
-      <RoomClosedNotice
-        backHref={backHref}
-        backLabel={backLabel}
-        onBack={() => {
-          clearRoomSession(room.roomId);
-          onLeft();
-        }}
-      />
-    );
-  }
-
-  return <>{children}</>;
-}
-
-/**
- * The headline action: one click lands the player at a table.
- *
- * It states how many tables are open rather than promising an instant
- * match, because joining someone else's table sends a request the host
- * must accept — the platform's own rule, enforced server-side in
- * `enqueueJoinRequest`. Saying "partie immédiate" would be a lie the
- * waiting screen would then have to walk back.
- */
-function QuickPlayBar({
-  openTables,
-  loading,
-  onQuickPlay,
-}: {
-  openTables: number;
-  loading: boolean;
-  onQuickPlay: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-emerald-600/20 bg-emerald-50/60 p-5 sm:flex-row sm:items-center sm:justify-between dark:border-emerald-400/15 dark:bg-emerald-400/[0.04]">
-      <div className="min-w-0">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-950 dark:text-white">
-          <HugeiconsIcon
-            icon={FlashIcon}
-            size={15}
-            strokeWidth={2}
-            className="text-emerald-600 dark:text-emerald-300"
-          />
-          Partie rapide
-        </h3>
-        <p className="mt-1.5 max-w-md text-xs leading-5 text-slate-600 dark:text-white/45">
-          {loading
-            ? "Recherche des tables ouvertes…"
-            : openTables > 0
-              ? `${openTables} table${openTables > 1 ? "s" : ""} ouverte${openTables > 1 ? "s" : ""} — on te place à la plus remplie. L'hôte doit accepter ta demande.`
-              : "Aucune table ouverte pour l'instant : on t'en ouvre une et les autres joueurs pourront te rejoindre."}
-        </p>
-      </div>
-
-      <button
-        type="button"
-        onClick={onQuickPlay}
-        className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
-      >
-        <HugeiconsIcon icon={FlashIcon} size={16} strokeWidth={2} />
-        Jouer maintenant
-      </button>
-    </div>
+      {askSignIn && <SignInCard onClose={() => setAskSignIn(false)} />}
+    </ArcadeShell>
   );
 }

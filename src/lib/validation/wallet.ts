@@ -11,6 +11,7 @@
 import { z } from "zod";
 
 import { isGameId } from "@/lib/games/registry";
+import { isAmount, isSplit } from "@/lib/games/stake";
 import { MAX_AMOUNT_MINOR } from "@/lib/wallet/money";
 import { SUPPORTED_CURRENCY_CODES } from "@/lib/wallet/currencies";
 import {
@@ -77,16 +78,24 @@ export const stakeCancelSchema = z.object({
 
 export type StakeCancelInput = z.infer<typeof stakeCancelSchema>;
 
-/** Room → platform: open a match stake (POST /api/internal/match-stakes). */
-export const matchStakeCreateSchema = z.object({
-  roomId: z.string().min(1).max(64),
-  gameId: z.string().refine(isGameId, "Unknown game id"),
-  currency: currencySchema,
-  stakeMinor: amountSchema,
-  rakeBps: z.number().int().min(0).max(10_000).optional(),
-});
-
-export type MatchStakeCreateInput = z.infer<typeof matchStakeCreateSchema>;
+/** Room → platform: the stakes of a match (POST /api/internal/match-stakes). */
+export const matchStakeActionSchema = z.discriminatedUnion("action", [
+  /** The match starts, or a newcomer sits down: these seats pay. */
+  z.object({
+    action: z.literal("fund"),
+    roomId: z.string().min(1).max(64),
+    gameId: z.string().refine(isGameId, "Unknown game id"),
+    stake: z.number().refine(isAmount, "Invalid stake"),
+    split: z.array(z.number()).refine((s) => isSplit(s, 10), "Invalid split"),
+    userIds: z.array(z.string().min(1).max(64)).min(1).max(10),
+  }),
+  /** The match will not go to its end: everyone, or one seat, is refunded. */
+  z.object({
+    action: z.literal("refund"),
+    roomId: z.string().min(1).max(64),
+    userId: z.string().min(1).max(64).optional(),
+  }),
+]);
 
 // ---------------------------------------------------------------------------
 // Manual points — the provider-free replacement surface.

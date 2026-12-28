@@ -1,17 +1,18 @@
 /**
- * POST /api/internal/match-stakes — open a staked match.
+ * POST /api/internal/match-stakes — the stakes of a match.
  *
- * Server-to-server: the Colyseus room calls this when the host fixes the
- * stake, authenticated by a per-request HMAC of the raw body (see
- * `verifyRealtimeSignature`). Creates `match_stakes` in OPEN; seats are
- * funded separately through `/api/wallet/games/hold`.
+ * Server-to-server, authenticated by a per-request HMAC of the raw body (see
+ * `verifyRealtimeSignature`). The game room takes the stakes when the match
+ * starts and gives them back when it cannot go to its end. The payout comes
+ * with the result: `/api/profile/match-results`.
  */
 
 import { NextResponse } from "next/server";
 
-import { createMatchStake } from "@/lib/wallet/match-stakes";
+import { cancelHold, fundMatch, voidStakes } from "@/lib/wallet/match-stakes";
+import { walletErrorResponse } from "@/lib/wallet/http";
 import { verifyRealtimeSignature } from "@/lib/realtime/request-signature";
-import { matchStakeCreateSchema } from "@/lib/validation/wallet";
+import { matchStakeActionSchema } from "@/lib/validation/wallet";
 
 export async function POST(request: Request) {
   const rawBody = await request.text();
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const parsed = matchStakeCreateSchema.safeParse(json);
+  const parsed = matchStakeActionSchema.safeParse(json);
   if (!parsed.success) {
     return NextResponse.json(
       { error: "Invalid payload", details: parsed.error.flatten() },
@@ -40,19 +41,23 @@ export async function POST(request: Request) {
     );
   }
 
+  const { data } = parsed;
   try {
-    const stake = await createMatchStake(parsed.data);
-    return NextResponse.json({
-      id: stake.id,
-      roomId: stake.roomId,
-      gameId: stake.gameId,
-      currency: stake.currency,
-      stakeMinor: stake.stakeMinor,
-      rakeBps: stake.rakeBps,
-      status: stake.status,
-    });
+    if (data.action === "fund") {
+      await fundMatch({ ...data, stakeMinor: data.stake });
+    } else if (data.userId) {
+      await cancelHold({
+        userId: data.userId,
+        roomId: data.roomId,
+        idempotencyKey: "",
+        whilePlaying: true,
+      });
+    } else {
+      await voidStakes(data.roomId);
+    }
+    return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error("[match-stakes] create failed:", error);
-    return NextResponse.json({ error: "Create failed" }, { status: 502 });
+    console.error("[match-stakes]", data.action, "failed:", error);
+    return walletErrorResponse(error);
   }
 }

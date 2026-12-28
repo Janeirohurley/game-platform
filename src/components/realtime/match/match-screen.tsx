@@ -2,40 +2,33 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import type { Room } from "@colyseus/sdk";
+import { RoomContext, RoomAudioRenderer } from "@livekit/components-react";
 
+import { GameLoading } from "@/components/game-frame/game-loading";
+import { useAnnouncement } from "@/components/game-frame/use-announcement";
 import { readLobbySnapshot } from "@/lib/realtime/snapshot";
-import { joinRoom, reconnectRoom, watchRoom } from "@/lib/realtime/client";
+import {
+  isTableGone,
+  joinRoom,
+  reconnectRoom,
+  watchRoom,
+} from "@/lib/realtime/client";
 import { clearRoomSession, persistRoomSession } from "@/lib/realtime/session-url";
-import type {
-  JoinRequestStatus,
-  LobbySnapshot,
-  RoomChatMessage,
-} from "@/lib/realtime/types";
+import type { LobbySnapshot, RoomChatMessage } from "@/lib/realtime/types";
+import { useLiveKitVoice } from "@/lib/realtime/use-livekit-voice";
+import { seatsToTakeOver } from "@/lib/realtime/quick-play";
+import { termsOf } from "@/lib/games/stake";
 import type { MatchRole } from "@/lib/realtime/use-match-room";
 import { playSound } from "@/lib/sounds";
-import { Floating } from "@/components/floating";
-import { RoomChat } from "@/components/realtime/chat";
-
-import { useLiveKitVoice } from "@/lib/realtime/use-livekit-voice";
-import { RoomContext, RoomAudioRenderer } from "@livekit/components-react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Settings01Icon } from "@hugeicons/core-free-icons";
 
 import {
-  ActionOverlay,
-  CallBar,
-  CloseRoomConfirmDialog,
-  CountdownOverlay,
-  JoinRequestsPanel,
-  LeaveConfirmDialog,
-  MatchHud,
-  MatchSettingsDialog,
-  MatchStartButton,
-  RoomClosedNotice,
-  WaitingOverlay,
-} from "./index";
-import { LiveKitStage } from "./livekit-stage";
+  MatchContext,
+  type ConnectionStatus,
+  type RequestStatus,
+} from "./match-context";
+import { TableClosed } from "./table-closed";
 
 export interface MatchScreenProps {
   room: Room;
@@ -44,29 +37,17 @@ export interface MatchScreenProps {
   joinMode: "play" | "watch";
   /** Parent replaces the room so game views resubscribe to restored state. */
   onRoomReconnected: (room: Room) => void;
-  /** Where "back" leads once the room is closed. */
-  backHref: string;
-  backLabel?: string;
-  /** Fired after a confirmed leave (the double confirmation lives here). */
-  onLeft?: () => void;
-  /** The game board, as the primary visual behind the overlays. */
+  /** Back to the open tables, once the server has confirmed the leave. */
+  onLeft: () => void;
+  /** The view of the game: it draws an `OnlineFrame`. */
   children: ReactNode;
 }
 
 /**
- * Games whose lobby exposes host-editable settings. Ludo offers the table
- * size + per-turn budget; others (checkers, rally) don't govern one yet.
- */
-const SETTINGS_SUPPORTED_GAME_IDS = new Set(["ludo", "tetris"]);
-
-/**
- * The generic integrated match screen (spec sections 1 and 14).
- *
- * The board — passed as `children` — stays the main visual. Overlays
- * attach around it: match info top-left, join requests bottom-left,
- * quit / close top-right, pending / spectator banners centre-top, chat
- * bottom-right. Roles and permissions derive from the server state;
- * the server re-validates every action anyway.
+ * Everything a table needs, whatever the game: the seat request and its
+ * retries, reconnection, voice, leaving and closing. Roles and permissions
+ * derive from the server state; the server re-validates every action anyway.
+ * It draws nothing itself: see `OnlineFrame`.
  */
 export function MatchScreen({
   room,
@@ -74,39 +55,26 @@ export function MatchScreen({
   viewerUserId,
   joinMode,
   onRoomReconnected,
-  backHref,
-  backLabel,
   onLeft,
   children,
 }: MatchScreenProps) {
+  const router = useRouter();
   const [lobby, setLobby] = useState<LobbySnapshot | null>(() =>
     readLobbySnapshot(room),
   );
-  const [confirmLeave, setConfirmLeave] = useState(false);
-  /** Admin's two-step close-everything confirmation. */
-  const [confirmCloseRoom, setConfirmCloseRoom] = useState(false);
-  /** Transient match events — "Jean a quitté le match" etc. (spec §10). */
-  const [notices, setNotices] = useState<string[]>([]);
-  /** Chat panel + unread badge — driven from the call bar. */
-  const [chatOpen, setChatOpen] = useState(false);
-  const [unreadChat, setUnreadChat] = useState(0);
-  /** Full-screen "attention à jouer" — set while the server countdown runs. */
+  const [notice, say] = useAnnouncement();
+  /** Set while the server counts down before the start. */
   const [countdownSeconds, setCountdownSeconds] = useState<number | null>(null);
-  /** Lobby settings panel — host edits, everyone else reads. */
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const joinRequestId = useRef<string | null>(null);
-  const [joinRequestStatus, setJoinRequestStatus] = useState<
-    JoinRequestStatus | "idle" | "submitting" | "retrying" | "failed"
-  >("idle");
+  const [joinRequestStatus, setJoinRequestStatus] = useState<RequestStatus>("idle");
   const [joinRequestError, setJoinRequestError] = useState<string | null>(null);
+  /** The stake the viewer said yes to. */
+  const agreed = useRef<string | undefined>(undefined);
   const joinRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const joinRetryAttempt = useRef(0);
   const [, setJoinRetryTick] = useState(0);
   const retryRequestAfterReconnect = useRef(false);
-  const [connectionStatus, setConnectionStatus] = useState<
-    "connected" | "degraded" | "reconnecting" | "synchronizing" | "failed"
-  >(room.connection?.isOpen ? "synchronizing" : "reconnecting");
-  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(room.connection?.isOpen ? "synchronizing" : "reconnecting");
   const previousConnectionStatus = useRef(connectionStatus);
   const reconnectAttempts = useRef(0);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,12 +82,24 @@ export function MatchScreen({
   const intentionalLeave = useRef(false);
   /**
    * A terminal action awaiting the server's confirmation (leave / close).
-   * While set, a full-screen overlay blocks the stage: the client never
+   * While set, a card blocks the stage: the client never
    * pretends the action happened before the server acknowledges it.
    */
   const [pendingAction, setPendingAction] = useState<
     { kind: "leaving" | "closing"; error: string | null } | null
   >(null);
+  /** The server says it, then drops everyone: nothing to reconnect to. */
+  const [roomClosed, setRoomClosed] = useState(false);
+  /** The server forgot the table: same end, without anyone closing it. */
+  const [gone, setGone] = useState(false);
+  useEffect(
+    () =>
+      room.onMessage("roomClosed", () => {
+        intentionalLeave.current = true;
+        setRoomClosed(true);
+      }),
+    [room],
+  );
   const actionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -131,12 +111,13 @@ export function MatchScreen({
   // A confirmed close flips the phase to "closed" and takes over the
   // screen; drop the pending overlay (and its timer) so a late timeout
   // cannot flash an error over the closed-room notice.
+  const closed = lobby?.phase === "closed" || roomClosed || gone;
   useEffect(() => {
-    if (lobby?.phase === "closed") {
+    if (closed) {
       if (actionTimer.current) clearTimeout(actionTimer.current);
       setPendingAction(null);
     }
-  }, [lobby?.phase]);
+  }, [closed]);
 
   // A refresh can happen after the request was sent but before the server
   // acknowledgement arrived. Restore the same id so reconciliation can find
@@ -148,7 +129,7 @@ export function MatchScreen({
     if (!requestId) return;
     joinRequestId.current = requestId;
     setJoinRequestStatus("retrying");
-    setJoinRequestError("Vérification de votre demande après reconnexion…");
+    setJoinRequestError("On vérifie ta demande…");
   }, [room.roomId, viewerUserId]);
 
   const recoverConnection = useCallback(
@@ -160,7 +141,6 @@ export function MatchScreen({
       }
       reconnectInFlight.current = true;
       setConnectionStatus("reconnecting");
-      setConnectionError(null);
       try {
         let restored: Room;
         try {
@@ -177,13 +157,14 @@ export function MatchScreen({
         setConnectionStatus("synchronizing");
         persistRoomSession(restored, joinMode);
         onRoomReconnected(restored);
-      } catch {
+      } catch (error) {
+        if (isTableGone(error)) {
+          setGone(true);
+          return;
+        }
         const attempt = ++reconnectAttempts.current;
-        if (attempt >= 5) {
+        if (attempt >= 8) {
           setConnectionStatus("failed");
-          setConnectionError(
-            "La reconnexion automatique a échoué. Réessaie ou quitte la partie.",
-          );
           return;
         }
         const delay = Math.min(1_000 * 2 ** attempt, 10_000) + Math.random() * 300;
@@ -225,6 +206,9 @@ export function MatchScreen({
       setConnectionStatus("reconnecting");
       void recoverConnection();
     };
+    // The SDK retries the same socket by itself, 15 times by default: too
+    // long before `recoverConnection`, which knows when the table is gone.
+    room.reconnection.maxRetries = 5;
     room.onDrop(onDrop);
     room.onReconnect(onReconnect);
     room.onError(onError);
@@ -264,21 +248,37 @@ export function MatchScreen({
     );
     const rejected = room.onMessage(
       "joinRequestRejected",
-      (payload: { userId?: string; requestId?: string; reason?: string }) => {
+      (payload: {
+        userId?: string;
+        requestId?: string;
+        name?: string;
+        reason?: string;
+      }) => {
         if (
           payload?.userId !== viewerUserId &&
           payload?.requestId !== joinRequestId.current
-        ) return;
+        ) {
+          if (payload?.reason === "no-tokens") {
+            say(`${payload.name ?? "Ce joueur"} n’a pas assez de jetons.`);
+          }
+          return;
+        }
         retryRequestAfterReconnect.current = false;
         setJoinRequestStatus(payload?.reason === "declined" ? "rejected" : "failed");
         setJoinRequestError(
           payload?.reason === "declined"
-            ? "Le créateur a refusé ta demande. Tu peux en envoyer une nouvelle."
+            ? "L’hôte n’a pas accepté cette fois."
             : payload?.reason === "room-full"
-              ? "La partie est complète. Tu peux réessayer si une place se libère."
+              ? "La table est pleine. Réessaie si une place se libère."
               : payload?.reason === "guests-watch-only"
-                ? "Un compte invité peut regarder, mais ne peut pas demander une place."
-                : "Cette partie n’accepte plus de demandes. Choisis une autre partie.",
+                ? "Sans compte, tu peux regarder mais pas jouer."
+                : payload?.reason === "no-tokens"
+                  ? "Ta mise n’a pas pu être prise. Regarde tes jetons."
+                : payload?.reason === "stake-changed"
+                  ? "La mise a changé. Regarde la nouvelle, puis redemande."
+                : payload?.reason === "left-match"
+                  ? "Tu as quitté cette partie. Tu peux seulement la regarder."
+                  : "Cette table n’accepte plus de joueurs.",
         );
       },
     );
@@ -286,7 +286,7 @@ export function MatchScreen({
       registered();
       rejected();
     };
-  }, [room, viewerUserId]);
+  }, [room, say, viewerUserId]);
 
   // Voice/video rides on LiveKit: roles and the roster derive from
   // the server state, the media room joins on arrival (listen by
@@ -300,23 +300,25 @@ export function MatchScreen({
     autoListenOnArrival: true,
   });
 
+  // Nobody is left to hear me: do not keep the microphone open.
+  const stopVoice = voice.stop;
+  useEffect(() => {
+    if (closed) stopVoice();
+  }, [closed, stopVoice]);
+
   // Room events without a dedicated handler (departures, reconnections,
   // approvals, transfers) surface as transient notices. The wildcard
   // subscription also silences the SDK's "not registered" warnings.
-  const noticeTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   useEffect(() => {
-    const notice = (text: string): void => {
-      setNotices((current) => [...current.slice(-3), text]);
-      const timer = setTimeout(() => {
-        setNotices((current) => current.filter((n) => n !== text));
-      }, 4500);
-      noticeTimers.current.set(text, timer);
-    };
     const playerName = (userId: string): string => {
       const inLobby = lobby?.players.find((p) => p.userId === userId);
       if (inLobby) return inLobby.name;
       const spectator = lobby?.spectators.find((s) => s.userId === userId);
-      return spectator?.name ?? "Un participant";
+      // Just accepted: the message can come before the new list of players.
+      const asking = lobby?.pendingPlayerRequests.find(
+        (p) => p.userId === userId,
+      );
+      return spectator?.name ?? asking?.name ?? "Quelqu’un";
     };
 
     const unsub = room.onMessage("*", (messageType, payload) => {
@@ -324,28 +326,40 @@ export function MatchScreen({
       switch (messageType) {
         case "playerLeft":
           playSound("userDisconnected");
-          notice(`${data.name ?? playerName(data.userId ?? "")} a quitté le match.`);
+          say(`${data.name ?? playerName(data.userId ?? "")} a quitté la table.`);
           break;
         case "playerDisconnected":
           playSound("userDisconnected");
-          notice(
-            `${data.name ?? playerName(data.userId ?? "")} est temporairement déconnecté.`,
+          say(
+            `${data.name ?? playerName(data.userId ?? "")} a perdu la connexion.`,
           );
           break;
         case "playerReconnected":
-          notice(`${playerName(data.userId ?? "")} est de retour.`);
+          say(
+            data.userId === viewerUserId
+              ? "Tu es de retour à la table."
+              : `${playerName(data.userId ?? "")} est de retour.`,
+          );
           break;
         case "hostTransferred":
-          notice(`${playerName(data.userId ?? "")} dirige maintenant la partie.`);
+          say(
+            data.userId === viewerUserId
+              ? "Tu es maintenant l’hôte de la table."
+              : `${playerName(data.userId ?? "")} est maintenant l’hôte de la table.`,
+          );
           break;
         case "joinRequestApproved":
-          notice(`${playerName(data.userId ?? "")} a rejoint la partie.`);
+          say(
+            data.userId === viewerUserId
+              ? "Ta demande est acceptée."
+              : `${playerName(data.userId ?? "")} s’assoit à la table.`,
+          );
           break;
         case "joinRequestDecisionFailed":
-          notice("La décision n’a pas été confirmée par le serveur. La demande reste en attente.");
+          say("Ta réponse n’est pas passée. Réessaie.");
           break;
         case "countdown": {
-          // The host asked to start: hold everyone behind a full-screen
+          // The host asked to start: hold everyone behind the
           // countdown until the server flips to PLAYING (see gameStarted).
           playSound("startGame");
           setCountdownSeconds(
@@ -353,12 +367,26 @@ export function MatchScreen({
           );
           break;
         }
+        case "countdownCancelled":
+          setCountdownSeconds(null);
+          say("Le départ est annulé : la table a changé.");
+          break;
+        case "startRefused":
+          setCountdownSeconds(null);
+          say(
+            data.userId === viewerUserId && viewerUserId !== ""
+              ? "Tu n’as pas assez de jetons pour la mise. Ouvre les réglages."
+              : data.name
+                ? `${data.name} n’a pas assez de jetons pour la mise.`
+                : "Les mises n’ont pas pu être prises. Réessaie.",
+          );
+          break;
         case "gameStarted":
           setCountdownSeconds(null);
           break;
         case "spectatorJoined":
         case "spectatorLeft":
-          break; // counter in the HUD already reflects this in realtime
+          break; // the frame counts them already
         default:
           break; // chat/game events have their own handlers elsewhere
       }
@@ -377,16 +405,13 @@ export function MatchScreen({
       },
     );
 
-    const timers = noticeTimers.current;
     return () => {
       unsub();
       unsubChat();
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
     };
     // lobby is read through the closure to resolve names; refresh it
     // whenever it changes so notices never show a stale name.
-  }, [room, lobby, viewerUserId]);
+  }, [room, lobby, viewerUserId, say]);
 
   useEffect(() => {
     const update = () => {
@@ -396,8 +421,7 @@ export function MatchScreen({
         reconnectAttempts.current = 0;
         if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
         reconnectTimer.current = null;
-        setConnectionError(null);
-        setConnectionStatus("connected");
+          setConnectionStatus("connected");
       }
     };
     update();
@@ -469,9 +493,9 @@ export function MatchScreen({
       setJoinRequestStatus(result.status);
       setJoinRequestError(
         result.status === "rejected"
-          ? "Le créateur a refusé votre demande."
+          ? "L’hôte n’a pas accepté cette fois."
           : result.status === "expired"
-            ? "Cette demande a expiré."
+            ? "Ta demande n’est plus valable."
             : null,
       );
     }
@@ -492,11 +516,11 @@ export function MatchScreen({
     if (reconciled) return;
     if (connectionStatus !== "connected" || !lobby) return;
     const attempt = joinRetryAttempt.current;
-    if (attempt >= 5) {
+    if (attempt >= 8) {
       retryRequestAfterReconnect.current = true;
       setJoinRequestStatus("failed");
       setJoinRequestError(
-        "La demande n'a pas encore été confirmée. Vérifie la connexion puis réessaie.",
+        "Ta demande n’est pas passée. Vérifie ta connexion.",
       );
       return;
     }
@@ -505,7 +529,10 @@ export function MatchScreen({
       joinRetryAttempt.current = attempt + 1;
       setJoinRequestStatus("retrying");
       try {
-        room.send("requestJoinAsPlayer", { requestId });
+        room.send("requestJoinAsPlayer", {
+        requestId,
+        agreed: agreed.current,
+      });
       } catch {
         setJoinRequestError("Connexion instable. Nouvelle tentative en cours…");
         setConnectionStatus("degraded");
@@ -536,10 +563,11 @@ export function MatchScreen({
     if (reconciled) return;
     joinRetryAttempt.current = 0;
     setJoinRequestStatus("retrying");
-    setJoinRequestError("Reconnecté. Vérification de ta demande en cours…");
+    setJoinRequestError("On vérifie ta demande…");
   }, [connectionStatus, joinRequestStatus, lobby]);
 
   const submitJoinRequest = () => {
+    agreed.current = lobby ? termsOf(lobby.stake) : undefined;
     const terminal = ["accepted", "rejected", "cancelled", "expired"].includes(
       joinRequestStatus,
     );
@@ -556,18 +584,28 @@ export function MatchScreen({
     setJoinRequestStatus("submitting");
     setJoinRequestError(null);
     try {
-      room.send("requestJoinAsPlayer", { requestId });
+      room.send("requestJoinAsPlayer", {
+        requestId,
+        agreed: agreed.current,
+      });
     } catch (error) {
       retryRequestAfterReconnect.current = true;
       setJoinRequestStatus("failed");
       setJoinRequestError(
-        error instanceof Error ? error.message : "La demande n'a pas pu être envoyée.",
+        error instanceof Error ? error.message : "Ta demande n’est pas partie.",
       );
     }
   };
 
+  /** Where to go once the seat is given back; the open tables by default. */
+  const destination = useRef<string | undefined>(undefined);
+  const goAway = useCallback(() => {
+    if (destination.current) router.push(destination.current);
+    else onLeft();
+  }, [onLeft, router]);
+
   /**
-   * Final leave, after the two-step confirmation. The seat is only freed
+   * Final leave, after the confirmation. The seat is only freed
    * once the server acknowledges the disconnect (`room.leave` resolves
    * then); a lost acknowledgement surfaces as an error with a retry,
    * never a silent optimistic exit.
@@ -580,7 +618,7 @@ export function MatchScreen({
         current?.kind === "leaving" && !current.error
           ? {
               kind: "leaving",
-              error: "Le serveur n'a pas confirmé la déconnexion.",
+              error: "Le serveur ne répond pas.",
             }
           : current,
       );
@@ -589,16 +627,16 @@ export function MatchScreen({
       .leave(true)
       .then(() => {
         if (actionTimer.current) clearTimeout(actionTimer.current);
-        onLeft?.();
+        goAway();
       })
       .catch(() => {
         if (actionTimer.current) clearTimeout(actionTimer.current);
         setPendingAction({
           kind: "leaving",
-          error: "La déconnexion a échoué. Réessaie.",
+          error: "Le serveur ne répond pas.",
         });
       });
-  }, [onLeft, room]);
+  }, [goAway, room]);
 
   /**
    * Admin closes the room for everyone, after its own double
@@ -614,7 +652,7 @@ export function MatchScreen({
     } catch (error) {
       setPendingAction({
         kind: "closing",
-        error: error instanceof Error ? error.message : "Envoi impossible.",
+        error: error instanceof Error ? error.message : "Le serveur ne répond pas.",
       });
       return;
     }
@@ -623,36 +661,39 @@ export function MatchScreen({
         current?.kind === "closing" && !current.error
           ? {
               kind: "closing",
-              error: "La fermeture n'a pas été confirmée. Réessaie.",
+              error: "Le serveur ne répond pas.",
             }
           : current,
       );
     }, 8_000);
   }, [room]);
 
-  if (!lobby) {
+  if (closed) {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-neutral-950 p-6">
-        <p className="text-sm text-neutral-400" role="status">
-          Synchronisation avec la room…
-        </p>
-      </div>
-    );
-  }
-
-  if (lobby.phase === "closed") {
-    const pendingRequestWasClosed = lobby.joinRequestResults?.some(
-      (result) => result.userId === viewerUserId && result.reason === "room-closed",
-    ) ?? false;
-    return (
-      <RoomClosedNotice
-        backHref={backHref}
-        backLabel={backLabel}
-        onBack={() => clearRoomSession(room.roomId)}
-        joinRequestClosed={pendingRequestWasClosed}
+      <TableClosed
+        requested={
+          lobby?.joinRequestResults?.some(
+            (result) =>
+              result.userId === viewerUserId && result.reason === "room-closed",
+          ) ?? false
+        }
+        gone={gone}
+        won={
+          viewerUserId !== "" &&
+          lobby?.hostUserId !== viewerUserId &&
+          (room.state as { winnerUserId?: string }).winnerUserId ===
+            viewerUserId
+        }
+        onTables={() => {
+          clearRoomSession(room.roomId);
+          onLeft();
+        }}
+        onLeave={() => clearRoomSession(room.roomId)}
       />
     );
   }
+
+  if (!lobby) return <GameLoading text="On rejoint la table…" />;
 
   const role: MatchRole = lobby.players.some((p) => p.userId === viewerUserId)
     ? lobby.hostUserId === viewerUserId
@@ -662,271 +703,63 @@ export function MatchScreen({
       ? "pending"
       : "spectator";
 
-  const isAdmin = role === "admin";
-  const matchLive = lobby.phase === "playing" || lobby.phase === "finished";
-  // Anonymous viewers (guest tokens) watch only — the server refuses
-  // every seat request from them, so the button must not tease.
-  const canRequestJoin = viewerUserId !== "";
+  // Anonymous viewers watch only, and once the match has started only a seat
+  // left behind can be taken: the server refuses the rest, so the button must
+  // not tease.
+  const canAsk =
+    viewerUserId !== "" &&
+    role === "spectator" &&
+    (((lobby.phase === "waiting" || lobby.phase === "ready") &&
+      lobby.players.length < lobby.targetPlayers) ||
+      seatsToTakeOver({ ...lobby, players: lobby.players.length }) > 0);
 
   return (
     <RoomContext.Provider value={voice.mediaRoom ?? undefined}>
-      {/* Opaque: smaller boards must not let the page show through. */}
-      <div className="fixed inset-0 z-50 bg-neutral-950">
-      {/* The board owns the viewport — the game stays the main event.
-          Full-size boards fill the wrapper; column layouts center. */}
-      <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
-        {children}
-      </div>
-
-      {/* The HUD stays through EVERY phase — waiting, playing, finished:
-          it is the match's identity card, it must never blink away. */}
-      <MatchHud snapshot={lobby} isAdmin={isAdmin} />
-
-      {connectionStatus !== "connected" && (
-        <div
-          className="pointer-events-auto absolute left-1/2 top-16 z-[60] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2 rounded-xl border border-white/10 bg-neutral-950/90 px-4 py-2.5 text-center text-xs text-white shadow-lg backdrop-blur-md"
-          role="status"
-          aria-live="polite"
-        >
-          <p>
-            {connectionStatus === "reconnecting"
-              ? "Connexion perdue. Reconnexion en cours…"
-              : connectionStatus === "synchronizing"
-                ? "Reconnecté. Synchronisation de la partie…"
-                : connectionStatus === "failed"
-                  ? connectionError
-                  : "Connexion instable. Vérification de la partie…"}
-          </p>
-          {connectionStatus === "failed" && (
-            <button
-              type="button"
-              onClick={() => void recoverConnection(true)}
-              className="rounded-lg bg-white/10 px-3 py-1.5 font-semibold text-white transition hover:bg-white/20"
-            >
-              Réessayer la reconnexion
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* The admin's start control lives alone in the top-right corner,
-          visible only while the lobby is waiting or ready. */}
-      {isAdmin && (
-        <MatchStartButton
-          snapshot={lobby}
-          onStart={() => room.send("startGame", {})}
-          starting={countdownSeconds !== null}
-        />
-      )}
-
-      {/* Lobby settings gear — just below the start pill for the host,
-          alone in the corner for everyone else. Opens the same dialog;
-          only the host's controls are live inside it. */}
-      {!matchLive && SETTINGS_SUPPORTED_GAME_IDS.has(gameId) && (
-        <div
-          className={`pointer-events-auto absolute right-3 z-40 sm:right-4 ${
-            isAdmin ? "top-16 sm:top-[4.5rem]" : "top-3 sm:top-4"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            aria-label="Paramètres de la partie"
-            title="Paramètres de la partie"
-            className="flex size-10 items-center justify-center rounded-full border border-white/10 bg-black/45 text-white/80 shadow-lg transition hover:bg-black/60 hover:text-white"
-          >
-            <HugeiconsIcon icon={Settings01Icon} size={16} strokeWidth={1.8} />
-          </button>
-        </div>
-      )}
-
-      {/* Waiting-only banners (invite link, pending, spectator CTA).
-          They leave the stage once the match is running. */}
-      {!matchLive && (
-        <WaitingOverlay
-          roomId={room.roomId}
-          gameId={gameId}
-          pendingRequest={role === "pending"}
-          isSpectator={role === "spectator"}
-          isAdmin={isAdmin}
-          onCopyInvite={() => {
-            const url = `${window.location.origin}/games/${gameId}/join/${room.roomId}`;
-            if (navigator.clipboard?.writeText) {
-              void navigator.clipboard.writeText(url);
-              return;
-            }
-            const textarea = document.createElement("textarea");
-            textarea.value = url;
-            textarea.style.position = "fixed";
-            textarea.style.opacity = "0";
-            document.body.appendChild(textarea);
-            textarea.select();
-            try {
-              document.execCommand("copy");
-            } catch {
-              // ignore
-            }
-            document.body.removeChild(textarea);
-          }}
-          requestStatus={joinRequestStatus}
-          requestError={joinRequestError}
-          onRetryRequest={submitJoinRequest}
-          onCancelRequest={
-            role === "pending"
-              ? () => room.send("cancelJoinRequest", {})
-              : undefined
-          }
-          onRequestJoin={
-            role === "spectator" && canRequestJoin
-              ? submitJoinRequest
-              : undefined
-          }
-        />
-      )}
-
-      {/* Bottom-left corner: transient notices, then the host's join
-          requests. Above the call bar until the window is wide enough for
-          both, or the bar would cover « Accepter ». */}
-      <div className="pointer-events-none absolute bottom-32 left-3 z-40 flex w-64 max-w-[calc(100vw-1.5rem)] flex-col gap-1.5 sm:left-4 lg:bottom-4">
-        <div className="flex flex-col gap-1.5" aria-live="polite">
-          {notices.map((text) => (
-            <p
-              key={text}
-              className="rounded-lg border border-white/10 bg-black/55 px-3 py-1.5 text-[11px] leading-snug text-white/85 shadow-lg backdrop-blur-md"
-            >
-              {text}
-            </p>
-          ))}
-        </div>
-        <JoinRequestsPanel
-          snapshot={lobby}
-          role={role}
-          onApprove={(userId, requestId) =>
-            room.send("approveJoin", { userId, requestId })
-          }
-          onReject={(userId, requestId) =>
-            room.send("rejectJoin", { userId, requestId })
-          }
-        />
-      </div>
-
-      {/* Remote voices FIRST, unconditionally while the media room is
-          connected: hearing the match must never depend on anyone
-          having a camera on (the video stage below early-returns when
-          nobody publishes one). */}
-      {voice.mediaRoom && <RoomAudioRenderer />}
-
-      {/* LiveKit video tiles above the board — only while someone
-          publishes a camera. */}
-      {voice.mediaRoom && <LiveKitStage />}
-
-      {/* The Zoom-style call bar: mic, camera, participants, chat,
-          quit/close — one icon-only line, bottom-centre. */}
-      <CallBar
-        voice={voice}
-        room={room}
-        viewerUserId={viewerUserId}
-        chatOpen={chatOpen}
-        onToggleChat={() => setChatOpen((v) => !v)}
-        unreadChat={unreadChat}
-        onLeaveRequest={() => setConfirmLeave(true)}
-        onCloseRoom={() => setConfirmCloseRoom(true)}
-        isAdmin={isAdmin}
-      />
-
-      {/* Chat panel — opens above the call bar, bottom-centre-right. */}
-      <div className="pointer-events-none absolute bottom-32 right-3 z-50 flex justify-end sm:right-4 lg:bottom-[4.5rem]">
-        <Floating storageKey="match-screen.chat">
-          <RoomChat
-            room={room}
-            viewerUserId={viewerUserId}
-            variant="controlled"
-            open={chatOpen}
-            onCloseRequest={() => setChatOpen(false)}
-            onUnreadChange={setUnreadChat}
-          />
-        </Floating>
-      </div>
-
-      {confirmLeave && (
-        <LeaveConfirmDialog
-          onConfirm={() => {
-            setConfirmLeave(false);
+      <MatchContext
+        value={{
+          room,
+          gameId,
+          viewerUserId,
+          lobby,
+          role,
+          voice,
+          notice,
+          countdown: countdownSeconds,
+          connection: {
+            status: connectionStatus,
+            retry: () => void recoverConnection(true),
+          },
+          request: {
+            status: joinRequestStatus,
+            error: joinRequestError,
+            submit: canAsk ? submitJoinRequest : undefined,
+            wanted: joinMode === "play",
+            cancel: () => room.send("cancelJoinRequest", {}),
+          },
+          pending: pendingAction && {
+            ...pendingAction,
+            retry:
+              pendingAction.kind === "leaving" ? performLeave : performClose,
+            giveUp:
+              pendingAction.kind === "leaving"
+                ? goAway
+                : () => setPendingAction(null),
+          },
+          leave: (href) => {
+            destination.current = href;
             intentionalLeave.current = true;
             clearRoomSession(room.roomId);
             performLeave();
-          }}
-          onCancel={() => setConfirmLeave(false)}
-        />
-      )}
+          },
+          close: performClose,
+        }}
+      >
+        {children}
+      </MatchContext>
 
-      {/* Admin closes for EVERYONE — two explicit confirmations, like
-          leaving (the server re-validates the admin rights anyway). */}
-      {confirmCloseRoom && (
-        <CloseRoomConfirmDialog
-          onConfirm={() => {
-            setConfirmCloseRoom(false);
-            performClose();
-          }}
-          onCancel={() => setConfirmCloseRoom(false)}
-        />
-      )}
-
-      {settingsOpen && SETTINGS_SUPPORTED_GAME_IDS.has(gameId) && (
-        <MatchSettingsDialog
-          snapshot={lobby}
-          isAdmin={isAdmin}
-          onClose={() => setSettingsOpen(false)}
-          onUpdate={(settings) =>
-            room.send("updateLobbySettings", settings)
-          }
-        />
-      )}
-
-      {/* Full-screen "attention à jouer" while the server's start
-          countdown runs — covers the whole stage, nobody plays early. */}
-      {countdownSeconds !== null && (
-        <CountdownOverlay seconds={countdownSeconds} />
-      )}
-
-      {/* A pending leave or room close only ends once the SERVER confirms
-          it: the overlay blocks the stage until then, or offers a retry
-          when the acknowledgement never comes. */}
-      {pendingAction && (
-        <ActionOverlay
-          tone={pendingAction.error ? "error" : "busy"}
-          title={
-            pendingAction.kind === "leaving"
-              ? "Déconnexion…"
-              : "Fermeture de la partie…"
-          }
-          detail={
-            pendingAction.error ??
-            (pendingAction.kind === "leaving"
-              ? "On libère ta place et on prévient les autres joueurs."
-              : "On termine la partie pour tous les participants.")
-          }
-          action={
-            pendingAction.error
-              ? {
-                  label: "Réessayer",
-                  onClick:
-                    pendingAction.kind === "leaving"
-                      ? performLeave
-                      : performClose,
-                }
-              : undefined
-          }
-          secondaryAction={
-            pendingAction.error
-              ? pendingAction.kind === "leaving"
-                ? { label: "Quitter quand même", onClick: () => onLeft?.() }
-                : { label: "Annuler", onClick: () => setPendingAction(null) }
-              : undefined
-          }
-        />
-      )}
-      </div>
+      {/* Mounted for as long as the media room is: hearing the others must
+          never depend on what the frame shows. */}
+      {voice.mediaRoom && <RoomAudioRenderer />}
     </RoomContext.Provider>
   );
 }

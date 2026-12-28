@@ -1,45 +1,35 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
-/**
- * The visible share of a turn budget that is still left:
- * 1 = just restarted, 0 = fully spent, clamped both ways.
- */
-export function turnProgressFraction(
-  elapsedMs: number,
-  durationMs: number,
-): number {
-  if (durationMs <= 0) return 0;
-  return Math.min(1, Math.max(0, 1 - elapsedMs / durationMs));
+/** Whole seconds left in a turn, never below zero. */
+export function secondsLeft(elapsedMs: number, durationMs: number): number {
+  return Math.ceil(Math.max(0, durationMs - Math.max(0, elapsedMs)) / 1_000);
 }
 
 /**
- * Drives the circular "the move is being awaited" ring around an avatar.
+ * The seconds left to the current player, or null without a limit.
  *
- * The server's room clock is unreachable from the browser, so a wall-clock
- * deadline cannot be read directly. The caller restarts a fresh window by
- * remounting the host component with a changing React `key` (the pair of
- * the current player and the server deadline moves on every roll and every
- * turn change — the server refreshing its deadline IS the signal that a
- * fresh window began). This hook then simply counts that window down at
- * ~10fps locally. Joining mid-turn starts at full; the drift is purely
- * cosmetic — the server still enforces the real timeout.
+ * The browser cannot read the clock of the server: a new `turn` (its
+ * deadline moves on every roll and every turn) restarts a local count.
+ * Joining in the middle of a turn starts at full; the server still decides.
  */
-export function useTurnCountdown(durationMs: number): number {
-  const [progress, setProgress] = useState(1);
-  const startedAt = useRef(0);
+export function useTurnSeconds(
+  durationMs: number,
+  turn: string | number,
+): number | null {
+  const [state, setState] = useState({ turn, left: secondsLeft(0, durationMs) });
 
   useEffect(() => {
     if (durationMs <= 0) return;
-    startedAt.current = Date.now();
-    const id = window.setInterval(() => {
-      setProgress(
-        turnProgressFraction(Date.now() - startedAt.current, durationMs),
-      );
-    }, 100);
+    const start = Date.now();
+    const tick = () =>
+      setState({ turn, left: secondsLeft(Date.now() - start, durationMs) });
+    tick();
+    const id = window.setInterval(tick, 500);
     return () => window.clearInterval(id);
-  }, [durationMs]);
+  }, [durationMs, turn]);
 
-  return progress;
+  if (durationMs <= 0) return null;
+  return state.turn === turn ? state.left : secondsLeft(0, durationMs);
 }

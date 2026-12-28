@@ -41,6 +41,29 @@ export function freeSeats(room: RoomListing): number | null {
   return seated < capacity ? capacity - seated : null;
 }
 
+/** Games where a newcomer can take over the seat of a player who left. */
+const TAKES_REPLACEMENTS = new Set(["ludo"]);
+
+/**
+ * Seats left behind in a running match. Apart from `freeSeats` on purpose:
+ * quick play must never drop someone into a match already under way.
+ */
+export function seatsToTakeOver({
+  gameId,
+  phase,
+  players,
+  targetPlayers,
+}: {
+  gameId: string;
+  phase: string;
+  players: number;
+  targetPlayers: number;
+}): number {
+  return TAKES_REPLACEMENTS.has(gameId) && phase === "playing" && players > 0
+    ? Math.max(0, targetPlayers - players)
+    : 0;
+}
+
 /**
  * Joinable tables, best first.
  *

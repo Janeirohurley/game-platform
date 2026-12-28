@@ -19,6 +19,11 @@ import gsap from "gsap";
 
 import { ChessGame, type ChessGameMove } from "../engine/chess-game";
 import { StockfishEngine } from "../engine/stockfish-engine";
+import {
+  fitCamera,
+  pullOf,
+  type FreeArea,
+} from "@/components/game-frame/free-area";
 import type {
   ChessColor,
   ChessMode,
@@ -96,6 +101,10 @@ function disposeMaterial(material: THREE.Material, disposedTextures: Set<THREE.T
   material.dispose();
 }
 
+/** Narrower than this, the camera steps back to keep the whole board. */
+const MIN_ASPECT = 1.05;
+const BOARD_CENTRE = [0, 0, 0] as const;
+
 export class ChessScene {
   private readonly container: HTMLElement;
   private readonly options: ChessSceneOptions;
@@ -104,6 +113,7 @@ export class ChessScene {
   private renderer: THREE.WebGLRenderer | null = null;
   private readonly scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera | null = null;
+  private freeArea: FreeArea | null = null;
   private controls: OrbitControls | null = null;
   private model: THREE.Group | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -494,11 +504,13 @@ export class ChessScene {
     controls.minPolarAngle = 0;
     controls.maxPolarAngle = Math.PI / 2 - 0.29;
     controls.minDistance = 0.35;
-    controls.maxDistance = 2.6;
+    // Room for the step back of a narrow screen.
+    controls.maxDistance = 4;
     controls.zoomSpeed = 2;
     controls.update();
     this.controls = controls;
 
+    this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
   }
@@ -534,8 +546,18 @@ export class ChessScene {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height, false);
+    if (this.freeArea) {
+      fitCamera(this.camera, this.freeArea, BOARD_CENTRE, MIN_ASPECT);
+      return;
+    }
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Where the frame of the page leaves room for the board. */
+  setFreeArea(area: FreeArea): void {
+    this.freeArea = area;
+    this.resize();
   }
 
   private startLoop(): void {
@@ -1611,11 +1633,11 @@ export class ChessScene {
 
     // White pieces are at negative z once the GLB's 180° rotation is applied,
     // so the white-side camera must sit at negative z too.
-    const z = side === "w" ? -0.6 : 0.6;
+    const distance = 0.6 * pullOf(this.camera);
     this.animate(this.camera.position, {
       x: 0,
-      y: 0.6,
-      z,
+      y: distance,
+      z: side === "w" ? -distance : distance,
       duration: 0.8,
       ease: "power2.inOut",
       onUpdate: () => {

@@ -24,10 +24,13 @@ import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
 import { postLedger } from "../ledger";
 import { getBalanceMinor } from "../ledger";
 
+import { getTokenBalance, TOKEN_GIFT } from "../tokens";
 import {
   createMatchStake,
   holdStake,
   cancelHold,
+  fundMatch,
+  refundForgottenStakes,
   voidStakes,
   settleStakes,
   getMatchStake,
@@ -38,6 +41,7 @@ const dbSuite = HAS_DB ? describe : describe.skip;
 
 const CURRENCY = "JET";
 const USER_A = `test-mstake-a-${randomUUID().slice(0, 12)}`;
+const USER_C = `test-mstake-c-${randomUUID().slice(0, 12)}`;
 const USER_B = `test-mstake-b-${randomUUID().slice(0, 12)}`;
 
 let walletA = "";
@@ -84,6 +88,7 @@ dbSuite("match-stakes service (database)", () => {
   beforeAll(async () => {
     await db.insert(user).values([
       { id: USER_A, name: "Stake A", email: `${USER_A}@example.test` },
+      { id: USER_C, name: "Stake C", email: `${USER_C}@example.test` },
       { id: USER_B, name: "Stake B", email: `${USER_B}@example.test` },
     ]);
     const { ensureWallet } = await import("../wallet");
@@ -92,15 +97,15 @@ dbSuite("match-stakes service (database)", () => {
   }, 120_000);
 
   afterAll(async () => {
-    const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}))`;
+    const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}, ${USER_C}))`;
     const txScope = sql`(select id from wallet_transactions where wallet_id in ${walletsOf})`;
     const roomScope = sql`(select id from match_stakes where room_id like 'room-%')`;
     await db.delete(matchStakeHolds).where(sql`match_stake_id in ${roomScope}`);
     await db.delete(matchStakes).where(sql`room_id like 'room-%'`);
     await db.delete(ledgerEntries).where(sql`transaction_id in ${txScope}`);
     await db.delete(walletTransactions).where(sql`wallet_id in ${walletsOf}`);
-    await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B})`);
-    await db.delete(user).where(sql`id in (${USER_A}, ${USER_B})`);
+    await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B}, ${USER_C})`);
+    await db.delete(user).where(sql`id in (${USER_A}, ${USER_B}, ${USER_C})`);
   }, 120_000);
 
   test("createMatchStake is idempotent per room", async () => {
@@ -321,5 +326,114 @@ dbSuite("match-stakes service (database)", () => {
     expect(s!.status).toBe("settled");
     expect(s!.winnerUserId).toBe(USER_A);
     expect(s!.potMinor).toBe(200);
+  }, 120_000);
+
+  const table = (roomId: string, split = [100], stakeMinor = 100) => ({
+    roomId,
+    gameId: "ludo" as const,
+    stakeMinor,
+    split,
+    userIds: [USER_A, USER_B, USER_C],
+  });
+  const balances = async () => [
+    await getTokenBalance(USER_A),
+    await getTokenBalance(USER_B),
+    await getTokenBalance(USER_C),
+  ];
+  const change = async (before: number[]) =>
+    (await balances()).map((balance, i) => balance - before[i]);
+
+  test("everybody pays at the start, and only once", async () => {
+    const before = await balances();
+    expect(before[2]).toBe(TOKEN_GIFT);
+    const roomId = room();
+    await fundMatch(table(roomId));
+    await fundMatch(table(roomId));
+    expect(await change(before)).toEqual([-100, -100, -100]);
+    expect((await getMatchStake(roomId))!.potMinor).toBe(300);
+    // A player cannot take their stake back once it runs, nor pay twice.
+    await expect(
+      cancelHold({ userId: USER_A, roomId, idempotencyKey: "" }),
+    ).rejects.toThrow();
+    await voidStakes(roomId);
+    expect(await change(before)).toEqual([0, 0, 0]);
+    // Given back because someone left during the start: it can start again.
+    await fundMatch(table(roomId));
+    expect(await change(before)).toEqual([-100, -100, -100]);
+    await voidStakes(roomId);
+    expect(await change(before)).toEqual([0, 0, 0]);
+  }, 120_000);
+
+  test("nobody pays when one of them cannot", async () => {
+    const before = await balances();
+    const error = await fundMatch(table(room(), [100], TOKEN_GIFT + 1)).catch(
+      (e) => e,
+    );
+    expect(error.code).toBe("insufficient_funds");
+    expect(error.details).toEqual({ userId: USER_C });
+    expect(await change(before)).toEqual([0, 0, 0]);
+  }, 120_000);
+
+  test("the pot follows the percentages, the leaver gets nothing", async () => {
+    const before = await balances();
+    const roomId = room();
+    await fundMatch(table(roomId, [70, 30]));
+    const report = {
+      roomId,
+      outcomes: [
+        { userId: USER_C, outcome: "loss" as const },
+        { userId: USER_B, outcome: "win" as const, place: 1 },
+        { userId: USER_A, outcome: "loss" as const, place: 2 },
+      ],
+    };
+    const payouts = await settleStakes(report);
+    expect(await change(before)).toEqual([-10, 110, -100]);
+    expect(new Map(payouts.map((p) => [p.userId, p.amountMinor]))).toEqual(
+      new Map([[USER_A, 90], [USER_B, 210]]),
+    );
+    // Reported twice: same answer, nothing moves.
+    expect(await settleStakes(report)).toHaveLength(2);
+    expect(await change(before)).toEqual([-10, 110, -100]);
+  }, 120_000);
+
+  test("a stake the report ignores is given back, a leaver pays the even ones", async () => {
+    const before = await balances();
+    const roomId = room();
+    await fundMatch(table(roomId));
+    await settleStakes({
+      roomId,
+      outcomes: [
+        { userId: USER_A, outcome: "loss" },
+        { userId: USER_B, outcome: "draw", place: 1 },
+      ],
+    });
+    expect(await change(before)).toEqual([-100, 100, 0]);
+  }, 120_000);
+
+  test("one seat is given back, then pays again", async () => {
+    const before = await balances();
+    const roomId = room();
+    await fundMatch(table(roomId));
+    const back = { userId: USER_C, roomId, idempotencyKey: "", whilePlaying: true };
+    await cancelHold(back);
+    expect(await change(before)).toEqual([-100, -100, 0]);
+    await fundMatch({ ...table(roomId), userIds: [USER_C] });
+    expect(await change(before)).toEqual([-100, -100, -100]);
+    await cancelHold(back);
+    expect((await getMatchStake(roomId))!.potMinor).toBe(200);
+    await voidStakes(roomId);
+    expect(await change(before)).toEqual([0, 0, 0]);
+  }, 120_000);
+
+  test("a match forgotten by a dead server is given back", async () => {
+    const before = await balances();
+    const roomId = room();
+    await fundMatch(table(roomId));
+    await db
+      .update(matchStakes)
+      .set({ startedAt: new Date(Date.now() - 13 * 3_600_000) })
+      .where(eq(matchStakes.roomId, roomId));
+    await refundForgottenStakes(USER_A);
+    expect(await change(before)).toEqual([0, 0, 0]);
   }, 120_000);
 });

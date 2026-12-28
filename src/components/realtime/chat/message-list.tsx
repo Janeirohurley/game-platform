@@ -15,7 +15,7 @@ function nameColor(userId: string): string {
   for (let index = 0; index < userId.length; index++) {
     hash = (hash * 31 + userId.charCodeAt(index)) % 360;
   }
-  return `hsl(${hash} 70% 45%)`;
+  return `hsl(${hash} 70% 32%)`;
 }
 
 const time = new Intl.DateTimeFormat("fr-FR", {
@@ -61,18 +61,18 @@ export function MessageList({ messages, viewerUserId }: MessageListProps) {
         role="log"
         aria-live="polite"
         aria-label="Messages de la partie"
-        className="flex h-full flex-col gap-2 overflow-y-auto overscroll-contain px-3 py-3"
+        className="flex h-full flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-2"
       >
         {messages.length === 0 ? (
-          <p className="my-auto text-center text-xs text-slate-400 dark:text-white/30">
-            Pas encore de message. Les messages disparaissent avec la partie.
+          <p className="my-auto text-center text-[15px] text-[#6b6380]">
+            Dis bonjour ! Les messages s’effacent quand la table ferme.
           </p>
         ) : (
           messages.map((message) => {
             const mine = message.userId === viewerUserId;
 
             return (
-              <p key={message.id} className="text-sm leading-snug">
+              <p key={message.id} className="text-[15px] leading-snug">
                 <span
                   className="font-semibold"
                   style={mine ? undefined : { color: nameColor(message.userId) }}
@@ -80,12 +80,12 @@ export function MessageList({ messages, viewerUserId }: MessageListProps) {
                   {mine ? "Toi" : message.username}
                 </span>
 
-                <span className="ml-1.5 text-[10px] tabular-nums text-slate-400 dark:text-white/25">
+                <span className="ml-1.5 text-xs tabular-nums text-[#6b6380]">
                   {time.format(new Date(message.createdAt))}
                 </span>
 
                 {/* Plain text: user content is never injected as HTML. */}
-                <span className="ml-1.5 break-words text-slate-700 dark:text-white/75">
+                <span className="ml-1.5 break-words">
                   {message.content}
                 </span>
               </p>
@@ -98,7 +98,7 @@ export function MessageList({ messages, viewerUserId }: MessageListProps) {
         <button
           type="button"
           onClick={() => setPinned(true)}
-          className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-slate-900 px-3 py-1 text-[11px] font-medium text-white shadow-lg dark:bg-white dark:text-black"
+          className="absolute bottom-2 left-1/2 -translate-x-1/2 min-h-9 cursor-pointer rounded-full bg-[#14102b] px-3 text-sm font-semibold text-white shadow-lg"
         >
           Nouveaux messages ↓
         </button>

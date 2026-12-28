@@ -1,15 +1,20 @@
 "use client";
 
-import { useCallback } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { RefreshIcon } from "@hugeicons/core-free-icons";
+import { useCallback, useState } from "react";
+
+import {
+  Announcement,
+  TurnMessage,
+} from "@/components/game-frame/game-frame";
+import { LocalFrame } from "@/components/game-frame/local-frame";
 
 import { CheckersBoard } from "../components/checkers-board";
-import { GameStatus } from "../components/game-status";
+import { INVALID_HINT, outcomeText, SIDES } from "../labels";
+import { countPieces } from "../engine/board";
 import { useCheckersSelection } from "../use-checkers-selection";
 import { useLocalCheckers } from "./use-local-checkers";
 
-const LABELS = { white: "Blancs", black: "Noirs" } as const;
+const NAMES = { white: SIDES.white.name, black: SIDES.black.name };
 
 /**
  * Two players, one device, no server.
@@ -20,6 +25,7 @@ const LABELS = { white: "Blancs", black: "Noirs" } as const;
  */
 export function LocalCheckers() {
   const { state, lastMove, play, reset } = useLocalCheckers();
+  const [paused, setPaused] = useState(false);
 
   const playing = state.outcome.kind === "playing";
   const { from, pending, targets, movableFrom, rejected, select, reset: clearSelection } =
@@ -31,15 +37,25 @@ export function LocalCheckers() {
   }, [clearSelection, reset]);
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <GameStatus
-        board={state.board}
-        turn={state.turn}
-        outcome={state.outcome}
-        labels={LABELS}
-        invalidHint={rejected !== null}
-      />
-
+    <LocalFrame
+      slug="checkers"
+      paused={paused}
+      onPause={setPaused}
+      onRestart={handleReset}
+      keepsGame
+      end={playing ? null : outcomeText(state.outcome, NAMES)}
+      players={(["white", "black"] as const).map((side) => ({
+        id: side,
+        name: NAMES[side],
+        info: `${countPieces(state.board, side)} pièces`,
+        color: SIDES[side].color,
+        active: playing && state.turn === side,
+      }))}
+      announcement={
+        rejected !== null && <Announcement>{INVALID_HINT}</Announcement>
+      }
+      bottom={<TurnMessage>Aux {SIDES[state.turn].name} de jouer</TurnMessage>}
+    >
       <CheckersBoard
         board={state.board}
         orientation="white"
@@ -52,15 +68,6 @@ export function LocalCheckers() {
         disabled={!playing}
         onSelect={select}
       />
-
-      <button
-        type="button"
-        onClick={handleReset}
-        className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-5 text-sm font-semibold transition hover:bg-slate-950 hover:text-white dark:border-white/10 dark:hover:bg-white dark:hover:text-black"
-      >
-        <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={1.8} />
-        <span>{playing ? "Recommencer" : "Nouvelle partie"}</span>
-      </button>
-    </div>
+    </LocalFrame>
   );
 }

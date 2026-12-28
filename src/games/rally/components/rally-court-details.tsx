@@ -143,9 +143,12 @@ function ScoreName({
   y: number;
 }) {
   return (
-    <Html position={[-0.92, y, 0.18]} center>
+    <Html position={[0.02, y, 0.18]}>
+      {/* Ends just before the digits, whatever the length and the distance. */}
       <span
         style={{
+          display: "block",
+          transform: "translate(-100%, -50%)",
           color,
           fontFamily: "var(--font-geist-mono), monospace",
           fontSize: "10px",
@@ -199,5 +202,5 @@ function normalizeScore(value: number | undefined) {
 
 function normalizeLabel(value: string | undefined, fallback: string) {
   const label = value?.trim().replace(/\s+/g, " ") ?? "";
-  return (label || fallback).slice(0, 10).toUpperCase();
+  return (label || fallback).slice(0, 14).toUpperCase();
 }

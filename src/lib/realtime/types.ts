@@ -1,3 +1,4 @@
+import type { Stake } from "@/lib/games/stake";
 /**
  * Identity and room contracts shared with the realtime server.
  *
@@ -47,6 +48,8 @@ export interface GameDefinition {
 
 /** A player entry in the generic lobby (server state mirror). */
 export interface LobbyPlayerView {
+  /** Final rank, in the games that have one; 0 while still playing. */
+  place?: number;
   userId: string;
   name: string;
   /** Avatar URL from the gamer profile ("" = initials fallback). */
@@ -98,7 +101,14 @@ export interface LobbyJoinRequestResultView {
 }
 
 /** The lobby fields every game room exposes, generically. */
+/** The stake of a table; `pot` and `payouts` once it is paid. */
+export interface LobbyStakeView extends Stake {
+  pot: number;
+  payouts: Record<string, number>;
+}
+
 export interface LobbySnapshot {
+  stake: LobbyStakeView;
   gameId: string;
   gameName: string;
   minPlayers: number;
@@ -140,11 +150,16 @@ export interface RoomListing {
   metadata?: {
     gameId: string;
     gameName: string;
+    /** Empty when no host sits at the table. */
+    hostName?: string;
     targetPlayers: number;
     players: number;
     maxPlayers: number;
     spectators: number;
     phase: string;
+    /** Tokens per player, and the percentages of the pot by place. */
+    stake?: number;
+    split?: number[];
   };
 }
 

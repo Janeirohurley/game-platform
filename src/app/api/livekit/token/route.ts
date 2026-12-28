@@ -148,7 +148,7 @@ export async function GET(request: NextRequest) {
         detail: membership.detail,
       });
       return NextResponse.json(
-        { error: "Vérification de la room impossible — réessaie." },
+        { error: "On n’a pas pu vérifier ta table. Réessaie." },
         { status: 503 },
       );
     }

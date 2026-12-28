@@ -1,21 +1,37 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import Link from "next/link";
 import { Canvas } from "@react-three/fiber";
 
 import { BackToSetup } from "@/components/back-to-setup";
+import { FrameCamera } from "@/components/game-frame/frame-camera";
+import {
+  Announcement,
+  BigButton,
+  TurnMessage,
+} from "@/components/game-frame/game-frame";
+import { isPageKey } from "@/components/game-frame/keys";
+import { LocalFrame } from "@/components/game-frame/local-frame";
 import { useLocalLaunch } from "@/lib/games/launch";
 
-import { RALLY_CAMERA, RALLY_RENDERER, RallyScene } from "../components/rally-scene";
+import {
+  RALLY_CAMERA,
+  RALLY_FRAMING,
+  RALLY_RENDERER,
+  RallyScene,
+} from "../components/rally-scene";
+import { POINT_REASONS, RALLY_COLORS } from "../labels";
 import type { Difficulty } from "../engine/types";
 import { useRallyLoop } from "./use-rally-loop";
 
+const LEVELS: Record<Difficulty, string> = {
+  chill: "Tranquille",
+  club: "Club",
+  pro: "Pro",
+};
+
 /**
- * Rally, single screen against the computer.
- *
- * The court fills its container and the interface floats over it, the
- * way the reference build lays it out. Pointer, A/D and touch all steer
+ * Rally, single screen against the computer. Pointer, A/D and touch all steer
  * the same paddle; holding any of them plays a power shot.
  */
 export function LocalRally() {
@@ -58,6 +74,7 @@ export function LocalRally() {
   // Keyboard: A/D steer, space serves, P and Escape pause.
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (isPageKey(event)) return;
       const key = event.key.toLowerCase();
       if (key === " " || key === "spacebar") {
         event.preventDefault();
@@ -116,89 +133,86 @@ export function LocalRally() {
   if (hud.state === "intro") return <BackToSetup slug="rally" />;
 
   return (
-    <div
-      ref={court}
-      onPointerMove={handlePointer}
-      onPointerDown={handlePointerDown}
-      onPointerUp={() => setPower(false)}
-      onPointerLeave={() => setPower(false)}
-      className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-2xl border border-[#b6c4bd] bg-[#738589] select-none sm:aspect-[16/10] dark:border-white/10"
+    <LocalFrame
+      slug="rally"
+      paused={paused}
+      onPause={(next) => {
+        if (next !== paused) togglePause();
+      }}
+      onRestart={() => start(hud.level)}
+      keepsGame
+      end={
+        over
+          ? {
+              title: hud.winner === 0 ? "Bien joué !" : "L’ordinateur gagne",
+              text: `${hud.scores[0]} à ${hud.scores[1]}. Meilleur échange : ${hud.best}.`,
+            }
+          : null
+      }
+      players={[
+        {
+          id: "you",
+          name: "Toi",
+          info: "Rouge",
+          color: RALLY_COLORS[0],
+          active: awaitingServe && hud.server === 0,
+        },
+        {
+          id: "computer",
+          name: "Ordinateur",
+          info: LEVELS[hud.level],
+          color: RALLY_COLORS[1],
+          active: awaitingServe && hud.server === 1,
+        },
+      ]}
+      announcement={
+        lastPoint && (
+          <Announcement>
+            {lastPoint.side === 0 ? "Point pour toi" : "Point pour l’ordinateur"}
+            {" : "}
+            {POINT_REASONS[lastPoint.reason] ?? lastPoint.reason}
+          </Announcement>
+        )
+      }
+      bottom={
+        awaitingServe && hud.server === 0 ? (
+          <BigButton onClick={serve}>À toi de servir</BigButton>
+        ) : (
+          <TurnMessage hint="Souris ou A / D pour bouger, maintiens pour frapper fort, P pour la pause.">
+            {awaitingServe
+              ? "L’ordinateur va servir"
+              : `Échange ${hud.rally} · Record ${hud.best}`}
+          </TurnMessage>
+        )
+      }
     >
-      <Canvas
-        shadows="percentage"
-        camera={RALLY_CAMERA}
-        dpr={[1, 1.75]}
-        gl={RALLY_RENDERER}
-        className="absolute inset-0"
+      <div
+        ref={court}
+        onPointerMove={handlePointer}
+        onPointerDown={handlePointerDown}
+        onPointerUp={() => setPower(false)}
+        onPointerLeave={() => setPower(false)}
+        className="absolute inset-0 touch-none bg-[#738589] select-none"
       >
-        <color attach="background" args={["#738589"]} />
-        <RallyScene
-          scores={hud.scores}
-          scoreLabels={["TOI", "CPU"]}
-          read={() => ({
-            ball: match.ball,
-            near: { x: match.player.x, y: match.player.y, vx: match.player.vx },
-            far: { x: match.cpu.x, y: match.cpu.y, vx: match.cpu.vx },
-          })}
-        />
-      </Canvas>
-
-      {/* L'etat du match n'est pas un deuxieme tableau : le score reste sur le mur. */}
-      <p className="pointer-events-none absolute left-3 top-3 z-10 rounded-md border border-cyan-100/15 bg-[#102126]/88 px-3 py-1.5 text-[10px] font-semibold tracking-[0.14em] text-cyan-50/75">
-        {paused
-          ? "EN PAUSE"
-          : awaitingServe
-            ? hud.server === 0
-              ? "À TOI DE SERVIR"
-              : "SERVICE ADVERSE"
-            : `ÉCHANGE ${hud.rally} · RECORD ${hud.best}`}
-      </p>
-
-      {/* Point feedback */}
-      {lastPoint && !over && (
-        <p className="pointer-events-none absolute bottom-16 left-1/2 z-10 -translate-x-1/2 rounded-md border border-cyan-100/15 bg-[#102126]/92 px-4 py-1.5 text-xs font-medium text-[#e7f1ed]">
-          {lastPoint.side === 0 ? "Point pour toi" : "Point pour le CPU"} ·{" "}
-          {lastPoint.reason}
-        </p>
-      )}
-
-      {/* Controls hint */}
-      <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 text-center text-xs font-semibold tracking-[0.14em] text-cyan-50/60">
-        SOURIS OU A/D POUR BOUGER · MAINTIENS POUR FRAPPER FORT · P POUR LA PAUSE
-      </p>
-
-      {/* Overlays */}
-      {(over || paused) && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#071116]/85 backdrop-blur-sm">
-          <div className="max-w-sm px-6 text-center">
-            <h2 className="text-3xl font-black tracking-[-1.6px] text-[#f0f8f3]">
-              {over ? (hud.winner === 0 ? "Bien joué." : "On remet ça ?") : "Pause"}
-            </h2>
-
-            <p className="mt-3 text-sm text-cyan-50/65">
-              {over
-                ? `${hud.scores[0]} – ${hud.scores[1]} · meilleur échange : ${hud.best}`
-                : "Reprends quand tu veux."}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => (paused ? togglePause() : start(hud.level))}
-              className="mt-6 h-11 rounded-md bg-[#d9553a] px-7 text-sm font-bold text-white transition hover:bg-[#c24b32]"
-            >
-              {over ? "Rejouer" : "Reprendre"}
-            </button>
-
-            <Link
-              href="/games/rally/prepare"
-              className="mx-auto mt-4 block w-fit text-sm text-cyan-50/75 underline underline-offset-4 hover:text-white"
-            >
-              Changer les réglages
-            </Link>
-          </div>
-        </div>
-      )}
-    </div>
+        <Canvas
+          shadows="percentage"
+          camera={RALLY_CAMERA}
+          dpr={[1, 1.75]}
+          gl={RALLY_RENDERER}
+        >
+          <color attach="background" args={["#738589"]} />
+          <FrameCamera {...RALLY_FRAMING} />
+          <RallyScene
+            scores={hud.scores}
+            scoreLabels={["TOI", "ORDI"]}
+            read={() => ({
+              ball: match.ball,
+              near: { x: match.player.x, y: match.player.y, vx: match.player.vx },
+              far: { x: match.cpu.x, y: match.cpu.y, vx: match.cpu.vx },
+            })}
+          />
+        </Canvas>
+      </div>
+    </LocalFrame>
   );
 }
-

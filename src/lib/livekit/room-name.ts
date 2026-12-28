@@ -24,10 +24,10 @@ const LIVEKIT_ROOM_NAME_PATTERN = /^[A-Za-z0-9\-_=,.@]{1,128}$/;
  *
  * Deliberately conservative: the value reaches a LiveKit room name, so
  * anything that is not a plain opaque id is rejected up front rather
- * than sanitised into something ambiguous. Colyseus ids are lowercase
- * alphanumerics; this accepts exactly that shape.
+ * than sanitised into something ambiguous. Colyseus ids are nanoids:
+ * letters, digits, "-" and "_"; this accepts exactly that shape.
  */
-const COLYSEUS_ROOM_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/;
+const COLYSEUS_ROOM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 /**
  * The LiveKit room for a given game room.

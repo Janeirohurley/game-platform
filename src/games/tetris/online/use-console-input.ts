@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { isPageKey } from "@/components/game-frame/keys";
+
 import type {
   ConsoleKey,
   ConsolePhase,
@@ -33,14 +35,6 @@ const REPEAT: Partial<Record<ConsoleKey, readonly [number, number]>> = {
 };
 
 const DROP_RECOIL_MS = 100;
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return (
-    target.isContentEditable ||
-    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
-  );
-}
 
 /**
  * Relie clavier physique et boutons de la console aux intentions envoyées
@@ -125,7 +119,7 @@ export function useConsoleInput(
     function onKeyDown(event: KeyboardEvent) {
       const key = KEYBOARD_TO_CONSOLE[event.key];
       if (!key || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target)) return;
+      if (isPageKey(event)) return;
       event.preventDefault();
       if (event.repeat) return;
       handleKey(key, "down");

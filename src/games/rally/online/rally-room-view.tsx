@@ -4,14 +4,29 @@ import { useCallback, useEffect, useRef } from "react";
 import type { Room } from "@colyseus/sdk";
 import { Canvas } from "@react-three/fiber";
 
-import { RALLY_CAMERA, RALLY_RENDERER, RallyScene } from "../components/rally-scene";
-import { PADDLE_RANGE } from "../engine/constants";
+import { FrameCamera } from "@/components/game-frame/frame-camera";
+import {
+  Announcement,
+  BigButton,
+  TurnMessage,
+} from "@/components/game-frame/game-frame";
+import { isPageKey } from "@/components/game-frame/keys";
+import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
+
+import {
+  RALLY_CAMERA,
+  RALLY_FRAMING,
+  RALLY_RENDERER,
+  RallyScene,
+} from "../components/rally-scene";
+import { POINT_REASONS, RALLY_COLORS } from "../labels";
+import { PADDLE_RANGE, TARGET_SCORE } from "../engine/constants";
 import { useOnlineRally } from "./use-online-rally";
 
 interface RallyRoomViewProps {
   room: Room;
   viewerUserId: string;
-  onLeave?: () => void;
 }
 
 /**
@@ -34,6 +49,7 @@ export function RallyRoomView({
     best,
     mustServe,
     names,
+    server: serverSide,
     winnerUserId,
     lastPoint,
     aim,
@@ -41,6 +57,7 @@ export function RallyRoomView({
     serve,
   } = useOnlineRally(room, viewerUserId);
 
+  const { lobby } = useMatch();
   const court = useRef<HTMLDivElement>(null);
   const held = useRef(new Set<string>());
 
@@ -60,6 +77,7 @@ export function RallyRoomView({
 
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
+      if (isPageKey(event)) return;
       const key = event.key.toLowerCase();
       if (key === " " || key === "spacebar") {
         event.preventDefault();
@@ -133,25 +151,82 @@ export function RallyRoomView({
     };
   };
 
-  const mine = side === 1 ? scores[1] : scores[0];
-  const theirs = side === 1 ? scores[0] : scores[1];
   const over = matchState === "over";
-  const iWon = over && winnerUserId === viewerUserId;
+  const forfeit = Math.max(...scores) < TARGET_SCORE;
+  // The near side is always drawn first, in red, whoever plays it.
+  // Before the start the seats tell the sides.
+  const seat = [...lobby.players]
+    .sort((a, b) => a.seat - b.seat)
+    .findIndex(({ userId }) => userId === viewerUserId);
+  const near = (side ?? seat) === 1 ? 1 : 0;
+  const far = near === 0 ? 1 : 0;
+  const nameOf = (which: 0 | 1) => (which === side ? "Toi" : names[which]);
+  const server = matchState === "ready" ? serverSide : null;
 
   return (
-    // Room for the match bar above the court and the call bar below it.
-    <div className="flex size-full items-center justify-center px-3 py-18">
+    <OnlineFrame
+      playerDetails={(player, seat) => {
+        const which = seat === 0 ? 0 : 1;
+        return {
+          color: RALLY_COLORS[which === near ? 0 : 1],
+          info: which === near ? "Rouge" : "Vert",
+          active: server === which,
+        };
+      }}
+      end={
+        over
+          ? {
+              title:
+                winnerUserId === ""
+                  ? "Partie terminée"
+                  : winnerUserId === viewerUserId
+                    ? "Bien joué !"
+                    : `${lobby.players.find(({ userId }) => userId === winnerUserId)?.name ?? "L’adversaire"} gagne`,
+              text: `${forfeit ? "L’autre joueur est parti. " : ""}${scores[near]} à ${scores[far]}. Meilleur échange : ${best}.`,
+            }
+          : null
+      }
+      announcement={
+        lastPoint && (
+          <Announcement>
+            {lastPoint.side === side
+              ? "Point pour toi"
+              : `Point pour ${names[lastPoint.side]}`}
+            {" : "}
+            {POINT_REASONS[lastPoint.reason] ?? lastPoint.reason}
+          </Announcement>
+        )
+      }
+      bottom={
+        mustServe ? (
+          <BigButton onClick={serve}>À toi de servir</BigButton>
+        ) : (
+          <TurnMessage
+            hint={
+              side === null
+                ? undefined
+                : "Souris ou A / D pour bouger, maintiens pour frapper fort, Espace pour servir."
+            }
+          >
+            {server !== null
+              ? `${names[server]} va servir`
+              : `Échange ${rally} · Record ${best}`}
+          </TurnMessage>
+        )
+      }
+    >
       <div
         ref={court}
         onPointerMove={handlePointer}
         onPointerDown={(event) => {
+          if (event.button > 0) return;
           handlePointer(event);
           setPower(true);
           serve();
         }}
         onPointerUp={() => setPower(false)}
         onPointerLeave={() => setPower(false)}
-        className="relative aspect-[4/3] w-full max-w-[calc((100dvh-9rem)*1.6)] touch-none overflow-hidden rounded-2xl border border-[#b6c4bd] bg-[#738589] select-none sm:aspect-[16/10] dark:border-white/10"
+        className="absolute inset-0 touch-none bg-[#738589] select-none"
       >
         <Canvas
           shadows="percentage"
@@ -160,49 +235,14 @@ export function RallyRoomView({
           gl={RALLY_RENDERER}
         >
           <color attach="background" args={["#738589"]} />
-          <RallyScene read={read} scores={scores} scoreLabels={names} />
+          <FrameCamera {...RALLY_FRAMING} />
+          <RallyScene
+            read={read}
+            scores={[scores[near], scores[far]]}
+            scoreLabels={[nameOf(near), nameOf(far)]}
+          />
         </Canvas>
-
-        {/* Le score reste sur le tableau mural ; ici, on garde seulement l'etat du match. */}
-        <p className="pointer-events-none absolute left-3 top-3 z-10 rounded-md border border-cyan-100/15 bg-[#102126]/88 px-3 py-1.5 text-[10px] font-semibold tracking-[0.14em] text-cyan-50/75">
-          {matchState === "ready"
-            ? mustServe
-              ? "À TOI DE SERVIR"
-              : "SERVICE ADVERSE"
-            : `ÉCHANGE ${rally} · RECORD ${best}`}
-        </p>
-
-        {lastPoint && !over && (
-          <p className="pointer-events-none absolute bottom-14 left-1/2 z-10 -translate-x-1/2 rounded-md border border-cyan-100/15 bg-[#102126]/92 px-4 py-1.5 text-xs font-medium text-[#e7f1ed]">
-            {lastPoint.side === side ? "Point pour toi" : "Point adverse"} ·{" "}
-            {lastPoint.reason}
-          </p>
-        )}
-
-        <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 text-center text-xs font-semibold tracking-[0.14em] text-cyan-50/60">
-          SOURIS OU A/D POUR BOUGER · MAINTIENS POUR FRAPPER FORT
-        </p>
-
-        {mustServe && (
-          <p className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-[#071116]/80 px-4 py-2 text-center text-sm font-semibold text-[#f0f8f3]">
-            Clique ou appuie sur Espace pour servir
-          </p>
-        )}
-
-        {over && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#071116]/85 backdrop-blur-sm">
-            <div className="px-6 text-center">
-              <h2 className="text-3xl font-black tracking-[-1.6px] text-[#f0f8f3]">
-                {iWon ? "Bien joué." : "On remet ça ?"}
-              </h2>
-              <p className="mt-3 text-sm text-cyan-50/65">
-                {mine} – {theirs} · meilleur échange : {best}
-              </p>
-            </div>
-          </div>
-        )}
       </div>
-    </div>
+    </OnlineFrame>
   );
 }
-

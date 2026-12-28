@@ -1,6 +1,6 @@
 import type { Launch } from "@/lib/games/setup";
 
-import { BOT_DIFFICULTY_LABELS, type BotDifficulty } from "./bot/types";
+import type { BotDifficulty } from "./bot/types";
 import { COLOR_LABELS } from "./data/boardTheme";
 import { LUDO_PALETTE } from "./data/track";
 import type { Player } from "./types/game";
@@ -22,7 +22,7 @@ export function playersFromLaunch({ seats }: Launch): Player[] {
     return {
       id,
       name: botDifficulty
-        ? `IA (${BOT_DIFFICULTY_LABELS[botDifficulty]})`
+        ? `Ordinateur ${COLOR_LABELS[color].toLowerCase()}`
         : name.trim() || (seat === 0 ? "Toi" : COLOR_LABELS[color]),
       color,
       pieces: Array.from({ length: 4 }, (_, pieceIndex) => ({

@@ -30,6 +30,8 @@ export interface OnlineCheckers {
   lastMove: readonly number[];
   /** Secondes restantes du tour, calculees par le serveur. */
   turnSecondsLeft: number;
+  /** Why the match ended, in the words of the server (see `ROOM_REASONS`). */
+  roomReason: string;
   /** Send a move intent. The server decides whether it happens. */
   sendMove: (move: Move) => void;
 }
@@ -44,7 +46,7 @@ function readOutcome(state: CheckersRoomState, colors: Record<string, Color>): G
   if (state.outcome === "win") {
     const winner = state.winnerUserId ? colors[state.winnerUserId] : undefined;
     // `timeout` and `forfeit` are room-level reasons the engine's type
-    // does not carry; they surface through the banner as a plain win.
+    // does not carry: see `roomReason`.
     const reason =
       state.outcomeReason === "no-moves" ? "no-moves" : "captured-all";
     return { kind: "win", winner: winner ?? "white", reason };
@@ -130,6 +132,7 @@ export function useOnlineCheckers(
     labels,
     lastMove,
     turnSecondsLeft: raw.turnSecondsLeft ?? 0,
+    roomReason: raw.outcomeReason ?? "",
     sendMove,
   };
 }

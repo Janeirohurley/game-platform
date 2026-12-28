@@ -266,7 +266,7 @@ export function useMatchRoom(options: UseMatchRoomOptions): MatchController {
     if (reconciled) return;
     retryAttemptRef.current = 0;
     setJoinRequestStatus("retrying");
-    setJoinRequestError("Reconnecté. Vérification de ta demande en cours…");
+    setJoinRequestError("On vérifie ta demande…");
   }, [joinRequestStatus, snapshot, status]);
 
   const role: MatchRole = useMemo(() => {

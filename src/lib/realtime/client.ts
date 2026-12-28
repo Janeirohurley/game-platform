@@ -126,6 +126,14 @@ export async function watchRoom(roomId: string): Promise<Room<LobbySnapshot>> {
   return client.joinById(roomId, { token, mode: "watch" });
 }
 
+/**
+ * The server no longer knows this table (Colyseus MATCHMAKE_INVALID_ROOM_ID):
+ * everyone left, or it restarted mid-match. Trying again cannot help, it
+ * brings its saved tables back before it answers anyone.
+ */
+export const isTableGone = (error: unknown): boolean =>
+  (error as { code?: number } | null)?.code === 522;
+
 /** Reconnect with a seat-reservation token after a refresh or a blip. */
 export async function reconnectRoom(
   reconnectionToken: string,

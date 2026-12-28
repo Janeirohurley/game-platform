@@ -52,6 +52,8 @@ export interface OnlineRally {
   best: number;
   /** True when this viewer is the one who must serve. */
   mustServe: boolean;
+  /** The side that serves next. */
+  server: Side;
   names: [string, string];
   winnerUserId: string;
   lastPoint: { side: Side; reason: string } | null;
@@ -206,6 +208,7 @@ export function useOnlineRally(
     rally: hud.rally,
     best: hud.best,
     mustServe,
+    server: hud.server === 1 ? 1 : 0,
     names: hud.names,
     winnerUserId: hud.winnerUserId,
     lastPoint,
