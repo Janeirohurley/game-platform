@@ -242,3 +242,32 @@
   95% { transform: translate(-5px, 3px); clip-path: inset(5% 0 75% 0); }
   98% { transform: translate(0); clip-path: inset(0 0 100% 0); }
 }
+
+/* « Comment jouer »: a pawn hops along the board, one hop per cell. */
+@keyframes board-walk {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes board-hop {
+  50% {
+    transform: translateY(-22px);
+  }
+}
+
+.board-walk {
+  offset-path: var(--route);
+  offset-distance: 0%;
+  offset-rotate: 0deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .board-walk {
+    animation: board-walk var(--walk) linear both;
+  }
+
+  .board-walk > g {
+    animation: board-hop var(--hop) ease-in-out var(--hops) both;
+  }
+}

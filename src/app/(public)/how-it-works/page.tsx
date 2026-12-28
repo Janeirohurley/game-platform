@@ -1,293 +1,175 @@
-"use client";
-
+import type { Metadata } from "next";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  GameController02Icon,
-  Search01Icon,
-  UserGroupIcon,
-  FlashIcon,
-  CheckmarkCircle02Icon,
-  ArrowRight01Icon,
-  SmartPhone01Icon,
-  ZapIcon,
-  MapsGlobal01Icon,
-} from "@hugeicons/core-free-icons";
 
-import Navbar from "@/components/navbar";
-import GameUniverseBackground from "@/components/game-universe-background";
-import Dice from "@/components/dice";
-import MatchWorkflow from "@/components/match-workflow";
+import ArcadeShell from "@/components/arcade-shell";
+import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
+import { cn } from "cn";
+import { BoardPath } from "./board-path";
+import { DRAWINGS } from "./drawings";
 
-const steps = [
+export const metadata: Metadata = {
+  title: "Comment jouer",
+  description:
+    "Choisis un jeu, prends une place, attends l’accord de l’hôte, et joue.",
+};
+
+const LILITA = "font-(family-name:--font-lilita)";
+
+const STEPS = [
   {
-    number: "01",
-    title: "Find a game",
-    description:
-      "Browse the public games and choose something you want to play. No invitation is required.",
-    icon: Search01Icon,
-    accent: "from-cyan-400 to-blue-600",
+    title: "Choisis un jeu",
+    text: "Prends une boîte dans la bibliothèque.",
+    Drawing: DRAWINGS.Boxes,
+    className:
+      "bg-[#12a35a] shadow-[0_9px_0_#0b6b3a] col-[2/11] row-[2/6] ml-0 lg:col-[2/9] lg:row-[2/-1]",
   },
   {
-    number: "02",
-    title: "Enter matchmaking",
-    description:
-      "Join the matchmaking queue. We look for another player who is ready to play the same game.",
-    icon: UserGroupIcon,
-    accent: "from-violet-400 to-purple-700",
+    title: "Prends une place",
+    text: "Une place libre, ou ta propre table.",
+    Drawing: DRAWINGS.Seats,
+    className:
+      "bg-[#f6b71c] text-[#14102b] shadow-[0_9px_0_#b87c00] col-[3/12] row-[7/11] mr-0 lg:col-[10/16] lg:row-[1/-2] lg:mr-(--gap) lg:mt-0",
   },
   {
-    number: "03",
-    title: "Get matched",
-    description:
-      "As soon as a compatible opponent is found, the two players are connected to the same realtime match.",
-    icon: FlashIcon,
-    accent: "from-fuchsia-400 to-rose-600",
+    title: "L’hôte t’accepte",
+    text: "Il voit ton pseudo et dit oui.",
+    Drawing: DRAWINGS.Approval,
+    className:
+      "bg-[#e23a2b] shadow-[0_9px_0_#9c2015] col-[2/11] row-[12/16] ml-0 lg:col-[17/23] lg:row-[2/-1] lg:ml-(--gap)",
   },
   {
-    number: "04",
-    title: "Play",
-    description:
-      "The match starts immediately. Game state is synchronized in realtime between the players.",
-    icon: GameController02Icon,
-    accent: "from-orange-300 to-red-600",
+    title: "Joue !",
+    text: "Le serveur vérifie chaque coup.",
+    Drawing: DRAWINGS.Dice,
+    className:
+      "bg-[#1f7fe0] max-lg:col-[1/-1] max-lg:row-[16] max-lg:m-0 max-lg:mt-(--gap) max-lg:rounded-none max-lg:px-[max(20px,calc(50%-var(--c)*5))] max-lg:pb-4 max-lg:pt-2.5 max-lg:[&_svg]:max-h-[calc(var(--c)*2.1)] lg:shadow-[0_9px_0_#12539a] lg:col-[24/30] lg:row-[1/-2] lg:mt-0 lg:mr-0",
   },
 ];
 
-const features = [
-  {
-    icon: ZapIcon,
-    title: "Realtime",
-    description: "Actions and game state stay synchronized while you play.",
-  },
-  {
-    icon: SmartPhone01Icon,
-    title: "Cross-device",
-    description: "Play from the device that works best for you.",
-  },
-  {
-    icon: MapsGlobal01Icon,
-    title: "Public games",
-    description:
-      "Discover available games and enter without needing an invitation.",
-  },
-  {
-    icon: CheckmarkCircle02Icon,
-    title: "Simple flow",
-    description: "Pick a game, find a player and start playing.",
-  },
-];
+/** Three rows less on short windows, so the cards keep a readable width. */
+const wide = (bottom: number) => ({
+  corners: [
+    [0, 0], [7, 0], [7, bottom], [14, bottom],
+    [14, 0], [21, 0], [21, bottom], [27, bottom],
+  ] as [number, number][],
+  steps: [0, 0, 1, 1, 2, 2, 3],
+  pawns: [
+    { color: "yellow", at: [11, bottom] },
+    { color: "red", at: [17, 0] },
+    { color: "blue", at: [23, bottom] },
+  ] as { color: "yellow" | "red" | "blue"; at: [number, number] }[],
+});
 
-const dicePalettes = [
-  {
-    body: "#5bd8f3",
-    pip: "#07101b",
-    light: "#63dcff",
-  },
-  {
-    body: "#bd67ff",
-    pip: "#08040e",
-    light: "#c77dff",
-  },
-  {
-    body: "#ffad4d",
-    pip: "#161006",
-    light: "#ffb45c",
-  },
-];
+const NARROW: ReturnType<typeof wide> = {
+  corners: [[0, 0], [9, 0], [9, 5], [0, 5], [0, 10], [9, 10], [9, 14]],
+  steps: [0, 0, 1, 1, 2, 2],
+  pawns: [
+    { color: "yellow", at: [6, 5] },
+    { color: "red", at: [4, 10] },
+    { color: "blue", at: [9, 11] },
+  ],
+};
+
+const PATH =
+  "absolute left-1/2 top-0 w-[calc(var(--c)*var(--cols))] -translate-x-1/2 overflow-visible";
 
 export default function HowItWorksPage() {
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <GameUniverseBackground />
+    <ArcadeShell>
+      <div
+        // --c is the side of one cell: everything on the board follows it.
+        className="flex flex-1 flex-col [--c:min((100vw-40px)/10,max(35px,(100svh-410px)/15),56px)] [--cols:10] [--gap:calc(var(--c)*0.27)] [--rows:15] lg:justify-center lg:[--c:max(34px,min((100vw-128px)/28,(100svh-302px)/var(--rows),50px))] lg:[--cols:28] lg:[--rows:13] lg:[@media(max-height:799px)]:[--rows:10]"
+      >
+        <header className="mx-auto w-full max-w-[1520px] px-5 pb-3 text-center lg:pb-4 lg:w-[calc(var(--c)*28)] lg:px-0 lg:text-left">
+          <h1
+            className={cn(
+              LILITA,
+              "text-[40px] leading-none md:text-[56px] lg:text-[min(66px,8.4svh)]",
+            )}
+          >
+            Comment jouer
+          </h1>
+          <p className="mt-1 text-[#d9d0ff] md:text-xl">
+            Quatre étapes, et la partie commence.
+          </p>
+        </header>
 
-      <div className="relative z-20">
-        <Navbar />
+        <div className="relative flex grow flex-col lg:grow-0">
+          <BoardPath {...NARROW} className={cn(PATH, "lg:hidden")} />
+          <BoardPath
+            {...wide(12)}
+            className={cn(PATH, "max-lg:hidden [@media(max-height:799px)]:hidden")}
+          />
+          <BoardPath
+            {...wide(9)}
+            className={cn(PATH, "max-lg:hidden [@media(min-height:800px)]:hidden")}
+          />
 
-        {/* Dice */}
-        <div className="flex justify-center pt-6 sm:pt-8">
-          <div className="relative size-32 sm:size-40">
-            <Dice
-              size={2.4}
-              clickable={false}
-              autoRotate
-              autoRotateSpeed={0.5}
-              style={{
-                minHeight: 0,
-                width: "100%",
-                height: "100%",
-              }}
-              colorAnimation={{
-                enabled: true,
-                duration: 4000,
-                palettes: dicePalettes,
-              }}
-            />
-          </div>
+          <ol role="list" className="relative grid grow grid-cols-[1fr_repeat(var(--cols),var(--c))_1fr] grid-rows-[repeat(var(--rows),var(--c))] max-lg:auto-rows-auto">
+            {STEPS.map(({ title, text, Drawing, className }, index) => (
+              <li
+                key={title}
+                className={cn(
+                  "m-(--gap) mb-[calc(var(--gap)+9px)] grid min-h-0 grid-cols-[1fr_38%] grid-rows-[auto_auto_auto] content-center gap-x-2 rounded-[calc(var(--c)*0.5)] px-[calc(var(--c)*0.4)]",
+                  "lg:flex lg:flex-col lg:items-center lg:p-[calc(var(--c)*0.32)] lg:pb-[calc(var(--c)*0.4)] lg:text-center",
+                  className,
+                )}
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    LILITA,
+                    "lg:-order-2 grid size-[calc(var(--c)*0.8)] shrink-0 place-items-center rounded-full bg-white text-[calc(var(--c)*0.52)] leading-none text-[#14102b] lg:size-[calc(var(--c)*1.1)] lg:text-[calc(var(--c)*0.7)]",
+                  )}
+                >
+                  {index + 1}
+                </span>
+                <h2
+                  className={cn(
+                    LILITA,
+                    "mt-1 whitespace-nowrap text-[calc(var(--c)*0.63)] leading-none lg:text-[calc(var(--c)*0.674)]",
+                  )}
+                >
+                  {title}
+                </h2>
+                <p className="mt-1 text-balance text-[max(14px,calc(var(--c)*0.41))] font-medium leading-tight">
+                  {text}
+                </p>
+                <div
+                  aria-hidden
+                  className="col-start-2 row-span-3 row-start-1 grid min-h-0 place-items-center lg:-order-1 lg:w-full lg:flex-1 [&>svg]:size-full"
+                >
+                  <Drawing />
+                </div>
+                {index === 3 && (
+                  <Link
+                    href="/games"
+                    className={cn(
+                      BUTTON,
+                      BUTTON_YELLOW,
+                      "col-span-2 mt-2.5 h-12 text-2xl lg:hidden",
+                    )}
+                  >
+                    Choisir
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ol>
         </div>
 
-        {/* Hero */}
-        <section className="mx-auto max-w-7xl px-4 pb-20 pt-4 sm:px-6 sm:pt-6 lg:px-8">
-          <div className="mx-auto max-w-3xl text-center">
-            <p className="mb-4 text-xs font-medium  tracking-[0.18em] text-cyan-600 dark:text-cyan-300">
-              How it works
-            </p>
-
-            <h1 className="font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-              From{" "}
-              <span className="bg-linear-to-r from-cyan-500 via-slate-950 to-violet-500 bg-clip-text text-transparent dark:from-cyan-300 dark:via-white dark:to-violet-300">
-                game
-              </span>{" "}
-              to match.
-            </h1>
-
-            <p className="mx-auto mt-6 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base sm:leading-7 dark:text-white/50">
-              Discover a game, find another player and start playing in a few
-              simple steps. The platform handles the connection so you can focus
-              on the match.
-            </p>
-
-            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-              <Link
-                href="/games"
-                className="inline-flex h-11 items-center justify-center rounded-lg bg-slate-950 px-6 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
-              >
-                Browse games
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  size={17}
-                  strokeWidth={1.7}
-                  className="ml-2"
-                />
-              </Link>
-
-              <Link
-                href="/"
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 bg-white/70 px-6 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white/80 dark:hover:bg-white/10"
-              >
-                Back home
-              </Link>
-            </div>
-          </div>
-        </section>
-
-        {/* Steps */}
-        <section className="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-            {steps.map((step) => (
-              <article
-                key={step.number}
-                className="group relative overflow-hidden rounded-2xl  bg-white/70 p-6 transition duration-300 hover:-translate-y-1 hover:shadow-xl dark:border-white/10 dark:bg-white/[0.035]"
-              >
-                <div
-                  className={`absolute -right-10 -top-10 size-32 rounded-full bg-linear-to-br ${step.accent} opacity-15 blur-3xl transition duration-500 group-hover:opacity-25`}
-                />
-
-                <div className="relative">
-                  <div className="flex items-start justify-between">
-                    <div
-                      className={`flex size-11 items-center justify-center rounded-xl bg-linear-to-br ${step.accent} text-white shadow-lg`}
-                    >
-                      <HugeiconsIcon
-                        icon={step.icon}
-                        size={21}
-                        strokeWidth={1.7}
-                      />
-                    </div>
-                  </div>
-
-                  <h2 className="mt-8 text-xl font-semibold tracking-tight">
-                    {step.title}
-                  </h2>
-
-                  <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-white/45">
-                    {step.description}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section className="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
-          <div className="mb-8 max-w-2xl">
-            <p className="text-xs font-medium  tracking-[0.18em] text-slate-400 dark:text-white/35">
-              The match flow
-            </p>
-
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Follow the connection.
-            </h2>
-
-            <p className="mt-4 text-sm leading-6 text-slate-500 dark:text-white/45">
-              From selecting a game to a live match, every step is connected in
-              one realtime flow.
-            </p>
-          </div>
-
-          <MatchWorkflow />
-        </section>
-
-        {/* Features */}
-        <section className="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8">
-          <div className="mb-8 max-w-2xl">
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-slate-400 dark:text-white/35">
-              Built for realtime play
-            </p>
-
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Designed around the match.
-            </h2>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {features.map((feature) => (
-              <div key={feature.title}>
-                <HugeiconsIcon
-                  icon={feature.icon}
-                  size={22}
-                  strokeWidth={1.6}
-                  className="text-slate-700 dark:text-white/80"
-                />
-
-                <h3 className="mt-4 text-sm font-semibold">{feature.title}</h3>
-
-                <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-white/40">
-                  {feature.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-3xl   px-6 py-12 text-center text-black dark:text-white  sm:px-10">
-            <div className="relative">
-              <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-                Ready to play?
-              </h2>
-
-              <p className="mx-auto mt-4 max-w-xl text-sm leading-6 text-black dark:text-white/55">
-                Pick a game and find your next opponent.
-              </p>
-
-              <Link
-                href="/games"
-                className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 bg-white/70 px-6 text-sm font-medium text-slate-700 backdrop-blur-md transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-white/80 dark:hover:bg-white/10"
-              >
-                Explore games
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  size={17}
-                  strokeWidth={1.7}
-                  className="ml-2"
-                />
-              </Link>
-            </div>
-          </div>
-        </section>
+        <div className="mx-auto hidden w-[calc(var(--c)*28)] items-center justify-between gap-6 pb-5 pt-4 lg:flex">
+          <p className="text-lg text-[#d9d0ff]">
+            Avec un ami, ouvre ta table et envoie-lui le lien.
+          </p>
+          <Link
+            href="/games"
+            className={cn(BUTTON, BUTTON_YELLOW, "h-[52px] px-8 text-[26px]")}
+          >
+            Choisir un jeu
+          </Link>
+        </div>
       </div>
-    </main>
+    </ArcadeShell>
   );
 }
