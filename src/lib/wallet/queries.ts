@@ -60,11 +60,27 @@ export async function listTransactionsForUser(
   const conditions = [
     eq(wallets.userId, userId),
   ];
-  if (filter.type) conditions.push(eq(walletTransactions.type, filter.type));
-  if (filter.status) conditions.push(eq(walletTransactions.status, filter.status));
-  if (filter.currency) {
-    conditions.push(eq(walletTransactions.currency, filter.currency));
+  // Points bought outside the app are credited by an administrator, as an
+  // adjustment: the player finds them with the added points.
+  const credited = sql`${walletTransactions.metadata}->>'direction' = 'credit'`;
+  if (filter.type === "deposit") {
+    conditions.push(
+      or(
+        eq(walletTransactions.type, "deposit"),
+        and(eq(walletTransactions.type, "adjustment"), credited),
+      )!,
+    );
+  } else if (filter.type) {
+    conditions.push(eq(walletTransactions.type, filter.type));
+    if (filter.type === "adjustment") {
+      conditions.push(sql`(${credited}) is not true`);
+    }
   }
+  if (filter.status) conditions.push(eq(walletTransactions.status, filter.status));
+  // The fictional tokens of the games never mix with the points.
+  conditions.push(
+    eq(walletTransactions.currency, filter.currency ?? defaultWalletCurrency()),
+  );
   if (filter.search) {
     const needle = `%${filter.search}%`;
     conditions.push(

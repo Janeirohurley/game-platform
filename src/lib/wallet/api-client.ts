@@ -100,7 +100,8 @@ export interface TransactionDetailResponse {
 export interface WalletSettingsDto {
   pointsCurrency: string;
   currency: string;
-  buyPointsPerUnit: number;
+  /** Null until the administrator chooses a price. */
+  buyMinorPerPoint: number | null;
   sellMinorPerPoint: number;
   minWithdrawalPoints: number;
   minStakePoints: number;
@@ -114,6 +115,9 @@ export interface WithdrawalRequestDto {
   id: string;
   amountMinor: number;
   currency: string;
+  /** Fixed when the request was sent; null on the oldest ones. */
+  payoutMinor: number | null;
+  payoutCurrency: string | null;
   status: "pending" | "approved" | "paid" | "rejected";
   userNote: string | null;
   adminNote: string | null;
@@ -127,7 +131,6 @@ export interface WithdrawalRequestCreateResponse {
   request: WithdrawalRequestDto;
   balanceMinor: number;
   duplicate: boolean;
-  estimate: { points: number; amountMinor: number; currency: string };
 }
 
 // ---- endpoints ----------------------------------------------------------

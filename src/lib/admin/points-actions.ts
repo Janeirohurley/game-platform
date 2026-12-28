@@ -252,7 +252,7 @@ export async function updateWalletSettingsAction(
       ...audit,
       details: {
         currency: updated.currency,
-        buyPointsPerUnit: updated.buyPointsPerUnit,
+        buyMinorPerPoint: updated.buyMinorPerPoint,
         sellMinorPerPoint: updated.sellMinorPerPoint,
         minWithdrawalPoints: updated.minWithdrawalPoints,
         minStakePoints: updated.minStakePoints,

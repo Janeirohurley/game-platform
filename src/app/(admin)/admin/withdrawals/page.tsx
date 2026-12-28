@@ -12,8 +12,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { requireAdminSession } from "@/lib/admin/session";
-import { formatMoney } from "@/lib/wallet/money";
 import { isWithdrawalRequestStatus } from "@/lib/wallet/points-types";
+import { payoutText } from "@/lib/wallet/prices";
 import { getWalletSettings } from "@/lib/wallet/settings";
 import { listWithdrawalRequestsAdmin } from "@/lib/wallet/withdrawal-requests";
 
@@ -95,7 +95,7 @@ export default async function AdminWithdrawalsPage({
               <TableHead>Utilisateur</TableHead>
               <TableHead className="text-right">Points</TableHead>
               <TableHead className="hidden text-right sm:table-cell">
-                Équivalent
+                À payer
               </TableHead>
               <TableHead>Statut</TableHead>
               <TableHead className="hidden lg:table-cell">Note</TableHead>
@@ -118,10 +118,7 @@ export default async function AdminWithdrawalsPage({
                   {row.amountMinor.toLocaleString("fr-FR")}
                 </TableCell>
                 <TableCell className="hidden text-right tabular-nums sm:table-cell">
-                  {formatMoney(
-                    settings.sellMinorPerPoint * row.amountMinor,
-                    settings.currency,
-                  )}
+                  {payoutText(row, settings)}
                 </TableCell>
                 <TableCell>
                   <StatusPill status={row.status} />

@@ -34,7 +34,7 @@ export default async function AdminSettingsPage() {
       <WalletSettingsForm
         initial={{
           currency: settings.currency,
-          buyPointsPerUnit: settings.buyPointsPerUnit,
+          buyMinorPerPoint: settings.buyMinorPerPoint,
           sellMinorPerPoint: settings.sellMinorPerPoint,
           minWithdrawalPoints: settings.minWithdrawalPoints,
           minStakePoints: settings.minStakePoints,

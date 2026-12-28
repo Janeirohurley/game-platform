@@ -127,7 +127,7 @@ export type AdminAdjustPointsInput = z.infer<typeof adminAdjustPointsSchema>;
 /** Admin tariff update. */
 export const walletSettingsUpdateSchema = z.object({
   currency: currencySchema,
-  buyPointsPerUnit: z.number().int().positive().max(1_000_000),
+  buyMinorPerPoint: z.number().int().positive().max(1_000_000).nullable(),
   sellMinorPerPoint: z.number().int().positive().max(1_000_000),
   minWithdrawalPoints: amountSchema,
   minStakePoints: amountSchema,

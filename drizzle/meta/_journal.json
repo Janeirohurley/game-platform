@@ -134,6 +134,13 @@
       "when": 1798468026308,
       "tag": "0018_match_stake_split",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798470880045,
+      "tag": "0019_point_prices",
+      "breakpoints": true
     }
   ]
 }

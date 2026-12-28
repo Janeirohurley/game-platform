@@ -26,10 +26,9 @@ import { withdrawalRequests } from "@/lib/db/schema/points";
 import { user } from "@/lib/db/schema/auth";
 import { manualCreditPosting, manualDebitPosting, toAmount } from "./ledger";
 import { postInternalMovementInTx, type DbTx } from "./engine";
-import { getWalletSettings } from "./settings";
+import { estimateWithdrawalMinor, getWalletSettings } from "./settings";
 import { ensureWallet } from "./wallet";
 import { WalletError } from "./errors";
-import type { WalletSettingsRow } from "./settings";
 import { POINTS_CURRENCY } from "./points-types";
 
 export type WithdrawalRequestRow = typeof withdrawalRequests.$inferSelect;
@@ -92,6 +91,8 @@ export async function createWithdrawalRequest(
     );
   }
 
+  const payoutMinor = estimateWithdrawalMinor(settings, points);
+
   const wallet = await ensureWallet(input.userId, POINTS_CURRENCY);
   const storedKey = `withdrawal-request:${input.userId}:${input.idempotencyKey.trim()}`;
 
@@ -128,6 +129,8 @@ export async function createWithdrawalRequest(
         walletId: wallet.id,
         amountMinor: points,
         currency: POINTS_CURRENCY,
+        payoutMinor,
+        payoutCurrency: settings.currency,
         status: "pending",
         idempotencyKey: storedKey,
         userNote: input.userNote?.trim() || null,
@@ -365,21 +368,4 @@ export async function countPendingWithdrawals(): Promise<number> {
     .from(withdrawalRequests)
     .where(and(eq(withdrawalRequests.status, "pending")));
   return toAmount(rows[0]?.count ?? 0);
-}
-
-/** Quote helper: what `points` are worth with the current tariff. */
-export function withdrawalEstimate(
-  settings: Pick<WalletSettingsRow, "sellMinorPerPoint" | "currency">,
-  points: number,
-): { points: number; amountMinor: number; currency: string } {
-  const safePoints = assertPoints(points);
-  const amountMinor = settings.sellMinorPerPoint * safePoints;
-  if (!Number.isSafeInteger(amountMinor)) {
-    throw new WalletError("validation", "The estimated amount is out of range.");
-  }
-  return {
-    points: safePoints,
-    amountMinor,
-    currency: settings.currency,
-  };
 }

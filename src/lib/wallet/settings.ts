@@ -20,7 +20,6 @@ import {
 export const DEFAULT_SETTINGS = {
   id: WALLET_SETTINGS_ID,
   currency: "BIF",
-  buyPointsPerUnit: 100,
   sellMinorPerPoint: 10,
   minWithdrawalPoints: 1000,
   minStakePoints: 10,
@@ -78,7 +77,8 @@ export async function getWalletSettings(): Promise<WalletSettingsRow> {
 
 export interface UpdateWalletSettingsInput {
   currency: string;
-  buyPointsPerUnit: number;
+  /** Null until the administrator chooses a price. */
+  buyMinorPerPoint: number | null;
   sellMinorPerPoint: number;
   minWithdrawalPoints: number;
   minStakePoints: number;
@@ -92,11 +92,10 @@ export async function updateWalletSettings(
   input: UpdateWalletSettingsInput,
 ): Promise<WalletSettingsRow> {
   const currency = requireCurrency(input.currency.toUpperCase());
-  const buyPointsPerUnit = requirePositiveInt(
-    input.buyPointsPerUnit,
-    "buyPointsPerUnit",
-    MAX_RATE_VALUE,
-  );
+  const buyMinorPerPoint =
+    input.buyMinorPerPoint === null
+      ? null
+      : requirePositiveInt(input.buyMinorPerPoint, "buyMinorPerPoint", MAX_RATE_VALUE);
   const sellMinorPerPoint = requirePositiveInt(
     input.sellMinorPerPoint,
     "sellMinorPerPoint",
@@ -130,7 +129,7 @@ export async function updateWalletSettings(
     .update(walletSettings)
     .set({
       currency,
-      buyPointsPerUnit,
+      buyMinorPerPoint,
       sellMinorPerPoint,
       minWithdrawalPoints,
       minStakePoints,

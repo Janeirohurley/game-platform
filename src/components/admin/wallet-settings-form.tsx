@@ -9,11 +9,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { updateWalletSettingsAction } from "@/lib/admin/points-actions";
+import { currencyExponent } from "@/lib/wallet/currencies";
 import { formatMoney } from "@/lib/wallet/money";
+import { pointPrices } from "@/lib/wallet/prices";
 
 export interface WalletSettingsFormValues {
   currency: string;
-  buyPointsPerUnit: number;
+  /** Null until a price is chosen. */
+  buyMinorPerPoint: number | null;
   sellMinorPerPoint: number;
   minWithdrawalPoints: number;
   minStakePoints: number;
@@ -22,7 +25,7 @@ export interface WalletSettingsFormValues {
 }
 
 const INTEGER_FIELDS = [
-  "buyPointsPerUnit",
+  "buyMinorPerPoint",
   "sellMinorPerPoint",
   "minWithdrawalPoints",
   "minStakePoints",
@@ -31,8 +34,10 @@ const INTEGER_FIELDS = [
 
 type IntegerField = (typeof INTEGER_FIELDS)[number];
 
+/** 0, which is refused, for anything but a whole number: « 12.5 » is not 125. */
 function parseInteger(value: string): number {
-  return Number.parseInt(value.replace(/[^0-9]/g, ""), 10) || 0;
+  const digits = value.replace(/\s/g, "");
+  return /^\d+$/.test(digits) ? Number(digits) : 0;
 }
 
 export function WalletSettingsForm({
@@ -43,7 +48,7 @@ export function WalletSettingsForm({
   const router = useRouter();
   const [currency, setCurrency] = useState(initial.currency);
   const [integers, setIntegers] = useState<Record<IntegerField, string>>({
-    buyPointsPerUnit: String(initial.buyPointsPerUnit),
+    buyMinorPerPoint: String(initial.buyMinorPerPoint ?? ""),
     sellMinorPerPoint: String(initial.sellMinorPerPoint),
     minWithdrawalPoints: String(initial.minWithdrawalPoints),
     minStakePoints: String(initial.minStakePoints),
@@ -56,7 +61,9 @@ export function WalletSettingsForm({
 
   const parsed = {
     currency: currency.trim().toUpperCase(),
-    buyPointsPerUnit: parseInteger(integers.buyPointsPerUnit),
+    buyMinorPerPoint: integers.buyMinorPerPoint.trim()
+      ? parseInteger(integers.buyMinorPerPoint)
+      : null,
     sellMinorPerPoint: parseInteger(integers.sellMinorPerPoint),
     minWithdrawalPoints: parseInteger(integers.minWithdrawalPoints),
     minStakePoints: parseInteger(integers.minStakePoints),
@@ -66,11 +73,15 @@ export function WalletSettingsForm({
 
   const valid =
     /^[A-Z]{3}$/.test(parsed.currency) &&
-    parsed.buyPointsPerUnit > 0 &&
+    parsed.buyMinorPerPoint !== 0 &&
     parsed.sellMinorPerPoint > 0 &&
     parsed.minWithdrawalPoints > 0 &&
     parsed.minStakePoints > 0 &&
     parsed.maxStakePoints >= parsed.minStakePoints;
+
+  const prices = valid ? pointPrices(parsed) : null;
+  // USD, EUR… are entered in cents, BIF has none.
+  const unit = currencyExponent(parsed.currency) ? `centimes de ${parsed.currency}` : parsed.currency;
 
   async function submit() {
     if (!valid) return;
@@ -103,19 +114,17 @@ export function WalletSettingsForm({
 
         <Field
           id="settings-buy"
-          label="Points achetés par unité"
-          hint={`1 ${parsed.currency || "unité"} → ${parsed.buyPointsPerUnit.toLocaleString(
-            "fr-FR",
-          )} points.`}
+          label={`Prix d’achat d’un point (${unit})`}
+          hint={`${prices ? `${prices.buy}. ` : ""}Un nombre entier. Vide : « Prix pas encore fixé » sur la page Points.`}
         >
           <Input
             id="settings-buy"
             inputMode="numeric"
-            value={integers.buyPointsPerUnit}
+            value={integers.buyMinorPerPoint}
             onChange={(event) =>
               setIntegers((current) => ({
                 ...current,
-                buyPointsPerUnit: event.target.value,
+                buyMinorPerPoint: event.target.value,
               }))
             }
           />
@@ -123,8 +132,8 @@ export function WalletSettingsForm({
 
         <Field
           id="settings-sell"
-          label="Unités mineures par point"
-          hint={`${parsed.minWithdrawalPoints.toLocaleString(
+          label={`Prix de retrait d’un point (${unit})`}
+          hint={`${prices ? `${prices.sell}. ` : ""}${parsed.minWithdrawalPoints.toLocaleString(
             "fr-FR",
           )} points ≈ ${formatMoney(
             parsed.sellMinorPerPoint * parsed.minWithdrawalPoints,
@@ -204,13 +213,24 @@ export function WalletSettingsForm({
         />
       </Field>
 
+      {prices?.losing && (
+        <p
+          role="alert"
+          className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-4 text-sm"
+        >
+          <strong>Attention : vous perdez de l’argent avec ces tarifs.</strong> Un
+          point se retire plus cher qu’il ne s’achète. Achat : {prices.buy}. Retrait :{" "}
+          {prices.sell}.
+        </p>
+      )}
+
       <div className="flex items-center gap-3">
         <Button onClick={submit} disabled={!valid || pending}>
           {pending ? "Enregistrement…" : "Enregistrer les tarifs"}
         </Button>
         {!valid && (
           <p className="text-sm text-destructive">
-            Vérifiez les valeurs : taux positifs et mise max ≥ mise min.
+            Vérifiez les valeurs : nombres entiers plus grands que 0 et mise max ≥ mise min.
           </p>
         )}
       </div>

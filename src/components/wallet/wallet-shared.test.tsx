@@ -1,57 +1,38 @@
 import { describe, expect, it } from "bun:test";
 
-import { signedMoney } from "./wallet-shared";
+import { WalletApiError } from "@/lib/wallet/api-client";
+import { errorText, kindLabel, points, signedPoints } from "./wallet-shared";
 
-// The display minus is the typographic U+2212, matching formatMoney's
-// own negative rendering rather than an ASCII hyphen.
-const MINUS = "\u2212";
+describe("signedPoints", () => {
+  it("follows what moved in the wallet", () => {
+    expect(signedPoints(900)).toBe("+900");
+    // The typographic minus, U+2212.
+    expect(signedPoints(-50)).toBe("\u221250");
+    expect(signedPoints(0)).toBe("0");
+  });
+});
 
-describe("signedMoney", () => {
-  it("credits a deposit (fallback when no ledger delta is present)", () => {
-    expect(signedMoney({ type: "deposit", grossAmount: 1000 }, "USD")).toBe(
-      "+10.00 USD",
-    );
+describe("kindLabel", () => {
+  it("shows a credit of the administrator as added points", () => {
+    expect(kindLabel("adjustment", 500)).toBe("Points ajoutés");
+    expect(kindLabel("adjustment", -500)).toBe("Ajustement");
+    expect(kindLabel("refund", 500)).toBe("Points rendus");
+  });
+});
+
+describe("errorText", () => {
+  it("never shows the English message of the server", () => {
+    const error = new WalletApiError("Insufficient funds", "insufficient_funds", 409);
+    expect(errorText(error)).toBe("Tu n’as pas assez de points.");
+    expect(errorText(new Error("boom"))).toBe("Ça n’a pas marché. Réessaie.");
   });
 
-  it("debits a withdrawal (fallback when no ledger delta is present)", () => {
-    expect(signedMoney({ type: "withdrawal", grossAmount: 1000 }, "USD")).toBe(
-      `${MINUS}10.00 USD`,
-    );
+  it("gives the minimum when the server refuses a small withdrawal", () => {
+    const error = new WalletApiError("x", "validation", 400, { minWithdrawalPoints: 500 });
+    expect(errorText(error)).toBe("Le minimum est 500 points.");
   });
+});
 
-  it("credits a payout from its wallet ledger delta, not its type", () => {
-    expect(
-      signedMoney(
-        { type: "payout", grossAmount: 1000, walletDeltaMinor: 900 },
-        "USD",
-      ),
-    ).toBe("+9.00 USD");
-  });
-
-  it("credits a stake refund from its wallet ledger delta", () => {
-    expect(
-      signedMoney(
-        { type: "refund", grossAmount: 500, walletDeltaMinor: 500 },
-        "USD",
-      ),
-    ).toBe("+5.00 USD");
-  });
-
-  it("debits a deposit refund from its wallet ledger delta", () => {
-    expect(
-      signedMoney(
-        { type: "refund", grossAmount: 500, walletDeltaMinor: -500 },
-        "USD",
-      ),
-    ).toBe(`${MINUS}5.00 USD`);
-  });
-
-  it("shows the notional amount unsigned when the wallet is untouched", () => {
-    expect(
-      signedMoney(
-        { type: "stake", grossAmount: 250, walletDeltaMinor: 0 },
-        "USD",
-      ),
-    ).toBe("2.50 USD");
-  });
+it("writes one point without an s", () => {
+  expect([points(0), points(1), points(2)]).toEqual(["0 point", "1 point", "2 points"]);
 });

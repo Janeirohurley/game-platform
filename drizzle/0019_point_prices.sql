@@ -1,0 +1,5 @@
+ALTER TABLE "wallet_settings" ADD COLUMN "buy_minor_per_point" integer;--> statement-breakpoint
+ALTER TABLE "withdrawal_requests" ADD COLUMN "payout_minor" bigint;--> statement-breakpoint
+ALTER TABLE "withdrawal_requests" ADD COLUMN "payout_currency" text;--> statement-breakpoint
+ALTER TABLE "wallet_settings" ADD CONSTRAINT "wallet_settings_buy_price_valid" CHECK ("wallet_settings"."buy_minor_per_point" > 0 and "wallet_settings"."buy_minor_per_point" <= 1000000);--> statement-breakpoint
+ALTER TABLE "withdrawal_requests" ADD CONSTRAINT "withdrawal_requests_payout_valid" CHECK (("withdrawal_requests"."payout_minor" is null and "withdrawal_requests"."payout_currency" is null) or ("withdrawal_requests"."payout_minor" is not null and "withdrawal_requests"."payout_currency" is not null and "withdrawal_requests"."payout_minor" > 0 and char_length("withdrawal_requests"."payout_currency") = 3));

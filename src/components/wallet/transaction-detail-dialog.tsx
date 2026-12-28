@@ -1,197 +1,166 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ARCADE_FONTS } from "@/components/arcade-fonts";
+import { FrameCard } from "@/components/game-frame/frame-card";
 import {
   walletApi,
-  WalletApiError,
+  type LedgerRow,
   type TransactionDetailResponse,
 } from "@/lib/wallet/api-client";
+import { cn } from "cn";
 import {
-  formatDateTime,
-  money,
-  shortId,
-  signedMoney,
-  StatusBadge,
-  typeLabel,
+  BUTTON_MAUVE,
+  errorText,
+  formatDate,
+  KindIcon,
+  kindLabel,
+  kindOf,
+  LINES,
+  Pill,
+  points,
+  signedPoints,
+  statusOf,
 } from "./wallet-shared";
 
-type Props = {
-  transactionId: string | null;
-  onClose: () => void;
-  /** Fired after a successful refresh (table reload). */
-  onChanged: () => void;
-};
+function accountLabel({ account, walletId }: LedgerRow, own: string): string {
+  if (account === "wallet") return walletId === own ? "Ton solde" : "Un autre joueur";
+  if (account.startsWith("escrow:")) return "Mises de la table";
+  if (account.startsWith("fees:")) return "Frais";
+  if (account.startsWith("external:")) return "Administrateur";
+  return account;
+}
 
-/**
- * Full audit view of one transaction: amounts + explicit fees and the
- * double-entry ledger legs. Internal movements are final the instant
- * they post, so this view is read-only.
- *
- * Fetched state is KEYED by transaction id and only written from async
- * callbacks — switching transactions can never show a previous
- * transaction's data, and no effect sets state synchronously.
- */
+/** Everything about one movement. Mounted with the id as its key. */
 export function TransactionDetailDialog({
   transactionId,
   onClose,
-  onChanged,
-}: Props) {
-  const [detail, setDetail] = useState<{
-    id: string;
-    data: TransactionDetailResponse;
-  } | null>(null);
-  const [loadError, setLoadError] = useState<{ id: string; message: string } | null>(
-    null,
+}: {
+  transactionId: string;
+  onClose: () => void;
+}) {
+  const [detail, setDetail] = useState<TransactionDetailResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let closed = false;
+    walletApi.detail(transactionId).then(
+      (data) => !closed && setDetail(data),
+      (reason) => !closed && setError(errorText(reason)),
+    );
+    return () => {
+      closed = true;
+    };
+  }, [transactionId]);
+
+  const close = (
+    <button
+      type="button"
+      onClick={onClose}
+      className={cn(
+        BUTTON_MAUVE,
+        "h-[52px] text-base outline-[#5b3fd0] focus-visible:outline-3 focus-visible:outline-offset-2 lg:h-[54px] lg:text-[18px]",
+      )}
+    >
+      Fermer
+    </button>
   );
 
-  const load = useCallback((id: string) => {
-    walletApi
-      .detail(id)
-      .then((data) => {
-        setDetail({ id, data });
-        setLoadError(null);
-      })
-      .catch((error) => {
-        if (error instanceof WalletApiError) {
-          setLoadError({ id, message: error.message });
-        }
-        });
-  }, []);
+  if (!detail) {
+    return (
+      <FrameCard title="Le mouvement" actions={close} onClose={onClose}>
+        <p aria-live="polite" className={cn(error && "font-semibold text-[#a51d12]")}>
+          {error ?? "On cherche le détail…"}
+        </p>
+      </FrameCard>
+    );
+  }
 
-  // Fetch on open.
-  useEffect(() => {
-    if (transactionId) load(transactionId);
-  }, [transactionId, load]);
+  const { transaction: tx, ledger } = detail;
+  const delta = ledger
+    .filter(({ walletId }) => walletId === tx.walletId)
+    .reduce((sum, { amountMinor }) => sum + amountMinor, 0);
 
-  const current =
-    detail && transactionId && detail.id === transactionId ? detail.data : null;
-  const errorMessage =
-    loadError && loadError.id === transactionId ? loadError.message : null;
-  const loading = !!transactionId && !current && !errorMessage;
-  const tx = current?.transaction ?? null;
+  const amount = Math.abs(delta) < 2 ? "point" : "points";
+  const { label, tone } = statusOf(tx.status);
 
-  // The wallet's own ledger delta is the only reliable direction for
-  // the headline amount (a payout or stake refund credits the wallet;
-  // a withdrawal debits it).
-  const walletDeltaMinor = current
-    ? current.ledger
-        .filter((entry) => entry.walletId === tx?.walletId)
-        .reduce((sum, entry) => sum + entry.amountMinor, 0)
-    : 0;
+  const facts = [
+    ["Montant", points(tx.grossAmount)],
+    ["Frais", points(tx.providerFee + tx.platformFee)],
+    [tx.type === "withdrawal" ? "Demandé le" : "Créé le", formatDate(tx.createdAt)],
+    ["Terminé le", formatDate(tx.completedAt)],
+  ];
 
   return (
-    <Dialog open={!!transactionId} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Transaction details</DialogTitle>
-          <DialogDescription>
-            The full audit trail — status, amounts and ledger entries.
-          </DialogDescription>
-        </DialogHeader>
+    <FrameCard
+      className="w-[calc(100%-40px)] max-w-[520px] px-[22px] py-6 text-left backdrop:bg-[#1c0f5a]/65 lg:rounded-[28px] lg:px-[34px] lg:pt-[31px]"
+      title={
+        <span className="flex items-start gap-3.5">
+          <KindIcon kind={kindOf(tx.type, delta)} className="size-[52px]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[27px] leading-[30px] lg:text-[32px] lg:leading-[31px]">
+              {signedPoints(delta)} {amount}
+            </span>
+            <span className={cn(
+                ARCADE_FONTS,
+                "mt-0.5 block text-[15px] leading-5 text-[#6b6380] lg:text-[17px]",
+              )}>
+              {kindLabel(tx.type, delta)}
+            </span>
+          </span>
+          <span className={cn(ARCADE_FONTS, "mt-0.5 flex")}>
+            <Pill tone={tone}>{label}</Pill>
+          </span>
+        </span>
+      }
+      actions={close}
+      onClose={onClose}
+    >
+      {tx.failureReason && (
+        <p className="font-semibold text-[#a51d12]">{tx.failureReason}</p>
+      )}
 
-        {loading && (
-          <div
-            className="flex flex-col gap-2"
-            aria-busy="true"
-            aria-live="polite"
-          >
-            <span className="sr-only">Loading transaction details…</span>
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-5 w-1/2" />
-            <Skeleton className="h-20 w-full" />
-          </div>
-        )}
+      <dl className={cn(LINES, "mt-5 border-b-[1.5px] border-[#ece7f7] lg:mt-6")}>
+        {facts.map(([name, value]) => (
+          <Fact key={name} name={name} value={value} />
+        ))}
+        <Fact name="Numéro" value={`${tx.id.slice(0, 8)}…`} whole={tx.id} />
+      </dl>
 
-        {errorMessage && (
-          <p className="text-sm text-destructive">{errorMessage}</p>
-        )}
-
-        {tx && current && (
-          <div className="flex flex-col gap-4">
-            {/* Headline */}
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-lg font-semibold tabular-nums">
-                  {signedMoney({ ...tx, walletDeltaMinor }, tx.currency)}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {typeLabel(tx.type)}
-                </p>
-              </div>
-              <StatusBadge status={tx.status} />
-            </div>
-
-            {tx.failureReason && (
-              <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {tx.failureReason}
-              </p>
-            )}
-
-            {/* Facts */}
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-              <Fact label="Amount" value={money(tx.grossAmount, tx.currency)} />
-              <Fact
-                label="Fee (total)"
-                value={money(tx.providerFee + tx.platformFee, tx.currency)}
-              />
-              <Fact label="Created" value={formatDateTime(tx.createdAt)} />
-              <Fact label="Completed" value={formatDateTime(tx.completedAt)} />
-              <Fact label="Transaction id" value={shortId(tx.id)} />
-            </dl>
-
-            {/* Ledger legs — the double-entry audit trail */}
-            {current.ledger.length > 0 && (
-              <div>
-                <p className="mb-1 text-xs font-medium text-muted-foreground">
-                  Ledger entries
-                </p>
-                <ul className="divide-y rounded-lg border text-sm">
-                  {current.ledger.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="flex items-center justify-between gap-3 px-3 py-1.5"
-                    >
-                      <span className="truncate font-mono text-xs">
-                        {entry.account}
-                      </span>
-                      <span
-                        className={`shrink-0 tabular-nums ${
-                          entry.amountMinor < 0
-                            ? "text-destructive"
-                            : "text-emerald-600 dark:text-emerald-400"
-                        }`}
-                      >
-                        {money(entry.amountMinor, entry.currency)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        <DialogFooter showCloseButton />
-      </DialogContent>
-    </Dialog>
+      {ledger.length > 0 && (
+        <section>
+          <h3 className="mt-6 text-[15px] font-bold text-[#14102b] lg:text-[17px]">
+            D’où ils viennent, où ils vont
+          </h3>
+          <ul className="mt-2 rounded-[16px] bg-[#f1edfb] px-4 py-1.5 text-[15px] text-[#14102b] lg:text-[17px]">
+            {ledger.map((entry) => (
+              <li key={entry.id} className="flex justify-between gap-4 py-2">
+                <span>{accountLabel(entry, tx.walletId)}</span>
+                <span
+                  className={cn(
+                    "font-bold",
+                    entry.amountMinor < 0 ? "text-[#a51d12]" : "text-[#0b6b3a]",
+                  )}
+                >
+                  {signedPoints(entry.amountMinor)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </FrameCard>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ name, value, whole }: { name: string; value: string; whole?: string }) {
   return (
-    <div>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="truncate font-medium tabular-nums">{value}</dd>
+    <div className="flex justify-between gap-4 py-[7px] text-[15px] leading-[21px] lg:text-[17px] lg:leading-6">
+      <dt>{name}</dt>
+      <dd title={whole} className="text-right font-bold text-[#14102b]">
+        {value}
+      </dd>
     </div>
   );
 }

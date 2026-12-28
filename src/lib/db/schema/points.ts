@@ -40,8 +40,14 @@ export const walletSettings = pgTable(
     /** Currency the two rates are expressed in (display only). */
     currency: text("currency").notNull().default("BIF"),
 
-    /** Points credited per ONE major unit of `currency`. */
+    /**
+     * The old purchase rate, points per ONE major unit. Kept as it was,
+     * no longer read nor written: `buy_minor_per_point` replaces it.
+     */
     buyPointsPerUnit: integer("buy_points_per_unit").notNull().default(100),
+
+    /** `currency` minor units ONE point costs. Null: no price chosen yet. */
+    buyMinorPerPoint: integer("buy_minor_per_point"),
 
     /** `currency` minor units paid per ONE point on withdrawal. */
     sellMinorPerPoint: integer("sell_minor_per_point").notNull().default(10),
@@ -79,6 +85,10 @@ export const walletSettings = pgTable(
       sql`${table.buyPointsPerUnit} > 0 and ${table.buyPointsPerUnit} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
     ),
     check(
+      "wallet_settings_buy_price_valid",
+      sql`${table.buyMinorPerPoint} > 0 and ${table.buyMinorPerPoint} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
+    ),
+    check(
       "wallet_settings_sell_rate_valid",
       sql`${table.sellMinorPerPoint} > 0 and ${table.sellMinorPerPoint} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
     ),
@@ -110,6 +120,13 @@ export const withdrawalRequests = pgTable(
     /** Points requested — debited at creation. */
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: text("currency").notNull().default("PTS"),
+
+    /**
+     * What the user receives, fixed when the request is sent: a new tariff
+     * never changes it. Null on the requests older than these columns.
+     */
+    payoutMinor: bigint("payout_minor", { mode: "number" }),
+    payoutCurrency: text("payout_currency"),
 
     status: text("status").notNull().default("pending"),
 
@@ -154,6 +171,10 @@ export const withdrawalRequests = pgTable(
     check(
       "withdrawal_requests_currency_format",
       sql`char_length(${table.currency}) = 3`,
+    ),
+    check(
+      "withdrawal_requests_payout_valid",
+      sql`(${table.payoutMinor} is null and ${table.payoutCurrency} is null) or (${table.payoutMinor} is not null and ${table.payoutCurrency} is not null and ${table.payoutMinor} > 0 and char_length(${table.payoutCurrency}) = 3)`,
     ),
     check(
       "withdrawal_requests_status_valid",

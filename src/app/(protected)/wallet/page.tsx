@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import ArcadeShell from "@/components/arcade-shell";
 import { auth } from "@/lib/auth";
 import { getCurrency } from "@/lib/wallet/currencies";
 import { POINTS_CURRENCY, isWithdrawalRequestStatus } from "@/lib/wallet/points-types";
@@ -11,6 +13,8 @@ import {
 import { getWalletSettings } from "@/lib/wallet/settings";
 import { listWithdrawalRequestsForUser } from "@/lib/wallet/withdrawal-requests";
 import WalletPageClient from "./wallet-page-client";
+
+export const metadata: Metadata = { title: "Tes points" };
 
 /**
  * Points page — server shell: session check (belt-and-braces on top of
@@ -29,41 +33,45 @@ export default async function WalletPage() {
     getWalletOverview(session.user.id),
     getWalletSettings(),
     listWithdrawalRequestsForUser(session.user.id),
-    listTransactionsForUser(session.user.id, { page: 1, pageSize: 20 }),
+    listTransactionsForUser(session.user.id, { page: 1, pageSize: 6 }),
   ]);
 
   return (
-    <WalletPageClient
-      initialOverview={{
-        wallet: overview.wallet,
-        balanceMinor: overview.balanceMinor,
-        currency: getCurrency(overview.wallet.currency),
-      }}
-      initialSettings={{
-        pointsCurrency: POINTS_CURRENCY,
-        currency: settings.currency,
-        buyPointsPerUnit: settings.buyPointsPerUnit,
-        sellMinorPerPoint: settings.sellMinorPerPoint,
-        minWithdrawalPoints: settings.minWithdrawalPoints,
-        minStakePoints: settings.minStakePoints,
-        maxStakePoints: settings.maxStakePoints,
-        contactInstructions: settings.contactInstructions,
-      }}
-      initialWithdrawals={withdrawals.map((request) => ({
-        id: request.id,
-        amountMinor: request.amountMinor,
-        currency: request.currency,
-        status: isWithdrawalRequestStatus(request.status)
-          ? request.status
-          : "pending",
-        userNote: request.userNote,
-        adminNote: request.adminNote,
-        createdAt: request.createdAt,
-        updatedAt: request.updatedAt,
-        decidedAt: request.decidedAt,
-        paidAt: request.paidAt,
-      }))}
-      initialTransactions={transactions}
-    />
+    <ArcadeShell>
+      <WalletPageClient
+        initialOverview={{
+          wallet: overview.wallet,
+          balanceMinor: overview.balanceMinor,
+          currency: getCurrency(overview.wallet.currency),
+        }}
+        initialSettings={{
+          pointsCurrency: POINTS_CURRENCY,
+          currency: settings.currency,
+          buyMinorPerPoint: settings.buyMinorPerPoint,
+          sellMinorPerPoint: settings.sellMinorPerPoint,
+          minWithdrawalPoints: settings.minWithdrawalPoints,
+          minStakePoints: settings.minStakePoints,
+          maxStakePoints: settings.maxStakePoints,
+          contactInstructions: settings.contactInstructions,
+        }}
+        initialWithdrawals={withdrawals.map((request) => ({
+          id: request.id,
+          amountMinor: request.amountMinor,
+          currency: request.currency,
+        payoutMinor: request.payoutMinor,
+        payoutCurrency: request.payoutCurrency,
+          status: isWithdrawalRequestStatus(request.status)
+            ? request.status
+            : "pending",
+          userNote: request.userNote,
+          adminNote: request.adminNote,
+          createdAt: request.createdAt,
+          updatedAt: request.updatedAt,
+          decidedAt: request.decidedAt,
+          paidAt: request.paidAt,
+        }))}
+        initialTransactions={transactions}
+      />
+    </ArcadeShell>
   );
 }

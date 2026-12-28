@@ -1,106 +1,183 @@
-"use client";
-
-import type { ComponentProps } from "react";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
+import { FOCUS } from "@/components/arcade-styles";
 import { WalletApiError } from "@/lib/wallet/api-client";
-import { formatMoney } from "@/lib/wallet/money";
+import type { WalletErrorCode } from "@/lib/wallet/errors";
+import { cn } from "cn";
 
-type BadgeVariant = ComponentProps<typeof Badge>["variant"];
+export const LILITA = "font-(family-name:--font-lilita)";
+export const CARD =
+  "rounded-[24px] bg-[#fffdf7] px-5 text-[#14102b] shadow-[0_10px_26px_#14102b80] lg:rounded-[28px] lg:px-9";
+export const CARD_TITLE = cn(LILITA, "text-[25px] leading-none lg:text-[34px]");
+export const LINES = "divide-y-[1.5px] divide-[#ece7f7]";
+export const FIELD =
+  "w-full rounded-[14px] border-[2.5px] border-[#d5cee9] bg-white px-4 text-[#14102b] outline-none placeholder:text-[#a59dbd] focus-visible:border-[#5b3fd0] aria-invalid:border-[#d8382a] lg:rounded-[16px]";
+export const BUTTON_MAUVE =
+  "flex cursor-pointer items-center justify-center rounded-[18px] bg-[#ece7f7] font-bold whitespace-nowrap text-[#14102b] shadow-[0_4px_0_#c4bbe0] transition-transform active:translate-y-0.5 motion-reduce:transition-none";
+/** The dark round buttons: refresh, previous, next. */
+export const BUTTON_ROUND = cn(
+  "grid shrink-0 cursor-pointer place-items-center rounded-full border border-white/20 bg-[#191338] transition-colors hover:bg-[#2b2158] disabled:cursor-not-allowed motion-reduce:transition-none",
+  FOCUS,
+);
 
-/**
- * One toast path for every wallet failure: the server's user-facing
- * message (never an internal one — errors.ts guarantees that) with a
- * special case for rate limits so the wording stays honest.
- */
-export function showWalletError(error: unknown): void {
+/** The French space between thousands is too thin for these fonts. */
+export const wide = (text: string) => text.replaceAll("\u202f", "\u00a0");
+
+export const count = (value: number) => wide(value.toLocaleString("fr-FR"));
+
+export const points = (value: number) =>
+  `${count(value)} ${Math.abs(value) < 2 ? "point" : "points"}`;
+
+/** « +1 000 », « −50 » : the sign comes from what really moved in the wallet. */
+export function signedPoints(delta: number): string {
+  if (delta === 0) return "0";
+  return `${delta > 0 ? "+" : "−"}${count(Math.abs(delta))}`;
+}
+
+const ERRORS: Partial<Record<WalletErrorCode, string>> = {
+  unauthorized: "Tu n’es plus connecté. Reconnecte-toi.",
+  forbidden: "Tu n’as pas le droit de faire ça.",
+  not_found: "Ce mouvement est introuvable.",
+  validation: "Ces informations ne vont pas. Vérifie-les.",
+  idempotency_conflict: "Cette demande est déjà partie.",
+  insufficient_funds: "Tu n’as pas assez de points.",
+  invalid_state: "Ce n’est pas possible pour le moment.",
+  rate_limited: "Trop de demandes. Attends un peu, puis réessaie.",
+};
+
+/** The messages of the server are in English: only their code is used. */
+export function errorText(error: unknown): string {
   if (error instanceof WalletApiError) {
-    if (error.code === "rate_limited") {
-      toast.error("Too many requests — wait a moment and try again.");
-      return;
-    }
-    toast.error(error.message);
-    return;
+    if (error.status === 0) return "Pas de réseau. Vérifie ta connexion.";
+    const minimum = error.details?.minWithdrawalPoints;
+    if (typeof minimum === "number") return `Le minimum est ${points(minimum)}.`;
+    const text = ERRORS[error.code];
+    if (text) return text;
   }
-  toast.error("Something went wrong. Please try again.");
+  return "Ça n’a pas marché. Réessaie.";
 }
 
-/** Exact integer formatting with locale grouping + currency code. */
-export function money(minor: number, currency: string): string {
-  try {
-    return formatMoney(minor, currency);
-  } catch {
-    return `${minor} ${currency}`;
-  }
+export function showWalletError(error: unknown): void {
+  toast.error(errorText(error));
 }
 
-/**
- * Signed display amount. Direction is read from the wallet's own
- * ledger delta when the row carries one (a `payout` or a stake
- * `refund` credit the wallet; a deposit `refund` debits it), so the
- * sign never has to be guessed from the type. Legacy rows without a
- * delta fall back to the old type rule.
- */
-export function signedMoney(
-  tx: { type: string; grossAmount: number; walletDeltaMinor?: number },
-  currency: string,
-): string {
-  const delta =
-    typeof tx.walletDeltaMinor === "number"
-      ? tx.walletDeltaMinor
-      : tx.type === "deposit"
-        ? tx.grossAmount
-        : -tx.grossAmount;
-  if (delta === 0) return money(tx.grossAmount, currency);
-  return `${delta > 0 ? "+" : "−"}${money(Math.abs(delta), currency)}`;
-}
+type Tone = "wait" | "good" | "bad" | "plain";
 
-const STATUS_META: Record<string, { label: string; variant: BadgeVariant }> = {
-  created: { label: "Created", variant: "outline" },
-  pending: { label: "Pending", variant: "secondary" },
-  processing: { label: "Processing", variant: "secondary" },
-  succeeded: { label: "Succeeded", variant: "default" },
-  failed: { label: "Failed", variant: "destructive" },
-  cancelled: { label: "Cancelled", variant: "outline" },
-  expired: { label: "Expired", variant: "outline" },
-  refunded: { label: "Refunded", variant: "outline" },
-  reversed: { label: "Reversed", variant: "outline" },
+const TONES: Record<Tone, string> = {
+  wait: "bg-[#fff0bf] text-[#6b4700]",
+  good: "bg-[#e2f5ea] text-[#0b6b3a]",
+  bad: "bg-[#fde8e5] text-[#a51d12]",
+  plain: "bg-[#e0d9fa] text-[#432a9c]",
 };
 
-export function StatusBadge({ status }: { status: string }): React.JSX.Element {
-  const meta = STATUS_META[status] ?? {
-    label: status,
-    variant: "outline" as BadgeVariant,
-  };
-  return <Badge variant={meta.variant}>{meta.label}</Badge>;
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  deposit: "Deposit",
-  withdrawal: "Withdrawal",
-  payment: "Payment",
-  refund: "Refund",
-  reversal: "Reversal",
-  stake: "Stake",
-  payout: "Payout",
-  adjustment: "Adjustment",
+/** The same without the pill, on a phone. */
+export const TONE_TEXT: Record<Tone, string> = {
+  wait: "text-[#6b4700]",
+  good: "text-[#0b7a41]",
+  bad: "text-[#a51d12]",
+  plain: "text-[#432a9c]",
 };
 
-export function typeLabel(type: string): string {
-  return TYPE_LABELS[type] ?? type;
+export function Pill({ tone, children }: { tone: Tone; children: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-block w-fit rounded-full px-3 py-0.5 text-[13px] leading-5 font-bold whitespace-nowrap lg:px-3.5 lg:py-1 lg:text-[15px]",
+        TONES[tone],
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
-export function formatDateTime(
-  value: Date | string | null | undefined,
-): string {
+export const STATUSES: Record<string, { label: string; tone: Tone }> = {
+  created: { label: "Créé", tone: "wait" },
+  pending: { label: "En attente", tone: "wait" },
+  processing: { label: "En cours", tone: "wait" },
+  succeeded: { label: "Réussi", tone: "good" },
+  failed: { label: "Échoué", tone: "bad" },
+  cancelled: { label: "Annulé", tone: "plain" },
+  expired: { label: "Expiré", tone: "plain" },
+  refunded: { label: "Rendu", tone: "plain" },
+  reversed: { label: "Repris", tone: "plain" },
+};
+
+export const statusOf = (status: string) =>
+  STATUSES[status] ?? { label: status, tone: "plain" as const };
+
+/** The kinds offered in the filter. */
+export const TYPES: Record<string, string> = {
+  deposit: "Points ajoutés",
+  withdrawal: "Retrait",
+  stake: "Mise",
+  payout: "Gain",
+  refund: "Points rendus",
+  adjustment: "Ajustement",
+};
+
+/** What the player bought is written by an administrator, as an adjustment. */
+export function kindOf(type: string, delta: number): string {
+  return type === "adjustment" && delta > 0 ? "deposit" : type;
+}
+
+export function kindLabel(type: string, delta: number): string {
+  const old: Record<string, string> = { payment: "Paiement", reversal: "Reprise" };
+  const kind = kindOf(type, delta);
+  return TYPES[kind] ?? old[kind] ?? kind;
+}
+
+/** « 28 déc., 09:12 », with the year when it is another one. */
+export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "—";
-  return new Intl.DateTimeFormat("en", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  const date = new Date(value);
+  return new Intl.DateTimeFormat("fr-FR", {
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+    .format(date)
+    .replace(" à ", ", ");
 }
 
-export function shortId(id: string): string {
-  return id.length > 12 ? `${id.slice(0, 8)}…` : id;
+export const formatDay = (value: Date | string) =>
+  new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short" }).format(
+    new Date(value),
+  );
+
+const DOOR =
+  "M5 20V5.5A1.5 1.5 0 0 1 6.5 4h11A1.5 1.5 0 0 1 19 5.5V20M2.5 20h19M15 11.5v1.5";
+
+const KINDS: Record<string, { color: string; path: string }> = {
+  payout: { color: "bg-[#12a35a]", path: "M12 19V5M6 11l6-6 6 6" },
+  stake: { color: "bg-[#5b3fd0]", path: "M12 5v14M6 13l6 6 6-6" },
+  withdrawal: { color: "bg-[#fb7a1c]", path: DOOR },
+  deposit: { color: "bg-[#c98a05]", path: "M12 5v14M5 12h14" },
+  refund: { color: "bg-[#1f7fe0]", path: "M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5" },
+};
+const OTHER = { color: "bg-[#6b6380]", path: "M5 9h14M5 15h14" };
+
+/** The round picture of a movement. */
+export function KindIcon({ kind, className }: { kind: string; className?: string }) {
+  const { color, path } = KINDS[kind] ?? OTHER;
+  return (
+    <span
+      className={cn("grid shrink-0 place-items-center rounded-full text-white", color, className)}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="size-[52%]"
+      >
+        <path d={path} />
+      </svg>
+    </span>
+  );
 }
