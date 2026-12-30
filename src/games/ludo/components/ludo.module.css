@@ -270,6 +270,11 @@
   touch-action: manipulation;
   transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
 }
+/* Drawings that take the place of the words on a small phone */
+.lancer svg,
+.choix svg {
+  display: none;
+}
 .lancer:hover {
   filter: brightness(1.05);
 }
@@ -623,7 +628,7 @@
 }
 
 /* A phone with the chat open: the die and what can be done on one line */
-@container (max-width: 639px) and (max-height: 440px) {
+@container (max-width: 479px) and (max-height: 440px) {
   .table,
   .grande {
     --reste: 168px;
@@ -657,7 +662,7 @@
 /* --- Computer, or a phone lying down: the cards beside the board, the die in the card
    of who plays. With a side panel open it may be too narrow: then as on a phone. ----- */
 
-@container (min-width: 1000px) or ((min-width: 640px) and (max-height: 440px)) {
+@container (min-width: 1000px) or ((min-width: 480px) and (max-height: 440px)) {
   .table {
     --carte: 204px;
     --u: min(calc((100cqw - 456px) / var(--l)), calc((100cqh - 48px) / var(--h)));
@@ -1016,7 +1021,7 @@
   }
 }
 /* A phone lying down */
-@container (min-width: 640px) and (max-height: 440px) {
+@container (min-width: 480px) and (max-height: 440px) {
   .table,
   .grande {
     --carte: 190px;
@@ -1122,7 +1127,7 @@
   --cx: 11.32;
   --cy: 10.1244;
 }
-@container not ((min-width: 1000px) or ((min-width: 640px) and (max-height: 440px))) {
+@container not ((min-width: 1000px) or ((min-width: 480px) and (max-height: 440px))) {
   .huit {
     --reste: 343px;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1169,7 +1174,7 @@
     --reste: 136px;
   }
 }
-@container (max-width: 639px) and (max-height: 440px) {
+@container (max-width: 479px) and (max-height: 440px) {
   .huit {
     --reste: 186px;
   }
@@ -1177,7 +1182,7 @@
     --reste: 136px;
   }
 }
-@container ((max-height: 640px) and (max-width: 999px) and (min-height: 441px)) or ((max-width: 639px) and (max-height: 440px)) {
+@container ((max-height: 640px) and (max-width: 999px) and (min-height: 441px)) or ((max-width: 479px) and (max-height: 440px)) {
   .huit .joueur {
     --visage: 30px;
     --rond: 3px;
@@ -1199,7 +1204,7 @@
     min-height: 54px;
   }
 }
-@container (min-width: 1000px) or ((min-width: 640px) and (max-height: 440px)) {
+@container (min-width: 1000px) or ((min-width: 480px) and (max-height: 440px)) {
   .huit {
     grid-template-rows: repeat(4, auto);
     grid-template-areas: "hg p hd" "g2 p d1" "g1 p d2" "bg p bd";
@@ -1214,7 +1219,7 @@
     display: none;
   }
 }
-@container (min-width: 640px) and (max-height: 440px) {
+@container (min-width: 480px) and (max-height: 440px) {
   .huit .joueur {
     padding: 3px 6px;
   }
@@ -1223,5 +1228,297 @@
 @container (min-width: 1000px) and (max-width: 1279px) {
   .huit .niveau {
     display: none;
+  }
+}
+
+/* --- The smaller the phone, the fewer the words ----------------------------------------
+   Low: the names stay, the die and what can be done are on one line. Very small:
+   only faces, bars and drawings. What is hidden is still read out, and the board
+   takes the room.                                                                    */
+
+@container (max-width: 479px) and (max-height: 640px) {
+  .table {
+    --reste: 174px;
+  }
+  .huit {
+    --reste: 188px;
+  }
+  .attente,
+  .grande.attente {
+    --reste: 118px;
+  }
+  .huit.attente {
+    --reste: 136px;
+  }
+  .joueur .nom small {
+    display: none;
+  }
+  .sous {
+    flex-wrap: nowrap;
+    min-height: 50px;
+    padding: 0 5px;
+  }
+  .sous .de {
+    width: 46px;
+    height: 46px;
+  }
+  .sous .mot:not(:last-child) {
+    display: none;
+  }
+  .sous .lancer,
+  .sous .choix {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .sous .choix {
+    gap: 4px;
+  }
+  .sous .choix img {
+    display: none;
+  }
+  .lancer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .lancer svg {
+    display: block;
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* Words out: a very small phone, or a narrow one lying down */
+@container ((max-width: 479px) and ((max-height: 540px) or (max-width: 340px))) or ((min-width: 480px) and (max-width: 719px) and (max-height: 440px)) {
+  .joueur .nom,
+  .lancer span,
+  .choix button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table .mot {
+    display: none;
+  }
+  .sous {
+    justify-content: center;
+  }
+  .lancer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lancer svg {
+    display: block;
+    width: 32px;
+    height: 32px;
+  }
+  .table .choix img {
+    display: none;
+  }
+  .table .choix button {
+    flex-flow: row nowrap;
+    justify-content: center;
+    gap: 3px;
+    padding: 2px;
+  }
+  .choix svg {
+    display: block;
+    flex: none;
+    width: 21px;
+    height: 21px;
+  }
+}
+@container (max-width: 479px) and ((max-height: 540px) or (max-width: 340px)) {
+  .table {
+    --reste: 148px;
+    gap: 4px;
+    padding: 4px 5px;
+  }
+  .attente,
+  .grande.attente,
+  .huit.attente {
+    --reste: 96px;
+  }
+  .table .joueur {
+    --visage: 32px;
+    --rond: 3px;
+    --camp: 18px;
+    --camp-x: -6px;
+    --seul: 25px;
+    --seul-x: 3px;
+    --seul-y: 0px;
+    min-height: 0;
+    padding: 3px 10px 3px 4px;
+    border-radius: 20px;
+  }
+  .table .libre {
+    min-height: 38px;
+  }
+  .table .chrono {
+    position: absolute;
+    top: -8px;
+    right: 0;
+    min-width: 28px;
+    padding: 3px 4px;
+    font-size: 14px;
+  }
+  /* The way made, next to the face */
+  .joueur {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .libre {
+    justify-content: center;
+  }
+  .joueur .suivi {
+    display: block;
+    flex: 1;
+    min-width: 0;
+  }
+  .arrives {
+    display: none;
+  }
+  .avance {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #ffffff2e;
+  }
+  .avance i {
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--jaune);
+  }
+  .tour .avance {
+    background: #14102b2e;
+  }
+  .tour .avance i {
+    background: var(--encre);
+  }
+  .huit .joueur {
+    justify-content: center;
+    padding: 3px;
+  }
+  .huit .joueur .suivi {
+    display: none;
+  }
+}
+/* Two or four players: the die goes between the two cards under the board */
+@container (max-width: 479px) and (max-height: 540px) {
+  .table:not(.grande) {
+    --reste: 110px;
+    grid-template-columns: 42px minmax(0, 1fr) minmax(0, 1fr) 42px;
+    grid-template-areas: "hg hg hd hd" "p p p p" "bg a a bd";
+  }
+  .table:not(.grande).attente {
+    --reste: 96px;
+  }
+  .table:not(.grande):not(.attente) [data-bas] {
+    align-self: center;
+    justify-content: center;
+    padding: 5px;
+  }
+  .table:not(.grande):not(.attente) [data-bas] .suivi {
+    display: none;
+  }
+  .table.attente:not(.grande) {
+    grid-template-areas: "hg hg hd hd" "p p p p" "bg bg bd bd";
+  }
+  .table:not(.grande) .sous {
+    gap: 6px;
+    padding: 0;
+  }
+  .table:not(.grande) .sous .choix button {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+@container (min-width: 480px) and (max-width: 719px) and (max-height: 440px) {
+  .table,
+  .grande {
+    --carte: 104px;
+    --u: min(calc((100cqw - 248px) / var(--l)), calc((100cqh - 24px) / var(--h)));
+  }
+  .joueur .action,
+  .grande .joueur .action {
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+  }
+  .joueur .lancer,
+  .grande .joueur .lancer {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0 0 3px;
+    padding: 0;
+  }
+  .joueur .choix button,
+  .grande .joueur .choix button {
+    flex: 1 0 38%;
+    min-height: 36px;
+  }
+  .huit .joueur {
+    --visage: 28px;
+    --rond: 3px;
+    --seul: 22px;
+    --seul-x: 3px;
+  }
+  .grande .joueur .action {
+    margin-top: 3px;
+  }
+  .huit .joueur .de {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+  }
+  .huit .joueur .lancer {
+    min-height: 34px;
+  }
+  .huit .joueur .choix {
+    padding: 0;
+  }
+  .huit .joueur .choix button {
+    min-height: 24px;
+  }
+}
+/* No room for the title next to the buttons */
+@media (max-width: 319px) {
+  .jeu > header > h1[class] {
+    font-size: 0;
+  }
+}
+/* A narrow phone lying down: the voice at the top, between the buttons */
+@media (min-width: 480px) and (max-width: 719px) and (max-height: 500px) {
+  .jeu > header > h1[class],
+  .jeu > header > button:first-child > span {
+    display: none;
+  }
+  .jeu > header > button:first-child {
+    margin-right: auto;
+    padding: 0;
+  }
+  .jeu > div:has(> [aria-label="Micro et chat"]) {
+    position: absolute;
+    top: 6px;
+    left: 64px;
+    margin: 0;
+    padding: 3px 6px;
+    transform: none;
+  }
+  .jeu > div > [aria-label="Micro et chat"] {
+    gap: 4px;
+  }
+  .jeu > div > [aria-label="Micro et chat"] > button {
+    width: 36px;
+    height: 36px;
   }
 }

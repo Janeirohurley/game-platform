@@ -75,7 +75,7 @@ export function LudoFrame({
             ),
         )}
         {free.map((place) => (
-          <p key={place} style={at(place)} className={cn(styles.joueur, styles.libre)}>
+          <p key={place} style={at(place)} data-bas={place[0] === "b" || undefined} className={cn(styles.joueur, styles.libre)}>
             Place libre
           </p>
         ))}
@@ -108,6 +108,7 @@ function PlayerCard({
       aria-current={active || undefined}
       style={at(place)}
       data-joueur={color}
+      data-bas={place[0] === "b" || undefined}
       className={cn(
         styles.joueur,
         active && styles.tour,

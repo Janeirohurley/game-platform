@@ -284,7 +284,7 @@ export function SmallButton({
         onClick();
       }}
       className={cn(
-        "pointer-events-auto min-h-11 shrink-0 cursor-pointer rounded-2xl bg-white px-4 font-semibold text-[#14102b] shadow-[0_3px_10px_#14102b66] transition-colors hover:bg-[#ffeeb0] disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none",
+        "pointer-events-auto min-h-11 shrink-0 cursor-pointer rounded-2xl bg-white px-4 font-semibold text-[#14102b] shadow-[0_3px_10px_#14102b66] max-[359px]:px-3 max-[359px]:text-[15px] transition-colors hover:bg-[#ffeeb0] disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none",
         FOCUS,
       )}
     >
@@ -344,7 +344,7 @@ export function BigButton({
       className={cn(
         BUTTON,
         BUTTON_YELLOW,
-        "pointer-events-auto mb-1.5 h-[54px] w-full max-w-[380px] cursor-pointer px-6 text-[24px] disabled:cursor-default disabled:opacity-60",
+        "pointer-events-auto mb-1.5 h-[54px] w-full max-w-[380px] cursor-pointer px-6 text-[24px] max-[359px]:px-3 max-[359px]:text-[18px] disabled:cursor-default disabled:opacity-60",
       )}
     >
       {children}
