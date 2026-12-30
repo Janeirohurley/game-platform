@@ -120,8 +120,8 @@ async function main() {
         // Streak placeholders like the ingestion route: re-read inside
         // the transaction.
         participants: [
-            { userId: alice, gameId: "ludo", outcome: "win", seat: 0, durationSeconds: 600, playerCount: 2, currentStreak: 0, bestStreak: 0 },
-            { userId: bob, gameId: "ludo", outcome: "loss", seat: 1, durationSeconds: 600, playerCount: 2, currentStreak: 0, bestStreak: 0 },
+            { userId: alice, gameId: "ludo", outcome: "win", seat: 0, durationSeconds: 600, playerCount: 2 },
+            { userId: bob, gameId: "ludo", outcome: "loss", seat: 1, durationSeconds: 600, playerCount: 2 },
         ],
     });
 
@@ -161,8 +161,8 @@ async function main() {
         // Streak placeholders like the ingestion route: re-read inside
         // the transaction.
         participants: [
-            { userId: alice, gameId: "ludo", outcome: "win", seat: 0, durationSeconds: 600, playerCount: 2, currentStreak: 0, bestStreak: 0 },
-            { userId: bob, gameId: "ludo", outcome: "loss", seat: 1, durationSeconds: 600, playerCount: 2, currentStreak: 0, bestStreak: 0 },
+            { userId: alice, gameId: "ludo", outcome: "win", seat: 0, durationSeconds: 600, playerCount: 2 },
+            { userId: bob, gameId: "ludo", outcome: "loss", seat: 1, durationSeconds: 600, playerCount: 2 },
         ],
     });
     const afterReplay = (
@@ -180,8 +180,8 @@ async function main() {
             gameId: "ludo",
             roomId: `verify-${runId}-m${i}`,
             participants: [
-                { userId: alice, gameId: "ludo", outcome: "loss", seat: 0, durationSeconds: 300, playerCount: 2, currentStreak: 0, bestStreak: 0 },
-                { userId: bob, gameId: "ludo", outcome: "win", seat: 1, durationSeconds: 300, playerCount: 2, currentStreak: 0, bestStreak: 0 },
+                { userId: alice, gameId: "ludo", outcome: "loss", seat: 0, durationSeconds: 300, playerCount: 2 },
+                { userId: bob, gameId: "ludo", outcome: "win", seat: 1, durationSeconds: 300, playerCount: 2 },
             ],
         });
     }

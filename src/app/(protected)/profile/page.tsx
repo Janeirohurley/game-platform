@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -5,6 +6,8 @@ import { auth } from "@/lib/auth";
 import { ensureProfileForUser } from "@/lib/profile/queries";
 import { readPublicGamerProfile } from "@/lib/profile/read-model";
 import ProfilePageClient from "./profile-page-client";
+
+export const metadata: Metadata = { title: "Ton profil" };
 
 /**
  * Owner profile page — the gamer profile with edit + security tabs.

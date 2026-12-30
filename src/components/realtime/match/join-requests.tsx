@@ -4,9 +4,6 @@ import { FOCUS } from "@/components/arcade-styles";
 import type { LobbyPendingRequestView } from "@/lib/realtime/types";
 import { cn } from "cn";
 
-/** More would push the board away; the next ones show up as these leave. */
-const SHOWN = 2;
-
 const BUTTON = cn(
   FOCUS,
   "min-h-11 cursor-pointer rounded-xl px-3 font-bold disabled:cursor-default disabled:opacity-50 outline-[#5b3fd0] focus-visible:outline-[#5b3fd0] focus-visible:outline-offset-1",
@@ -15,23 +12,26 @@ const BUTTON = cn(
 /** « Aline veut jouer »: in the announcement zone of the host. */
 export function JoinRequests({
   requests,
+  shown,
   full,
   onAnswer,
 }: {
   requests: LobbyPendingRequestView[];
+  /** More would push the board away; the next ones show up as these leave. */
+  shown: number;
   full: boolean;
   onAnswer: (request: LobbyPendingRequestView, accepted: boolean) => void;
 }) {
   const waiting = [...requests].sort((a, b) => a.requestedAt - b.requestedAt);
   if (waiting.length === 0) return null;
-  const more = waiting.length - SHOWN;
+  const more = waiting.length - shown;
 
   return (
     <ul
       aria-label="Demandes pour jouer"
       className="pointer-events-auto flex w-full max-w-[460px] flex-col gap-1.5"
     >
-      {waiting.slice(0, SHOWN).map((request) => (
+      {waiting.slice(0, shown).map((request) => (
         <li
           key={request.userId}
           className="flex items-center gap-2 rounded-2xl bg-[#fffdf7] p-1.5 pl-4 text-[#14102b] shadow-[0_3px_10px_#14102b66]"

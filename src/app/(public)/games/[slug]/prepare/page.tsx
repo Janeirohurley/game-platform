@@ -7,16 +7,18 @@ import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 
 import ArcadeShell from "@/components/arcade-shell";
 import { FOCUS } from "@/components/arcade-styles";
+import { SeatBanner } from "@/components/seat-banner";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { auth } from "@/lib/auth";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { getPaidRules } from "@/lib/wallet/paid-rules";
 import { hasSetup, waysOf } from "@/lib/games/setup";
 import { cn } from "cn";
 import { PrepareGame } from "./prepare-game";
 
 interface PreparePageProps {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ mode?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export async function generateMetadata({
@@ -42,12 +44,17 @@ export default async function PreparePage({
     );
   }
 
-  const { mode } = await searchParams;
-  const session = await auth.api.getSession({ headers: await headers() });
+  const { mode, monnaie, prix } = await searchParams;
+  const [session, paid] = await Promise.all([
+    auth.api.getSession({ headers: await headers() }),
+    getPaidRules(),
+  ]);
 
   return (
     <ArcadeShell
       header={
+        <>
+        <SeatBanner />
         <header className="mx-auto flex h-14 w-full max-w-[1520px] shrink-0 items-center justify-end px-4 lg:h-[72px] lg:justify-start lg:px-10 xl:px-16">
           <Link
             href="/games"
@@ -60,12 +67,15 @@ export default async function PreparePage({
             Changer de jeu
           </Link>
         </header>
+        </>
       }
     >
       {open ? (
         <PrepareGame
           game={game}
           signedIn={Boolean(session)}
+          paid={paid}
+          asked={{ money: String(monnaie ?? ""), price: String(prix ?? "") }}
           askedWay={ways.find(({ id }) => id === mode)?.id}
         />
       ) : (

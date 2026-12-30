@@ -17,6 +17,7 @@ describe("kindLabel", () => {
     expect(kindLabel("adjustment", 500)).toBe("Points ajoutés");
     expect(kindLabel("adjustment", -500)).toBe("Ajustement");
     expect(kindLabel("refund", 500)).toBe("Points rendus");
+    expect(kindLabel("adjustment", 500, { referralId: "1" })).toBe("Parrainage");
   });
 });
 

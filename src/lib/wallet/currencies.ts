@@ -27,12 +27,8 @@ export const CURRENCIES = {
   NGN: { code: "NGN", exponent: 2, name: "Nigerian naira" },
   ZAR: { code: "ZAR", exponent: 2, name: "South African rand" },
   /**
-   * JET — internal play-money token backing game stakes (mises). It is NOT
-   * an ISO-4217 currency and has NO payment provider: there is therefore no
-   * rail to deposit or withdraw it, which is exactly the point — stakes in
-   * JET carry no real-money exposure. It is always passed EXPLICITLY by the
-   * caller (never chosen by default). A real-money stake would be a separate
-   * asset with its own deposit/withdrawal surface (see docs/wallet-mises-jeux.md).
+   * JET — the free tokens of the first versions. Nothing uses them any more:
+   * the code only stays so that the old lines of the ledger remain readable.
    */
   JET: { code: "JET", exponent: 0, name: "Game token" },
   /**
@@ -50,6 +46,12 @@ export type CurrencyCode = keyof typeof CURRENCIES;
 export const SUPPORTED_CURRENCY_CODES = Object.keys(
   CURRENCIES,
 ) as CurrencyCode[];
+
+/** The old tokens, left out of every list. */
+export const OLD_TOKENS: CurrencyCode = "JET";
+
+/** Real money only: what a point can be bought and paid out in. */
+export const MONEY_CODES = SUPPORTED_CURRENCY_CODES.filter((code) => code !== "PTS" && code !== OLD_TOKENS);
 
 /**
  * Default wallet currency. Overridable per deployment via

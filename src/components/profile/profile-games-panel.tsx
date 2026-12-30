@@ -1,45 +1,55 @@
-"use client";
+import { count, LILITA, LINES } from "@/components/wallet/wallet-shared";
+import type { PublicGamerProfileView } from "@/lib/profile/read-model";
+import { cn } from "cn";
+import { CARD, Empty, GAME_PICTURES, plural, TITLE } from "./profile-shared";
 
-import type { PublicGameStatsView } from "@/lib/profile/read-model";
-
-/**
- * Per-game panel — one row per game from game_stats, no per-game
- * special cases anywhere. A game the player never touched simply has
- * no row; the panel says so without inventing anything.
- */
-export function ProfileGamesPanel({ games }: { games: PublicGameStatsView[] }) {
+/** One line per game already played online. */
+export function ProfileGamesPanel({
+  data,
+  className,
+}: {
+  data: PublicGamerProfileView;
+  className?: string;
+}) {
   return (
-    <section
-      aria-label="Statistiques par jeu"
-      className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-white/10 dark:bg-white/[0.025]"
-    >
-      <h2 className="text-xs uppercase tracking-[0.16em] text-slate-400 dark:text-white/30">
-        Jeux
-      </h2>
+    <section className={cn(CARD, "pt-[18px] pb-3 lg:px-7 lg:pt-[23px] lg:pb-[17px]", className)}>
+      <div className="flex items-baseline justify-between">
+        <h2 className={TITLE}>{data.isOwner ? "Mes jeux" : "Ses jeux"}</h2>
+        {data.games.length > 0 && (
+          <p className="text-sm font-semibold text-[#6b6380] lg:text-base">Cote</p>
+        )}
+      </div>
 
-      {games.length === 0 ? (
-        <p className="mt-4 text-sm leading-6 text-slate-500 dark:text-white/40">
-          Aucune partie en ligne jouée pour l&apos;instant. Les statistiques
-          arrivent dès la première partie terminée.
-        </p>
+      {data.games.length === 0 ? (
+        <Empty>
+          Aucune partie en ligne pour le moment. Les jeux arrivent ici dès la première
+          partie finie.
+        </Empty>
       ) : (
-        <ul className="mt-4 divide-y divide-slate-100 dark:divide-white/[0.06]">
-          {games.map((game) => (
+        <ul className={cn(LINES, "mt-2.5 lg:mt-[13px]")}>
+          {data.games.map((game) => (
             <li
               key={game.gameId}
-              className="flex items-center justify-between gap-4 py-3.5"
+              className="flex min-h-[62px] items-center gap-3 py-1.5 lg:min-h-[68px] lg:gap-3.5"
             >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">{game.title}</p>
-                <p className="mt-0.5 text-xs tabular-nums text-slate-500 dark:text-white/40">
-                  {game.gamesPlayed} partie{game.gamesPlayed > 1 ? "s" : ""} ·{" "}
-                  {game.winRate} % de victoires
-                  {game.bestStreak > 1 ? ` · série ${game.bestStreak}` : ""}
+              {GAME_PICTURES[game.gameId] && (
+                // eslint-disable-next-line @next/next/no-img-element -- drawing
+                <img src={GAME_PICTURES[game.gameId]} alt="" className="size-[46px] lg:size-[50px]" />
+              )}
+              <div className="min-w-0 flex-1">
+                <h3 className="text-base leading-5 font-bold lg:text-[18px] lg:leading-[22px]">
+                  {game.title}
+                </h3>
+                <p className="text-[13px] leading-[18px] font-medium text-[#6b6380] lg:text-[14.5px] lg:leading-[22px]">
+                  {plural(game.gamesPlayed, "partie")},{" "}
+                  {/* The drawings: his own share of wins, the best streak of the others. */}
+                  {data.isOwner || game.bestStreak < 2
+                    ? `${game.winRate.toLocaleString("fr-FR")} % de victoires`
+                    : `meilleure série ${game.bestStreak}`}
                 </p>
               </div>
-
-              <p className="shrink-0 text-lg font-semibold tabular-nums text-cyan-600 dark:text-cyan-300">
-                {game.rating}
+              <p className={cn(LILITA, "text-[21px] text-[#5b3fd0] lg:text-[25px]")}>
+                {count(game.rating)}
               </p>
             </li>
           ))}

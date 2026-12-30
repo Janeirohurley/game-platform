@@ -11,9 +11,8 @@
 import { z } from "zod";
 
 import { isGameId } from "@/lib/games/registry";
-import { isAmount, isSplit } from "@/lib/games/stake";
 import { MAX_AMOUNT_MINOR } from "@/lib/wallet/money";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/wallet/currencies";
+import { MONEY_CODES, SUPPORTED_CURRENCY_CODES } from "@/lib/wallet/currencies";
 import {
   WALLET_TRANSACTION_STATUSES,
   WALLET_TRANSACTION_TYPES,
@@ -78,22 +77,49 @@ export const stakeCancelSchema = z.object({
 
 export type StakeCancelInput = z.infer<typeof stakeCancelSchema>;
 
-/** Room → platform: the stakes of a match (POST /api/internal/match-stakes). */
-export const matchStakeActionSchema = z.discriminatedUnion("action", [
-  /** The match starts, or a newcomer sits down: these seats pay. */
+const roomIdSchema = z.string().min(1).max(64);
+const seatIdSchema = z.string().min(8).max(64);
+
+/**
+ * What the game server says about a paid match. Never an amount to win: only
+ * who sits, who leaves, and the price each player agreed to.
+ */
+export const paidMatchActionSchema = z.discriminatedUnion("action", [
   z.object({
-    action: z.literal("fund"),
-    roomId: z.string().min(1).max(64),
+    action: z.literal("open"),
+    roomId: roomIdSchema,
     gameId: z.string().refine(isGameId, "Unknown game id"),
-    stake: z.number().refine(isAmount, "Invalid stake"),
-    split: z.array(z.number()).refine((s) => isSplit(s, 10), "Invalid split"),
-    userIds: z.array(z.string().min(1).max(64)).min(1).max(10),
+    amount: amountSchema,
+    unit: z.literal("points"),
+    split: z.array(z.number()).max(10),
+    players: z.number().int().min(2).max(10),
+    userId: z.string().min(1).max(64),
+    seatId: seatIdSchema,
   }),
-  /** The match will not go to its end: everyone, or one seat, is refunded. */
   z.object({
-    action: z.literal("refund"),
-    roomId: z.string().min(1).max(64),
-    userId: z.string().min(1).max(64).optional(),
+    action: z.literal("enter"),
+    roomId: roomIdSchema,
+    amount: amountSchema,
+    userId: z.string().min(1).max(64),
+    seatId: seatIdSchema,
+    hostId: z.string().max(64),
+  }),
+  z.object({ action: z.literal("leave"), roomId: roomIdSchema, seatId: seatIdSchema }),
+  z.object({
+    action: z.literal("start"),
+    roomId: roomIdSchema,
+    seatIds: z.array(seatIdSchema).min(2).max(10),
+  }),
+  z.object({
+    action: z.literal("void"),
+    roomId: roomIdSchema,
+    reason: z.enum(["closed", "outage", "abandoned"]),
+  }),
+  z.object({
+    action: z.literal("check"),
+    rooms: z
+      .array(z.object({ roomId: roomIdSchema, seatIds: z.array(seatIdSchema).max(10) }))
+      .max(10_000),
   }),
 ]);
 
@@ -126,13 +152,21 @@ export type AdminAdjustPointsInput = z.infer<typeof adminAdjustPointsSchema>;
 
 /** Admin tariff update. */
 export const walletSettingsUpdateSchema = z.object({
-  currency: currencySchema,
+  currency: z.enum(MONEY_CODES),
   buyMinorPerPoint: z.number().int().positive().max(1_000_000).nullable(),
   sellMinorPerPoint: z.number().int().positive().max(1_000_000),
   minWithdrawalPoints: amountSchema,
+  contactInstructions: z.string().trim().max(2000),
+});
+
+/** The rules of the paid matches; null is « not chosen yet ». */
+export const paidSettingsSchema = z.object({
+  paidOpen: z.boolean(),
+  paidRakeBps: z.number().int().min(0).max(9_999).nullable(),
+  paidReturnSeconds: z.union([z.literal(30), z.literal(120)]).nullable(),
   minStakePoints: amountSchema,
   maxStakePoints: amountSchema,
-  contactInstructions: z.string().trim().max(2000),
+  paidQuickPrices: z.array(amountSchema).max(3),
 });
 
 export type WalletSettingsUpdateInput = z.infer<

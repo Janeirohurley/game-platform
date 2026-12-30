@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 import { TwoPiles } from "@/components/coins";
 import type { WalletSettingsDto } from "@/lib/wallet/api-client";
 import { pointPrices } from "@/lib/wallet/prices";
+import type { MoneyView } from "@/lib/wallet/rates";
 import { cn } from "cn";
 import { CARD, CARD_TITLE, LILITA, wide } from "./wallet-shared";
 
@@ -13,7 +14,7 @@ const STEPS = [
 ];
 
 /** The payment happens outside the site: nothing moves here. */
-export function BuyPointsPanel({ settings }: { settings: WalletSettingsDto }) {
+export function BuyPointsPanel({ settings, view }: { settings: WalletSettingsDto; view: MoneyView | null }) {
   const instructions = settings.contactInstructions.trim();
 
   return (
@@ -25,7 +26,7 @@ export function BuyPointsPanel({ settings }: { settings: WalletSettingsDto }) {
             Prix d’achat
           </span>
           <strong className="text-[17px] lg:text-[23px]">
-            {wide(pointPrices(settings).buy)}
+            {wide(pointPrices(settings, view).buy)}
           </strong>
         </p>
         <h3 className="font-bold max-lg:sr-only lg:mt-7 lg:text-[17px]">

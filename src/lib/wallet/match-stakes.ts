@@ -1,21 +1,25 @@
 /**
  * Match stakes service — orchestration of staked games.
  */
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
-import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
+import {
+  matchResultsWaiting,
+  matchStakeHolds,
+  matchStakes,
+} from "@/lib/db/schema/match-stakes";
 import { walletTransactions } from "@/lib/db/schema/wallet";
 import { sharePot } from "@/lib/games/stake";
-import { postInternalMovement, postInternalMovementInTx } from "./engine";
+import { postInternalMovementInTx } from "./engine";
 import {
   payoutPosting,
   stakePosting,
   stakeRefundPosting,
 } from "./ledger";
 import { WalletError } from "./errors";
+import { isPaidMatch, voidPaidMatch } from "./paid-matches";
 import { ensureWallet } from "./wallet";
-import { ensureTokenWallet, TOKEN_CURRENCY } from "./tokens";
 import type { GameId } from "@/lib/games/registry";
 
 export interface MatchStakeOutcomes {
@@ -105,59 +109,80 @@ export async function holdStake(input: {
   currency: string;
   idempotencyKey: string;
 }): Promise<{ transactionId: string; duplicate: boolean }> {
-  const stake = await getMatchStake(input.roomId);
-  if (!stake) {
-    throw new WalletError("not_found", "Match stake not found for this room.");
-  }
-  if (stake.status !== "open" && stake.status !== "funded") {
-    throw new WalletError("invalid_state", "This match is running or settled.");
-  }
-  if (stake.stakeMinor !== input.amountMinor) {
-    throw new WalletError("amount_mismatch", "Stake amount does not match the room stake.");
-  }
-  if (stake.currency !== input.currency) {
-    throw new WalletError("currency_mismatch", "Currency mismatch for this stake.");
-  }
-
-  const idemKey = input.idempotencyKey || `match:${input.roomId}:hold:${input.userId}`;
   const walletId = (await ensureWallet(input.userId, input.currency)).id;
 
-  const mv = await postInternalMovement({
-    type: "stake",
-    walletId,
-    currency: input.currency,
-    posting: stakePosting({
+  return db.transaction(async (tx) => {
+    const [stake] = await tx
+      .select()
+      .from(matchStakes)
+      .where(eq(matchStakes.roomId, input.roomId))
+      .limit(1)
+      .for("update");
+    if (!stake) {
+      throw new WalletError("not_found", "Match stake not found for this room.");
+    }
+    // A paid match is entered through its table: the host has to agree.
+    if (isPaidMatch(stake) || (stake.status !== "open" && stake.status !== "funded")) {
+      throw new WalletError("invalid_state", "This match is running or settled.");
+    }
+    if (stake.stakeMinor !== input.amountMinor) {
+      throw new WalletError("amount_mismatch", "Stake amount does not match the room stake.");
+    }
+    if (stake.currency !== input.currency) {
+      throw new WalletError("currency_mismatch", "Currency mismatch for this stake.");
+    }
+
+    const [old] = await tx
+      .select()
+      .from(matchStakeHolds)
+      .where(
+        and(
+          eq(matchStakeHolds.matchStakeId, stake.id),
+          eq(matchStakeHolds.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    if (old?.status === "held" && old.transactionId) {
+      return { transactionId: old.transactionId, duplicate: true };
+    }
+
+    const { transaction } = await postInternalMovementInTx(tx, {
+      type: "stake",
       walletId,
-      roomId: input.roomId,
-      amountMinor: input.amountMinor,
-    }),
-    idempotencyKey: idemKey,
-    metadata: { roomId: input.roomId, userId: input.userId },
-  });
-
-  await db
-    .insert(matchStakeHolds)
-    .values({
-      matchStakeId: stake.id,
-      userId: input.userId,
-      amountMinor: input.amountMinor,
-      transactionId: mv.transaction.id,
-      status: "held",
-    })
-    .onConflictDoNothing({
-      target: [matchStakeHolds.matchStakeId, matchStakeHolds.userId],
+      currency: input.currency,
+      posting: stakePosting({
+        walletId,
+        roomId: input.roomId,
+        amountMinor: input.amountMinor,
+      }),
+      // Someone given their stake back pays again, not the first payment.
+      idempotencyKey: `match:${stake.id}:hold:${input.userId}:${old?.transactionId ?? ""}`,
+      metadata: { roomId: input.roomId, userId: input.userId },
     });
-
-  await db
-    .update(matchStakes)
-    .set({
-      potMinor: stake.potMinor + (mv.duplicate ? 0 : input.amountMinor),
-      status: "funded",
-    })
-    .where(eq(matchStakes.id, stake.id));
-
-  return { transactionId: mv.transaction.id, duplicate: mv.duplicate };
+    const hold = { transactionId: transaction.id, status: "held" };
+    await tx
+      .insert(matchStakeHolds)
+      .values({
+        matchStakeId: stake.id,
+        userId: input.userId,
+        amountMinor: input.amountMinor,
+        ...hold,
+      })
+      .onConflictDoUpdate({
+        target: [matchStakeHolds.matchStakeId, matchStakeHolds.userId],
+        set: hold,
+      });
+    await tx
+      .update(matchStakes)
+      .set({
+        potMinor: sql`${matchStakes.potMinor} + ${input.amountMinor}`,
+        status: "funded",
+      })
+      .where(eq(matchStakes.id, stake.id));
+    return { transactionId: transaction.id, duplicate: false };
+  });
 }
+
 export async function cancelHold(input: {
   userId: string;
   roomId: string;
@@ -167,6 +192,9 @@ export async function cancelHold(input: {
 }): Promise<void> {
   const pre = await getMatchStake(input.roomId);
   if (!pre) throw new WalletError("not_found", "Match stake not found.");
+  if (isPaidMatch(pre)) {
+    throw new WalletError("invalid_state", "Leave the table to get the entry back.");
+  }
   const walletId = (await ensureWallet(input.userId, pre.currency)).id;
 
   await db.transaction(async (tx) => {
@@ -205,8 +233,8 @@ export async function cancelHold(input: {
         roomId: input.roomId,
         amountMinor: hold.amountMinor,
       }),
-      idempotencyKey:
-        input.idempotencyKey || `match:cancel:${hold.transactionId}`,
+      // One refund per payment, whatever key the caller sends twice.
+      idempotencyKey: `match:cancel:${hold.transactionId}`,
       metadata: { roomId: input.roomId, userId: input.userId, reason: "cancel" },
     });
 
@@ -229,6 +257,10 @@ export async function cancelHold(input: {
 export async function voidStakes(roomId: string): Promise<void> {
   const pre = await getMatchStake(roomId);
   if (!pre) return;
+  if (isPaidMatch(pre)) {
+    await voidPaidMatch(roomId, "outage");
+    return;
+  }
   const holdsPre = await db
     .select()
     .from(matchStakeHolds)
@@ -282,128 +314,30 @@ export async function voidStakes(roomId: string): Promise<void> {
   });
 }
 /**
- * Takes the stake of every seat at once, when the match starts: all of them
- * pay or nobody does. Called again with a newcomer taking over a seat, it
- * only adds theirs. Always in fictional tokens.
- */
-export async function fundMatch(input: {
-  roomId: string;
-  gameId: GameId;
-  stakeMinor: number;
-  split: number[];
-  userIds: string[];
-}): Promise<void> {
-  const { roomId, stakeMinor } = input;
-  const walletIds = new Map<string, string>();
-  for (const userId of [...new Set(input.userIds)].sort()) {
-    await refundForgottenStakes(userId);
-    walletIds.set(userId, await ensureTokenWallet(userId));
-  }
-
-  await db.transaction(async (tx) => {
-    const lock = async () =>
-      (
-        await tx
-          .select()
-          .from(matchStakes)
-          .where(eq(matchStakes.roomId, roomId))
-          .limit(1)
-          .for("update")
-      )[0];
-
-    let stake: Awaited<ReturnType<typeof lock>> | undefined = await lock();
-    // A start given back because someone left meanwhile: start afresh. The
-    // ledger keeps the trace of both.
-    if (stake?.status === "void") {
-      await tx.delete(matchStakes).where(eq(matchStakes.id, stake.id));
-      stake = undefined;
-    }
-    if (!stake) {
-      await tx
-        .insert(matchStakes)
-        .values({
-          id: crypto.randomUUID(),
-          roomId,
-          gameId: input.gameId,
-          currency: TOKEN_CURRENCY,
-          stakeMinor,
-          split: input.split,
-          status: "playing",
-          startedAt: new Date(),
-        })
-        .onConflictDoNothing({ target: matchStakes.roomId });
-      stake = await lock();
-    }
-    if (stake.status !== "playing") {
-      throw new WalletError("invalid_state", "This match is already settled.");
-    }
-    if (stake.stakeMinor !== stakeMinor) {
-      throw new WalletError("amount_mismatch", "The stake has changed.");
-    }
-
-    const holds = new Map(
-      (
-        await tx
-          .select()
-          .from(matchStakeHolds)
-          .where(eq(matchStakeHolds.matchStakeId, stake.id))
-      ).map((hold) => [hold.userId, hold]),
-    );
-    let potMinor = stake.potMinor;
-    for (const [userId, walletId] of walletIds) {
-      const old = holds.get(userId);
-      if (old?.status === "held") continue;
-      const { transaction } = await postInternalMovementInTx(tx, {
-        type: "stake",
-        walletId,
-        currency: TOKEN_CURRENCY,
-        posting: stakePosting({ walletId, roomId, amountMinor: stakeMinor }),
-        // Someone given their stake back pays again, not the first payment.
-        idempotencyKey: `match:${stake.id}:hold:${userId}:${old?.transactionId ?? ""}`,
-        metadata: { roomId, userId },
-      }).catch((error) => {
-        // The table wants to know who, not which wallet.
-        throw error instanceof WalletError && error.code === "insufficient_funds"
-          ? new WalletError(error.code, "Not enough tokens.", { userId })
-          : error;
-      });
-      const hold = { transactionId: transaction.id, status: "held" };
-      await tx
-        .insert(matchStakeHolds)
-        .values({
-          matchStakeId: stake.id,
-          userId,
-          amountMinor: stakeMinor,
-          ...hold,
-        })
-        .onConflictDoUpdate({
-          target: [matchStakeHolds.matchStakeId, matchStakeHolds.userId],
-          set: hold,
-        });
-      potMinor += stakeMinor;
-    }
-    await tx
-      .update(matchStakes)
-      .set({ potMinor })
-      .where(eq(matchStakes.id, stake.id));
-  });
-}
-
-/**
  * Gives back the stakes of matches that never ended (the game server crashed).
- * Checked when a player looks at their tokens: no scheduled job needed.
+ * Checked when a player looks at their points: no scheduled job needed.
  */
 export async function refundForgottenStakes(userId: string): Promise<void> {
+  const longAgo = new Date(Date.now() - FORGOTTEN_AFTER_MS);
   const forgotten = await db
     .select({ roomId: matchStakes.roomId })
     .from(matchStakes)
     .innerJoin(matchStakeHolds, eq(matchStakeHolds.matchStakeId, matchStakes.id))
+    .leftJoin(matchResultsWaiting, eq(matchResultsWaiting.roomId, matchStakes.roomId))
     .where(
       and(
         eq(matchStakeHolds.userId, userId),
         eq(matchStakeHolds.status, "held"),
-        eq(matchStakes.status, "playing"),
-        lt(matchStakes.startedAt, new Date(Date.now() - FORGOTTEN_AFTER_MS)),
+        or(
+          and(
+            eq(matchStakes.status, "playing"),
+            lt(matchStakes.startedAt, longAgo),
+          ),
+          // A paid table that never started.
+          and(eq(matchStakes.status, "open"), lt(matchStakes.createdAt, longAgo)),
+        ),
+        // A result is written: it will be paid, not given back.
+        isNull(matchResultsWaiting.roomId),
       ),
     );
   for (const { roomId } of forgotten) await voidStakes(roomId);

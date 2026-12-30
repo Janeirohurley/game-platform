@@ -1,0 +1,64 @@
+/**
+ * POST /api/internal/paid-matches — the entries of the paid matches.
+ *
+ * Server-to-server, signed like `/api/internal/match-stakes`. The result comes
+ * through `/api/profile/match-results`, where the gains are computed.
+ */
+
+import { NextResponse } from "next/server";
+
+import { verifyRealtimeSignature } from "@/lib/realtime/request-signature";
+import { paidMatchActionSchema } from "@/lib/validation/wallet";
+import { isWalletError } from "@/lib/wallet/errors";
+import { parseInput, walletErrorResponse, walletJson } from "@/lib/wallet/http";
+import {
+  checkPaidMatches,
+  enterPaidMatch,
+  leavePaidMatch,
+  openPaidMatch,
+  startPaidMatch,
+  voidPaidMatch,
+} from "@/lib/wallet/paid-matches";
+import { getPaidRules } from "@/lib/wallet/paid-rules";
+
+export async function POST(request: Request) {
+  const rawBody = await request.text();
+  if (!verifyRealtimeSignature(rawBody, request.headers.get("x-realtime-signature"))) {
+    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+  }
+
+  try {
+    const data = parseInput(paidMatchActionSchema, JSON.parse(rawBody));
+    switch (data.action) {
+      case "open":
+        return walletJson(
+          await openPaidMatch({
+            ...data,
+            seat: { userId: data.userId, seatId: data.seatId },
+          }),
+        );
+      case "enter":
+        await enterPaidMatch({
+          ...data,
+          seat: { userId: data.userId, seatId: data.seatId },
+        });
+        return walletJson({ ok: true });
+      case "leave":
+        return walletJson(await leavePaidMatch(data));
+      case "start":
+        await startPaidMatch(data);
+        return walletJson({ ok: true });
+      case "void":
+        return walletJson({ refunded: await voidPaidMatch(data.roomId, data.reason) });
+      case "check":
+        return walletJson({
+          ...(await checkPaidMatches(data.rooms)),
+          // The public list hides every price while they are closed.
+          open: (await getPaidRules()) !== null,
+        });
+    }
+  } catch (error) {
+    if (!isWalletError(error)) console.error("[paid-matches] failed:", error);
+    return walletErrorResponse(error);
+  }
+}

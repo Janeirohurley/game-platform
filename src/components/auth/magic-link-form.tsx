@@ -13,6 +13,7 @@ import {
   SECONDARY,
   SubmitButton,
 } from "@/components/auth/form-parts";
+import { InviteCodeField } from "@/components/auth/invite-code-field";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError } from "@/lib/auth/errors";
 import {
@@ -26,6 +27,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 interface MagicLinkFormValues {
   email: string;
   name?: string;
+  inviteCode?: string;
   acceptedLegal?: boolean;
 }
 
@@ -76,7 +78,7 @@ export default function MagicLinkForm({
     resolver: zodResolver(
       isSignUp ? magicLinkSignUpSchema : magicLinkSignInSchema,
     ) as Resolver<MagicLinkFormValues>,
-    defaultValues: { email: "", name: "", acceptedLegal: false },
+    defaultValues: { email: "", name: "", inviteCode: "", acceptedLegal: false },
     mode: "onSubmit",
   });
 
@@ -102,6 +104,7 @@ export default function MagicLinkForm({
       ...(isSignUp && values.name
         ? { name: values.name, metadata: { name: values.name } }
         : {}),
+      ...(isSignUp && values.inviteCode ? { inviteCode: values.inviteCode } : {}),
     };
   }
 
@@ -154,6 +157,7 @@ export default function MagicLinkForm({
     reset({
       email: current,
       name: getValues("name"),
+      inviteCode: getValues("inviteCode"),
       acceptedLegal: getValues("acceptedLegal"),
     });
     setSubmitted(false);
@@ -222,6 +226,15 @@ export default function MagicLinkForm({
         error={errors.email?.message}
         registration={register("email")}
       />
+
+      {isSignUp && (
+        <InviteCodeField
+          id="magic-invite-code"
+          disabled={isSubmitting}
+          error={errors.inviteCode?.message}
+          registration={register("inviteCode")}
+        />
+      )}
 
       {isSignUp && (
         <LegalCheckbox

@@ -1,39 +1,176 @@
-import type { Color, GameOutcome } from "./engine/types";
+import { ofName } from "@/lib/games/paid";
 
+import type { Color } from "./engine/types";
+
+/** « Rouges » on the screen; the engine and the server say `black`. */
 export const SIDES: Record<Color, { name: string; color: string }> = {
   white: { name: "Blancs", color: "#f3ead6" },
-  black: { name: "Noirs", color: "#3a3350" },
+  black: { name: "Rouges", color: "#e3261f" },
 };
 
-export const INVALID_HINT =
-  "Coup impossible : tu dois prendre, et le plus de pièces possible.";
+const some = (count: number, word: string) =>
+  `${count} ${word}${count > 1 ? "s" : ""}`;
 
-/** Ends decided by the room and not by the board. */
-export const ROOM_REASONS: Record<string, string> = {
-  timeout: "Temps écoulé.",
-  forfeit: "L’adversaire a quitté la partie.",
-};
+/** « 7 pions, 1 dame ». */
+export function piecesText(men: number, kings: number): string {
+  return kings > 0
+    ? `${some(men, "pion")}, ${some(kings, "dame")}`
+    : some(men, "pion");
+}
 
-/** The end card. `names` are the players online, the sides on one screen. */
-export function outcomeText(
-  outcome: GameOutcome,
-  names: Record<Color, string>,
-): { title: string; text: string } | null {
-  if (outcome.kind === "playing") return null;
-  if (outcome.kind === "draw") {
+export interface TurnFacts {
+  /** The side whose label carries the message. */
+  side: Color;
+  /** « shared »: both play here. « mine » or « theirs » online. */
+  who: "shared" | "mine" | "theirs";
+  name: string;
+  /** The reader does not play at all. */
+  watching?: boolean;
+  /** This side just made a king. */
+  crowned?: boolean;
+  sent?: boolean;
+  /** Pieces the turn must capture, and by how many pieces it can be done. */
+  mustTake: number;
+  origins: number;
+  chosen: boolean;
+  /** Jumps already chosen, and the number of moves still possible. */
+  jumps: number;
+  choices: number;
+  refused: boolean;
+  /** Plies left before the draw. */
+  pliesLeft: number;
+}
+
+/** From here on, the coming draw is announced. */
+const DRAW_WARNING = 10;
+
+export function turnMessage(facts: TurnFacts): {
+  /** Said before the title, and shortened first when there is no room. */
+  name?: string;
+  title: string;
+  text: string;
+  refused?: boolean;
+} {
+  const { who, name, mustTake, jumps, choices, pliesLeft } = facts;
+  const draw =
+    pliesLeft <= DRAW_WARNING
+      ? `Partie nulle dans ${some(pliesLeft, "coup")}`
+      : null;
+
+  if (facts.crowned) {
+    const text = "Elle avance et recule d’une case";
+    return who === "theirs"
+      ? { name, title: "a une dame", text }
+      : { title: "Une dame !", text };
+  }
+  if (who === "theirs") {
     return {
-      title: "Partie nulle",
-      text: "50 demi-coups sans prise ni promotion.",
+      name,
+      title: "réfléchit",
+      text: draw ?? (facts.watching ? "C’est son tour" : "C’est bientôt à toi"),
     };
   }
-  const plural = names[outcome.winner] === SIDES[outcome.winner].name;
+  if (facts.sent) return { title: "Bien reçu", text: "Ton coup part" };
+  if (facts.refused) {
+    return {
+      title: "Coup impossible",
+      text:
+        jumps > 0
+          ? "Touche un rond jaune"
+          : mustTake === 0
+            ? "Choisis un pion entouré"
+            : facts.origins > 1
+              ? "Un pion entouré doit prendre"
+              : "Le pion entouré doit prendre",
+      refused: true,
+    };
+  }
+  if (jumps > 0) {
+    return {
+      title: "Continue !",
+      text: `Encore ${some(mustTake - jumps, "pion")} à prendre`,
+    };
+  }
+  if (facts.chosen) {
+    if (mustTake === 0) {
+      return { title: "Où va ton pion ?", text: "Touche un point jaune" };
+    }
+    return {
+      title: mustTake > 1 ? `Prends ${mustTake} pions` : "Prends le pion",
+      text:
+        choices > 1
+          ? "Touche un rond jaune"
+          : mustTake > 1
+            ? "Suis les numéros"
+            : "Saute par-dessus",
+    };
+  }
   return {
-    title: plural
-      ? `Les ${names[outcome.winner]} gagnent !`
-      : `${names[outcome.winner]} gagne !`,
-    text:
-      outcome.reason === "captured-all"
-        ? "Toutes les pièces adverses sont prises."
-        : "L’adversaire ne peut plus bouger.",
+    title:
+      who === "mine"
+        ? "À toi de jouer"
+        : `Aux ${SIDES[facts.side].name.toLowerCase()} de jouer`,
+    text: draw ?? (mustTake > 0 ? "Tu dois prendre" : "Choisis un pion"),
+  };
+}
+
+/** Why a match ended, in the words of the server. */
+export type EndReason =
+  | "captured-all"
+  | "no-moves"
+  | "timeout"
+  | "forfeit"
+  | "idle-plies";
+
+export interface CheckersEnd {
+  /** Null for a draw. */
+  winner: Color | null;
+  reason: EndReason;
+}
+
+/** The end card. Without `names` both sides played on this device. */
+export function endText(
+  { winner, reason }: CheckersEnd,
+  names?: Record<Color, string>,
+  viewer: Color | null = null,
+): { title: string; text: string } {
+  if (!winner) {
+    return {
+      title: "Partie nulle",
+      text: "50 coups sans prise ni dame.",
+    };
+  }
+  const loser: Color = winner === "white" ? "black" : "white";
+  const lost = viewer === loser;
+  const title = !names
+    ? `Les ${SIDES[winner].name.toLowerCase()} gagnent !`
+    : viewer === winner
+      ? "Bien joué !"
+      : `${names[winner]} gagne`;
+
+  if (reason === "timeout") {
+    return {
+      title,
+      text: lost
+        ? "Ton temps est fini."
+        : `Le temps ${ofName(names?.[loser] ?? "l’adversaire")} est fini.`,
+    };
+  }
+  if (reason === "forfeit") {
+    return {
+      title,
+      text: lost
+        ? "Tu as quitté la partie."
+        : `${names?.[loser] ?? "L’adversaire"} a quitté la partie.`,
+    };
+  }
+  const who = !names
+    ? `Les ${SIDES[loser].name.toLowerCase()} n’ont`
+    : lost
+      ? "Tu n’as"
+      : `${names[loser]} n’a`;
+  return {
+    title,
+    text: `${who} plus ${reason === "no-moves" ? "de coup possible" : "de pion"}.`,
   };
 }

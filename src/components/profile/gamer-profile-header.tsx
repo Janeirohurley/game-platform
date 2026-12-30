@@ -1,20 +1,14 @@
-"use client";
-
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  Edit01Icon,
-  Globe02Icon,
-  LanguageSkillIcon,
-} from "@hugeicons/core-free-icons";
 
+import { PieceIcon } from "@/components/piece-icon";
+import { BUTTON_MAUVE, LILITA } from "@/components/wallet/wallet-shared";
+import { DEFAULT_COVER } from "@/lib/profile/images";
+import { capital } from "@/lib/profile/places";
 import type { PublicGamerProfileView } from "@/lib/profile/read-model";
+import { cn } from "cn";
+import { CARD, Face, FOCUS_CARD } from "./profile-shared";
 
-/**
- * Gamer profile header — cover, avatar, tag, bio, presence, socials.
- * Server data in; no state. Presence comes from the realtime server
- * (or is undefined when it is unreachable: nothing is shown).
- */
+/** Cover, picture with the level, names, presentation, then « Modifier » or the presence. */
 export function GamerProfileHeader({
   data,
   isOwner,
@@ -22,128 +16,95 @@ export function GamerProfileHeader({
   data: PublicGamerProfileView;
   isOwner: boolean;
 }) {
-  const initials = data.displayName
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
+  const { presence } = data;
+  const facts = [
+    ["pays", data.countryName],
+    ["langue", capital(data.languageNames.join(", "))],
+    ["date", `Joue depuis ${data.gamerSince.getUTCFullYear()}`],
+  ] as const;
 
   return (
-    <header className="overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101521]">
-      {/* Cover — plain neutral band when no image was set. */}
-      <div
-        className={`h-28 sm:h-36 ${
-          data.coverUrl ? "" : "bg-white/[0.04]"
-        }`}
-        style={
-          data.coverUrl
-            ? {
-                backgroundImage: `url("${data.coverUrl}")`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-              }
-            : undefined
-        }
+    <header className="relative">
+      {/* eslint-disable-next-line @next/next/no-img-element -- any address on the web */}
+      <img
+        src={data.coverUrl || DEFAULT_COVER}
+        alt=""
+        className="h-28 w-full rounded-t-[24px] object-cover object-[72%_50%] lg:h-44 lg:rounded-t-[26px]"
       />
 
-      <div className="flex flex-col gap-5 p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            {/* Avatar — square, rounded, initials fallback. */}
-            <div className="-mt-14 size-20 shrink-0 overflow-hidden rounded-2xl border-4 border-[#090B12] bg-[#171D2B] sm:-mt-16 sm:size-24">
-              {data.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={data.avatarUrl}
-                  alt={data.displayName}
-                  className="size-full object-cover"
-                />
-              ) : (
-                <span className="flex size-full items-center justify-center text-xl font-semibold text-white">
-                  {initials}
-                </span>
-              )}
-            </div>
-
-            <div>
-              <h1 className="font-display text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                {data.displayName}
-              </h1>
-              <p className="mt-0.5 text-sm font-medium text-violet-300">
-                @{data.gamerTag}
-              </p>
-
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-white/45">
-                {data.presence ? (
-                  <span
-                    className={
-                      data.presence.state === "in-match"
-                        ? "text-emerald-400"
-                        : "text-cyan-300"
-                    }
-                  >
-                    {data.presence.state === "in-match"
-                      ? `En partie${
-                          data.presence.gameId
-                            ? ` · ${data.presence.gameId}`
-                            : ""
-                        }`
-                      : "Spectateur"}
-                  </span>
-                ) : null}
-
-                {data.country ? (
-                  <span className="inline-flex items-center gap-1">
-                    <HugeiconsIcon
-                      icon={Globe02Icon}
-                      size={14}
-                      strokeWidth={1.8}
-                    />
-                    {data.country}
-                  </span>
-                ) : null}
-
-                {data.languages.length > 0 ? (
-                  <span className="inline-flex items-center gap-1">
-                    <HugeiconsIcon
-                      icon={LanguageSkillIcon}
-                      size={14}
-                      strokeWidth={1.8}
-                    />
-                    {data.languages.join(" · ")}
-                  </span>
-                ) : null}
-
-                <span>
-                  Gameur depuis{" "}
-                  {new Intl.DateTimeFormat("fr", {
-                    year: "numeric",
-                  }).format(data.gamerSince)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Owner actions — social actions arrive with friends/follows. */}
-          {isOwner ? (
-            <div className="flex shrink-0 items-center gap-2">
-              <Link
-                href="/profile"
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.08] px-3 text-sm font-medium text-white/80 transition hover:bg-white/[0.06] hover:text-white"
-              >
-                <HugeiconsIcon icon={Edit01Icon} size={15} strokeWidth={1.8} />
-                Modifier
-              </Link>
-            </div>
-          ) : null}
+      <div
+        className={cn(
+          CARD,
+          "relative -mt-8 rounded-[24px] px-[18px] pt-[65px] pb-5 lg:-mt-12 lg:min-h-[150px] lg:pt-6 lg:pr-8 lg:pb-5 lg:pl-[204px]",
+        )}
+      >
+        <div className="absolute -top-[29px] left-[11px] lg:-top-[45px] lg:left-[21px]">
+          <Face
+            src={data.avatarUrl}
+            className="size-[86px] border-5 border-[#fffdf7] bg-[#fffdf7] lg:size-[158px] lg:border-8"
+          />
+          <span
+            className={cn(
+              LILITA,
+              "absolute top-[51px] left-[55px] grid size-[42px] place-items-center rounded-full border-3 border-[#fffdf7] bg-[#ffd54a] text-[18px] shadow-[0_2px_0_#b87c00] lg:top-[103px] lg:left-[111px] lg:size-[52px] lg:border-4 lg:text-[25px] lg:shadow-[0_3px_0_#b87c00]",
+            )}
+          >
+            <span className="sr-only">Niveau </span>
+            {data.level}
+          </span>
         </div>
 
-        {data.bio ? (
-          <p className="whitespace-pre-wrap text-sm leading-7 text-white/60">
-            {data.bio}
+        {isOwner ? (
+          <Link
+            href="/profile?onglet=modifier"
+            className={cn(
+              BUTTON_MAUVE,
+              FOCUS_CARD,
+              "absolute top-4 right-4 h-[38px] w-[114px] rounded-[11px] text-[14.5px] after:absolute after:-inset-1 lg:top-6 lg:right-8 lg:h-12 lg:w-[150px] lg:gap-4 lg:rounded-[14px] lg:text-[17px]",
+            )}
+          >
+            <PieceIcon name="modifier" className="size-5 max-lg:hidden" />
+            Modifier
+          </Link>
+        ) : presence && presence.state !== "offline" ? (
+          <p className="absolute top-[18px] right-4 flex h-[30px] items-center gap-2 rounded-full bg-[#e2f5ea] px-4 text-[13.5px] font-bold text-[#0a7540] lg:top-7 lg:right-8 lg:h-10 lg:px-[18px] lg:text-base">
+            <span aria-hidden="true" className="size-2 rounded-full bg-[#12a35a] lg:size-3" />
+            {presence.state === "in-match"
+              ? `En partie, ${presence.game}`
+              : "Regarde une partie"}
           </p>
         ) : null}
+
+        <h1
+          className={cn(
+            LILITA,
+            "text-[28px] leading-8 wrap-anywhere lg:max-w-[700px] lg:text-[44px] lg:leading-[50px]",
+          )}
+        >
+          {data.displayName}
+        </h1>
+        <p className="mt-0.5 text-[15px] leading-5 font-semibold text-[#5b3fd0] lg:mt-0 lg:ml-0.5 lg:text-[18px] lg:leading-7">
+          @{data.gamerTag}
+        </p>
+
+        <div className="mt-1.5 gap-x-5 lg:mt-1 lg:ml-0.5 lg:flex">
+          {data.bio && (
+            <p className="text-[14.5px] leading-5 font-medium whitespace-pre-wrap wrap-anywhere lg:w-[376px] lg:text-[17px] lg:leading-6">
+              {data.bio}
+            </p>
+          )}
+          <ul className="mt-2 flex flex-wrap content-start gap-x-4 gap-y-2 text-[13px] leading-5 font-semibold text-[#6b6380] lg:mt-0.5 lg:flex-1 lg:gap-x-7 lg:text-[15.5px]">
+            {facts.map(
+              ([icon, text]) =>
+                text && (
+                  <li key={icon} className="flex items-center gap-1.5">
+                    <PieceIcon name={icon} className="size-[18px] lg:size-5" />
+                    {text}
+                  </li>
+                ),
+            )}
+          </ul>
+        </div>
       </div>
     </header>
   );

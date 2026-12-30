@@ -2,6 +2,9 @@ import { toast } from "sonner";
 
 import { FOCUS } from "@/components/arcade-styles";
 import { WalletApiError } from "@/lib/wallet/api-client";
+import { ofName } from "@/lib/games/paid";
+import { gameName, getGameBySlug } from "@/lib/games/registry";
+import type { PaidMovement } from "@/lib/wallet/queries";
 import type { WalletErrorCode } from "@/lib/wallet/errors";
 import { cn } from "cn";
 
@@ -110,21 +113,60 @@ export const statusOf = (status: string) =>
 export const TYPES: Record<string, string> = {
   deposit: "Points ajoutés",
   withdrawal: "Retrait",
-  stake: "Mise",
-  payout: "Gain",
+  stake: "Entrée",
+  payout: "Partie gagnée",
   refund: "Points rendus",
   adjustment: "Ajustement",
 };
 
 /** What the player bought is written by an administrator, as an adjustment. */
-export function kindOf(type: string, delta: number): string {
+export function kindOf(type: string, delta: number, metadata?: unknown): string {
+  if (type === "adjustment" && (metadata as { referralId?: unknown } | null | undefined)?.referralId) return "referral";
   return type === "adjustment" && delta > 0 ? "deposit" : type;
 }
 
-export function kindLabel(type: string, delta: number): string {
-  const old: Record<string, string> = { payment: "Paiement", reversal: "Reprise" };
-  const kind = kindOf(type, delta);
-  return TYPES[kind] ?? old[kind] ?? kind;
+export function kindLabel(type: string, delta: number, metadata?: unknown): string {
+  const others: Record<string, string> = { referral: "Parrainage", payment: "Paiement", reversal: "Reprise" };
+  const kind = kindOf(type, delta, metadata);
+  return TYPES[kind] ?? others[kind] ?? kind;
+}
+
+/** « Entrée, Ludo », « Partie gagnée, Ludo », « Entrée rendue, Dames ». */
+export function matchTitle(type: string, match: PaidMovement): string {
+  const title =
+    match.reason === "draw" && type === "payout"
+      ? "Part d’un joueur parti"
+      : type === "stake"
+        ? "Entrée"
+        : type === "payout"
+          ? "Partie gagnée"
+          : "Entrée rendue";
+  const game = getGameBySlug(match.gameId);
+  return `${title}, ${game ? gameName(game) : match.gameId}`;
+}
+
+const BACK: Record<string, string> = {
+  left: "Tu es parti avant le début",
+  closed: "Table fermée",
+  outage: "Panne du site",
+  abandoned: "Plus personne n’était connecté",
+  admin: "Rendue par l’administrateur",
+};
+
+/** « Table d’Aline », « Contre Aline et Kevin », « Partie nulle contre Eric ». */
+export function matchText(type: string, match: PaidMovement): string {
+  if (type === "stake") {
+    return match.hostName ? `Table ${ofName(match.hostName)}` : "Ta table";
+  }
+  const others = new Intl.ListFormat("fr").format(match.others);
+  if (match.reason === "draw") {
+    return others ? `Partie nulle contre ${others}` : "Partie nulle";
+  }
+  return match.reason
+    ? (BACK[match.reason] ?? "Entrée rendue")
+    : others
+      ? `Contre ${others}`
+      : "Partie gagnée";
 }
 
 /** « 28 déc., 09:12 », with the year when it is another one. */
@@ -155,6 +197,7 @@ const KINDS: Record<string, { color: string; path: string }> = {
   stake: { color: "bg-[#5b3fd0]", path: "M12 5v14M6 13l6 6 6-6" },
   withdrawal: { color: "bg-[#fb7a1c]", path: DOOR },
   deposit: { color: "bg-[#c98a05]", path: "M12 5v14M5 12h14" },
+  referral: { color: "bg-[#d63384]", path: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-5 0-5-4-2.5-4S12 7 12 7s0-4 2.5-4S17 7 12 7" },
   refund: { color: "bg-[#1f7fe0]", path: "M20 12a8 8 0 1 1-2.5-5.8L20 8.5M20 4v4.5h-4.5" },
 };
 const OTHER = { color: "bg-[#6b6380]", path: "M5 9h14M5 15h14" };

@@ -1,91 +1,72 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import type { UserBalanceRow } from "@/lib/admin/points-queries";
-import {
-  AdjustPointsDialog,
-  type AdjustTarget,
-} from "./adjust-points-dialog";
+import { cn } from "cn";
+import { PointsWindow } from "./adjust-points-dialog";
+import { BUTTON_MAUVE, BUTTON_YELLOW, count, FOCUS, List, SMALL, Who } from "./ui";
 
+/** The balances; on a phone the whole line opens the window. */
 export function PointsUsersTable({ rows }: { rows: UserBalanceRow[] }) {
-  const router = useRouter();
-  const [target, setTarget] = useState<AdjustTarget | null>(null);
+  const [open, setOpen] = useState<{ row: UserBalanceRow; start: "credit" | "debit" } | null>(null);
+  const who = (row: UserBalanceRow) => (
+    <Who image={row.image} name={row.name}>
+      {row.email}
+    </Who>
+  );
+
+  const balance = (row: UserBalanceRow) => (
+    <span className="block text-right">
+      <span className="block text-base leading-5 font-bold tabular-nums">{count(row.balanceMinor)}</span>
+      <span className="block text-[13px] leading-[18px] text-[#6b6380]">points</span>
+    </span>
+  );
 
   return (
     <>
-      <div className="rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Utilisateur</TableHead>
-              <TableHead className="hidden md:table-cell">Pseudo</TableHead>
-              <TableHead className="text-right">Solde (pts)</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((row) => (
-              <TableRow key={row.userId}>
-                <TableCell>
-                  <p className="truncate font-medium">{row.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {row.email}
-                  </p>
-                </TableCell>
-                <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
-                  {row.gamerTag ?? "—"}
-                </TableCell>
-                <TableCell className="text-right font-medium tabular-nums">
-                  {row.balanceMinor.toLocaleString("fr-FR")}
-                </TableCell>
-                <TableCell className="text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() =>
-                      setTarget({
-                        userId: row.userId,
-                        name: row.name,
-                        email: row.email,
-                        balanceMinor: row.balanceMinor,
-                      })
-                    }
-                  >
-                    Créditer / débiter
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell
-                  colSpan={4}
-                  className="py-10 text-center text-sm text-muted-foreground"
-                >
-                  Aucun utilisateur.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <AdjustPointsDialog
-        target={target}
-        onClose={() => setTarget(null)}
-        onDone={() => router.refresh()}
+      <List
+        label="Soldes des joueurs"
+        rows={rows}
+        rowKey={(row) => row.userId}
+        rowClass="h-[66px]"
+        columns={[
+          { title: "Joueur", cell: who },
+          { title: "Solde", className: "text-right", cell: balance },
+          {
+            title: "",
+            className: "w-[330px]",
+            cell: (row) => (
+              <span className="flex justify-end gap-2">
+                <button type="button" disabled={row.balanceMinor <= 0} onClick={() => setOpen({ row, start: "debit" })} className={cn(BUTTON_MAUVE, SMALL)}>
+                  Retirer
+                </button>
+                <button type="button" onClick={() => setOpen({ row, start: "credit" })} className={cn(BUTTON_YELLOW, SMALL)}>
+                  Ajouter des points
+                </button>
+              </span>
+            ),
+          },
+        ]}
+        block={(row) => (
+          <button
+            type="button"
+            onClick={() => setOpen({ row, start: "credit" })}
+            aria-label={`Points de ${row.name} : ${row.balanceMinor}. Ajouter ou retirer`}
+            className={cn("flex min-h-[66px] w-full cursor-pointer items-center gap-3 rounded-lg py-2", FOCUS)}
+          >
+            <span className="min-w-0 flex-1">{who(row)}</span>
+            {balance(row)}
+          </button>
+        )}
       />
+      {open && (
+        <PointsWindow
+          target={open.row}
+          start={open.start}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </>
   );
 }

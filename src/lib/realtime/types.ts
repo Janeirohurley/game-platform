@@ -101,10 +101,18 @@ export interface LobbyJoinRequestResultView {
 }
 
 /** The lobby fields every game room exposes, generically. */
-/** The stake of a table; `pot` and `payouts` once it is paid. */
+/** The entry of a paid table; `pot` and `payouts` once it is paid. */
 export interface LobbyStakeView extends Stake {
   pot: number;
   payouts: Record<string, number>;
+  /** « points » when every seat pays on sitting down, empty for a free table. */
+  unit: string;
+  /** The part of the site, in hundredths of a percent. */
+  rakeBps: number;
+  /** Seconds to come back after a lost connection; 0 for the usual. */
+  returnSeconds: number;
+  /** Why the entries went back; empty while the match counts. */
+  refunded: string;
 }
 
 export interface LobbySnapshot {
@@ -157,9 +165,18 @@ export interface RoomListing {
     maxPlayers: number;
     spectators: number;
     phase: string;
-    /** Tokens per player, and the percentages of the pot by place. */
+    /** Points per player, and the percentages of the pot by place. */
     stake?: number;
     split?: number[];
+    /** At a table where every seat pays on sitting down. */
+    unit?: string;
+    rakeBps?: number;
+    hostAvatar?: string;
+    /** Two letters, empty without a public country. */
+    hostCountry?: string;
+    /** Epoch ms, on the clock of the server; `startedAt` is 0 before the start. */
+    openedAt?: number;
+    startedAt?: number;
   };
 }
 

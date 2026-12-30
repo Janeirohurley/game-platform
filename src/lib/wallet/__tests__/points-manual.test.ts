@@ -230,15 +230,6 @@ dbSuite("manual points (database)", () => {
     await expect(
       updateWalletSettings({
         ...current,
-        minStakePoints: 500,
-        maxStakePoints: 100,
-        updatedBy: ADMIN,
-      }),
-    ).rejects.toBeInstanceOf(WalletError);
-
-    await expect(
-      updateWalletSettings({
-        ...current,
         buyMinorPerPoint: 0,
         updatedBy: ADMIN,
       }),

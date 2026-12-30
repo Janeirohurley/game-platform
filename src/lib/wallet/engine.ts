@@ -202,6 +202,11 @@ async function runInternalMovement(
     .orderBy(wallets.id)
     .for("update");
   const byId = new Map(locked.map((wallet) => [wallet.id, wallet]));
+
+  // A replay first: the balance may be gone since, the answer is the same.
+  const replay = await findReplay(tx, input, grossAmount);
+  if (replay) return replay;
+
   if (byId.size !== walletIds.length) {
     throw new WalletError("not_found", "A wallet in this movement is missing.");
   }
@@ -210,7 +215,12 @@ async function runInternalMovement(
     if (wallet.currency !== input.currency) {
       throw new WalletError("currency_mismatch", "This movement mixes currencies.");
     }
-    assertWalletOperable(wallet);
+    // Freezing an account stops what it spends, not what a match owes it: one
+    // frozen player must never block the pot of the others.
+    const owed =
+      (input.type === "refund" || input.type === "payout") &&
+      walletDeltas.get(id)! > 0;
+    if (!owed) assertWalletOperable(wallet);
   }
 
   // No overdraft — wallets first, then system (escrow) accounts.
@@ -264,49 +274,54 @@ async function runInternalMovement(
     .onConflictDoNothing({ target: walletTransactions.idempotencyKey })
     .returning();
 
-  let row: TransactionRow;
-  let duplicate: boolean;
-
-  if (inserted[0]) {
-    await postLedger(tx, {
-      transactionId: inserted[0].id,
-      currency: input.currency,
-      posting: input.posting,
-    });
-    row = inserted[0];
-    duplicate = false;
-  } else {
-    // Idempotent replay — the key must map to the SAME movement.
-    const existing = await tx
-      .select()
-      .from(walletTransactions)
-      .where(eq(walletTransactions.idempotencyKey, input.idempotencyKey))
-      .limit(1);
-    const found = existing[0];
-    if (
-      !found ||
-      found.walletId !== input.walletId ||
-      found.type !== input.type ||
-      found.currency !== input.currency ||
-      found.grossAmount !== grossAmount
-    ) {
-      throw new WalletError(
-        "idempotency_conflict",
-        "This idempotency key was already used for a different movement.",
-      );
-    }
-    row = found;
-    duplicate = true;
+  if (!inserted[0]) {
+    // Someone else used this key since we looked, on another wallet.
+    const late = await findReplay(tx, input, grossAmount);
+    if (late) return late;
+    throw new WalletError("internal", "This movement could not be written.");
   }
+  await postLedger(tx, {
+    transactionId: inserted[0].id,
+    currency: input.currency,
+    posting: input.posting,
+  });
+  logMovement(inserted[0], false);
+  return { transaction: inserted[0], duplicate: false };
+}
 
+/** Idempotent replay — the key must map to the SAME movement. */
+async function findReplay(
+  tx: DbTx,
+  input: InternalMovementInput,
+  grossAmount: number,
+): Promise<OperationOutcome | undefined> {
+  const [found] = await tx
+    .select()
+    .from(walletTransactions)
+    .where(eq(walletTransactions.idempotencyKey, input.idempotencyKey))
+    .limit(1);
+  if (!found) return undefined;
+  if (
+    found.walletId !== input.walletId ||
+    found.type !== input.type ||
+    found.currency !== input.currency ||
+    found.grossAmount !== grossAmount
+  ) {
+    throw new WalletError(
+      "idempotency_conflict",
+      "This idempotency key was already used for a different movement.",
+    );
+  }
+  logMovement(found, true);
+  return { transaction: found, duplicate: true };
+}
+
+const logMovement = (row: TransactionRow, duplicate: boolean) =>
   walletLog("info", duplicate ? "internal.duplicate" : "internal.posted", {
-    eventType: input.type,
+    eventType: row.type,
     transactionId: row.id,
     walletId: row.walletId,
     currency: row.currency,
     amountMinor: row.grossAmount,
     status: row.status,
   });
-
-  return { transaction: row, duplicate };
-}

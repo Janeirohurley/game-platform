@@ -23,13 +23,14 @@ export type WalletRow = typeof wallets.$inferSelect;
 export async function ensureWallet(
   userId: string,
   currency?: string,
+  executor: Pick<typeof db, "insert" | "select"> = db,
 ): Promise<WalletRow> {
   const code = normalizeCurrency(currency ?? defaultWalletCurrency());
   if (!code) {
     throw new WalletError("validation", `Unsupported currency: ${currency}`);
   }
 
-  const inserted = await db
+  const inserted = await executor
     .insert(wallets)
     .values({
       id: randomUUID(),
@@ -40,7 +41,7 @@ export async function ensureWallet(
     .returning();
   if (inserted.length > 0) return inserted[0];
 
-  const existing = await db
+  const existing = await executor
     .select()
     .from(wallets)
     .where(and(eq(wallets.userId, userId), eq(wallets.currency, code)))

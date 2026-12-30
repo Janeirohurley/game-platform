@@ -7,7 +7,12 @@ import { Pause, RotateCcw, Settings2 } from "lucide-react";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
 
 import { CardButton, CardLink, FrameCard } from "./frame-card";
-import { GameFrame, type FrameAction, type FramePlayer } from "./game-frame";
+import {
+  GameFrame,
+  type FrameAction,
+  type FrameComponent,
+  type FramePlayer,
+} from "./game-frame";
 
 type Question = "restart" | "settings" | "quit";
 
@@ -27,7 +32,8 @@ export function LocalFrame({
   end,
   actions = [],
   card,
-  ...frame
+  frame: Frame,
+  ...rest
 }: {
   slug: string;
   paused: boolean;
@@ -36,10 +42,12 @@ export function LocalFrame({
   /** True when the game can be resumed after leaving the page. */
   keepsGame: boolean;
   /** The result, once the game is over. */
-  end: { title: string; text?: ReactNode } | null;
+  end: { title: string; text?: ReactNode; image?: ReactNode } | null;
   actions?: FrameAction[];
   /** A choice asked by the game itself (chess promotion). */
   card?: ReactNode;
+  /** The frame of the game, when it has its own. */
+  frame?: FrameComponent;
   players: FramePlayer[];
   announcement?: ReactNode;
   bottom?: ReactNode;
@@ -49,6 +57,7 @@ export function LocalFrame({
   const [question, setQuestion] = useState<Question | null>(null);
   const setup = `/games/${slug}/prepare`;
   const game = getGameBySlug(slug);
+  const Shell = Frame ?? GameFrame;
 
   const ask = (next: Question) => {
     // Nothing is lost once the game is over.
@@ -73,8 +82,8 @@ export function LocalFrame({
   };
 
   return (
-      <GameFrame
-        {...frame}
+      <Shell
+        {...rest}
         title={game ? gameName(game) : slug}
         actions={[
           {
@@ -96,17 +105,18 @@ export function LocalFrame({
         ]}
         onQuit={() => ask("quit")}
       >
-        {frame.children}
+        {rest.children}
         {end ? (
           <FrameCard
             title={end.title}
+            image={end.image}
             actions={
               <>
                 <CardButton main onClick={onRestart}>
                   Rejouer
                 </CardButton>
-                <CardLink href={setup}>Changer les réglages</CardLink>
-                <CardLink href="/games">Choisir un autre jeu</CardLink>
+                <CardLink tone={Frame && "mauve"} href={setup}>Changer les réglages</CardLink>
+                <CardLink tone={Frame && "link"} href="/games">Choisir un autre jeu</CardLink>
               </>
             }
           >
@@ -156,6 +166,6 @@ export function LocalFrame({
         ) : (
           card
         )}
-      </GameFrame>
+      </Shell>
   );
 }

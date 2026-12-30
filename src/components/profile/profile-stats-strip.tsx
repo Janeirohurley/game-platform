@@ -1,99 +1,90 @@
-"use client";
+import type { ReactNode } from "react";
 
+import { count, LILITA } from "@/components/wallet/wallet-shared";
 import type { PublicGamerProfileView } from "@/lib/profile/read-model";
 import { XP_PER_LEVEL } from "@/lib/db/schema/profiles";
+import { cn } from "cn";
 
-function formatPlayTime(totalSeconds: number): string {
+function playTime(totalSeconds: number): string {
   if (totalSeconds < 60) return `${totalSeconds} s`;
   const minutes = Math.round(totalSeconds / 60);
   if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours} h ${String(minutes % 60).padStart(2, "0")}`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
 }
 
-/** Bandeau des statistiques globales : niveau + progression XP, puis 4 indicateurs clés. */
+/** Level and XP, then rating, matches, wins and play time. */
 export function ProfileStatsStrip({ data }: { data: PublicGamerProfileView }) {
-  const xpInLevel = data.xp % XP_PER_LEVEL;
-  const progress = Math.min(100, Math.round((xpInLevel / XP_PER_LEVEL) * 100));
-  const winRate = Math.max(0, Math.min(100, Number(data.winRate) || 0));
+  const xp = data.xp % XP_PER_LEVEL;
 
   return (
     <section
-      aria-label="Statistiques globales"
-      className="mt-6 grid overflow-hidden rounded-2xl border border-white/[0.07] bg-[#101521] lg:grid-cols-[300px_1fr]"
+      aria-label="Tes chiffres"
+      className="grid grid-cols-2 gap-2.5 lg:grid-cols-[408fr_repeat(4,194fr)] lg:gap-4"
     >
-      {/* Niveau */}
-      <div className="flex flex-col justify-center gap-4 border-b border-white/[0.07] p-5 lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-4">
-          <div
-            aria-hidden
-            className="flex size-14 shrink-0 items-center justify-center font-display rounded-xl bg-violet-500/10 text-2xl font-semibold tabular-nums text-violet-300 ring-1 ring-inset ring-violet-500/30"
-          >
-            {data.level}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm text-white/45">Niveau</p>
-            <p className="font-display text-lg font-semibold">Niveau {data.level}</p>
-          </div>
-        </div>
-
-        <div>
-          <div
-            role="progressbar"
-            aria-label="Progression vers le niveau suivant"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progress}
-            className="h-2 w-full overflow-hidden rounded-full bg-white/10"
-          >
-            <div
-              className="h-full rounded-full bg-violet-500 transition-[width] duration-500"
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          <p className="mt-2 flex justify-between text-xs tabular-nums text-white/40">
-            <span>
-              {xpInLevel} / {XP_PER_LEVEL} XP
-            </span>
-            <span>{data.xpToNextLevel} XP restants</span>
+      <div className="col-span-2 min-h-[88px] rounded-[18px] bg-[#ffd54a] px-[18px] pt-3 pb-2 text-[#14102b] lg:col-span-1 lg:min-h-[120px] lg:rounded-[22px] lg:px-[26px] lg:pt-4">
+        <div className="flex items-baseline justify-between">
+          <h2 className={cn(LILITA, "text-[24px] leading-7 lg:text-[30px] lg:leading-9")}>
+            Niveau {data.level}
+          </h2>
+          <p className="text-[13.5px] font-bold text-[#5b4300] lg:text-base">
+            encore {data.xpToNextLevel} XP
           </p>
         </div>
+        <div
+          role="progressbar"
+          aria-label="Vers le niveau suivant"
+          aria-valuemin={0}
+          aria-valuemax={XP_PER_LEVEL}
+          aria-valuenow={xp}
+          className="mt-1.5 h-3 overflow-hidden rounded-full bg-[#b87c00]/45 lg:mt-2.5 lg:h-4"
+        >
+          <div
+            className="h-full rounded-full bg-[#14102b]"
+            style={{ width: `${(xp / XP_PER_LEVEL) * 100}%` }}
+          />
+        </div>
+        <p className="mt-1.5 text-[13px] leading-5 font-semibold text-[#5b4300] lg:mt-2 lg:text-[15px] lg:leading-6">
+          {xp} XP sur {XP_PER_LEVEL}
+        </p>
       </div>
 
-      {/* Indicateurs */}
-      <dl className="grid grid-cols-2 divide-white/[0.07] sm:grid-cols-4 sm:divide-x">
-        <StatCell label="Rating" value={String(data.rating)} />
-        <StatCell label="Parties jouées" value={String(data.gamesPlayed)} />
-        <StatCell label="Taux de victoire" value={`${data.winRate} %`}>
+      <Stat label="Cote" value={count(data.rating)} />
+      <Stat label="Parties jouées" value={count(data.gamesPlayed)} />
+      <Stat label="Victoires" value={`${data.winRate.toLocaleString("fr-FR")} %`}>
+        <div aria-hidden="true" className="mt-0.5 h-1.5 rounded-full bg-white/16 lg:mt-1 lg:h-2">
           <div
-            aria-hidden
-            className="mt-3 h-1 w-full overflow-hidden rounded-full bg-white/10"
-          >
-            <div
-              className="h-full rounded-full bg-emerald-500"
-              style={{ width: `${winRate}%` }}
-            />
-          </div>
-        </StatCell>
-        <StatCell label="Temps de jeu" value={formatPlayTime(data.totalPlaySeconds)} />
-      </dl>
+            className="h-full rounded-full bg-[#4fd08a]"
+            style={{ width: `${data.winRate}%` }}
+          />
+        </div>
+      </Stat>
+      <Stat label="Temps de jeu" value={playTime(data.totalPlaySeconds)} />
     </section>
   );
 }
 
-function StatCell({
+function Stat({
   label,
   value,
   children,
 }: {
   label: string;
   value: string;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col justify-center border-t border-white/[0.07] p-5 sm:border-t-0 [&:nth-child(-n+2)]:border-t-0">
-      <dt className="text-sm text-white/45">{label}</dt>
-      <dd className="font-display mt-1 text-2xl font-semibold tabular-nums text-white">{value}</dd>
+    <div className="min-h-[78px] rounded-[18px] border-[1.5px] border-white/14 bg-white/9 px-[14.5px] pt-[9px] pb-2 lg:min-h-[120px] lg:rounded-[22px] lg:px-[22.5px] lg:pt-[17px]">
+      <p className="text-[13.5px] leading-5 font-semibold text-[#d6cff0] lg:text-base lg:leading-6">
+        {label}
+      </p>
+      <p
+        className={cn(
+          LILITA,
+          "text-[26px] leading-[34px] whitespace-nowrap text-[#ffd54a] lg:text-[36px] lg:leading-[46px]",
+        )}
+      >
+        {value}
+      </p>
       {children}
     </div>
   );

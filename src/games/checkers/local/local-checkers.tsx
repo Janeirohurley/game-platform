@@ -1,17 +1,14 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useEffect, useState } from "react";
 
-import {
-  Announcement,
-  TurnMessage,
-} from "@/components/game-frame/game-frame";
 import { LocalFrame } from "@/components/game-frame/local-frame";
+import { playSound } from "@/lib/sounds";
 
-import { CheckersBoard } from "../components/checkers-board";
-import { INVALID_HINT, outcomeText, SIDES } from "../labels";
-import { countPieces } from "../engine/board";
-import { useCheckersSelection } from "../use-checkers-selection";
+import { endCard } from "../components/cards";
+import { CheckersFrame } from "../components/checkers-frame";
+import { SIDES } from "../labels";
+import { useCheckersView } from "../use-checkers-view";
 import { useLocalCheckers } from "./use-local-checkers";
 
 const NAMES = { white: SIDES.white.name, black: SIDES.black.name };
@@ -24,50 +21,55 @@ const NAMES = { white: SIDES.white.name, black: SIDES.black.name };
  * front of the same screen anyway.
  */
 export function LocalCheckers() {
-  const { state, lastMove, play, reset } = useLocalCheckers();
+  const { state, lastMove, play, reset, durationMs } = useLocalCheckers();
   const [paused, setPaused] = useState(false);
 
-  const playing = state.outcome.kind === "playing";
-  const { from, pending, targets, movableFrom, rejected, select, reset: clearSelection } =
-    useCheckersSelection(state, playing, play);
+  const { outcome } = state;
+  const playing = outcome.kind === "playing";
+  const view = useCheckersView({
+    state,
+    playing,
+    canPlay: playing,
+    lastMove,
+    orientation: "white",
+    viewer: "both",
+    names: NAMES,
+    onMove: play,
+  });
+  const over = !playing && !view.walking;
 
-  const handleReset = useCallback(() => {
-    clearSelection();
-    reset();
-  }, [clearSelection, reset]);
+  useEffect(() => {
+    if (over && outcome.kind === "win") playSound("win");
+  }, [over, outcome.kind]);
 
   return (
     <LocalFrame
+      frame={CheckersFrame}
       slug="checkers"
       paused={paused}
       onPause={setPaused}
-      onRestart={handleReset}
+      onRestart={reset}
       keepsGame
-      end={playing ? null : outcomeText(state.outcome, NAMES)}
+      end={
+        over
+          ? endCard(
+              {
+                winner: outcome.kind === "win" ? outcome.winner : null,
+                reason: outcome.reason,
+              },
+              { board: state.board, durationMs },
+            )
+          : null
+      }
       players={(["white", "black"] as const).map((side) => ({
         id: side,
         name: NAMES[side],
-        info: `${countPieces(state.board, side)} pièces`,
-        color: SIDES[side].color,
-        active: playing && state.turn === side,
+        ...view.seat(side),
       }))}
-      announcement={
-        rejected !== null && <Announcement>{INVALID_HINT}</Announcement>
-      }
-      bottom={<TurnMessage>Aux {SIDES[state.turn].name} de jouer</TurnMessage>}
+      actions={[view.action]}
+      card={view.card}
     >
-      <CheckersBoard
-        board={state.board}
-        orientation="white"
-        from={from}
-        pending={pending}
-        targets={targets}
-        movableFrom={movableFrom}
-        rejected={rejected}
-        lastMove={lastMove}
-        disabled={!playing}
-        onSelect={select}
-      />
+      {view.board}
     </LocalFrame>
   );
 }

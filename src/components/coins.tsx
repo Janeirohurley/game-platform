@@ -1,5 +1,3 @@
-import { useId } from "react";
-
 import { cn } from "cn";
 
 const STAR =
@@ -22,12 +20,14 @@ function Pile({
   r,
   size,
   tone,
+  shadow = SHADOW,
 }: {
   x: number;
   y: number;
   r: number;
   size: number;
   tone: keyof typeof TONES;
+  shadow?: string;
 }) {
   const { top, side, mark, ring, star } = TONES[tone];
   const ry = r * 0.41;
@@ -35,7 +35,7 @@ function Pile({
 
   return (
     <g transform={`translate(${x} ${y})`}>
-      <ellipse cy={size * thick + ry * 0.12} rx={r * 1.19} ry={ry * 1.24} fill={SHADOW} />
+      <ellipse cy={size * thick + ry * 0.12} rx={r * 1.19} ry={ry * 1.24} fill={shadow} />
       {SHIFTS.slice(0, size)
         .map((shift, i) => (
           <g key={i} transform={`translate(${shift * r} ${i * thick})`}>
@@ -121,45 +121,27 @@ export function TwoPiles({ className }: { className?: string }) {
   );
 }
 
-/** One coin seen from the front. */
-export function Coin({ className }: { className?: string }) {
+/** On a white card, when points arrive. */
+export function ThreePiles({ className }: { className?: string }) {
+  const shadow = "#a29eb0";
   return (
-    <svg viewBox="0 0 52 56" aria-hidden="true" className={cn("shrink-0", className)}>
-      <circle cx="26" cy="30" r="26" fill="#b87c00" />
-      <circle cx="26" cy="26" r="26" fill="#ffd54a" />
-      <circle cx="26" cy="26" r="21" fill="none" stroke="#fff0b8" strokeWidth="2" />
-      <path d={STAR} transform="translate(26 26.5) scale(1.3)" fill="#b87c00" />
+    <svg viewBox="626 281 188 84" aria-hidden="true" className={className}>
+      <Pile x={658} y={329} r={25} size={2} tone="purple" shadow={shadow} />
+      <Pile x={782} y={338.5} r={25} size={1} tone="gold" shadow={shadow} />
+      <Pile x={721.8} y={297.8} r={37} size={4} tone="gold" shadow={shadow} />
     </svg>
   );
 }
 
-/** The drawn face shown while a player has no picture. */
-export function DrawnFace({ className }: { className?: string }) {
-  const id = useId();
+/** One coin seen from the front. */
+export function Coin({ tone = "gold", className }: { tone?: keyof typeof TONES; className?: string }) {
+  const { top, ring, star } = TONES[tone];
   return (
-    <svg viewBox="0 0 48 48" aria-hidden="true" className={className}>
-      <clipPath id={id}>
-        <circle cx="24" cy="24" r="24" />
-      </clipPath>
-      <g clipPath={`url(#${id})`}>
-        <path d="M0 0H48V48H0Z" fill="#ffe2a0" />
-        <path d="M9 50C10 43 16 41 24 41S38 43 39 50Z" fill="#1f7fe0" />
-        <path d="M20 31H28V40Q24 43 20 40Z" fill="#7d4b2f" />
-        <path d="M14 20C14 10 34 10 34 20 34 29 30 35 24 35S14 29 14 20Z" fill="#8d5a3b" />
-        <path
-          d="M12.500 21C11.500 12 17 9 24 9S36.500 12 35.500 21C34.500 17 32 14.500 24 14.500S13.500 17 12.500 21Z"
-          fill="#1d1424"
-        />
-        <circle cx="20" cy="23" r="1.300" fill="#1d1424" />
-        <circle cx="28" cy="23" r="1.300" fill="#1d1424" />
-        <path
-          d="M20.500 28Q24 31 27.500 28"
-          fill="none"
-          stroke="#1d1424"
-          strokeWidth="1.200"
-          strokeLinecap="round"
-        />
-      </g>
+    <svg viewBox="0 0 52 56" aria-hidden="true" className={cn("shrink-0", className)}>
+      <circle cx="26" cy="30" r="26" fill={tone === "gold" ? star : TONES.purple.side} />
+      <circle cx="26" cy="26" r="26" fill={top} />
+      <circle cx="26" cy="26" r="21" fill="none" stroke={ring} strokeWidth="2" />
+      <path d={STAR} transform="translate(26 26.5) scale(1.3)" fill={star} />
     </svg>
   );
 }

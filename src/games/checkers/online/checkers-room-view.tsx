@@ -1,17 +1,15 @@
 "use client";
 
+import { useEffect } from "react";
 import type { Room } from "@colyseus/sdk";
 
-import {
-  Announcement,
-  TurnMessage,
-} from "@/components/game-frame/game-frame";
 import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
+import { playSound } from "@/lib/sounds";
 
-import { CheckersBoard } from "../components/checkers-board";
-import { countPieces } from "../engine/board";
-import { INVALID_HINT, outcomeText, ROOM_REASONS, SIDES } from "../labels";
-import { useCheckersSelection } from "../use-checkers-selection";
+import { endCard } from "../components/cards";
+import { CheckersFrame } from "../components/checkers-frame";
+import { useCheckersView } from "../use-checkers-view";
 import { useOnlineCheckers } from "./use-online-checkers";
 
 /**
@@ -28,64 +26,49 @@ export function CheckersRoomView({
   room: Room;
   viewerUserId: string;
 }) {
-  const {
+  const { connection, lobby } = useMatch();
+  const online = useOnlineCheckers(room, viewerUserId);
+  const { state, viewerColor, labels, end } = online;
+  // Cut off, a move would be lost: nothing can be chosen until the return.
+  const linked =
+    connection.status === "connected" || connection.status === "degraded";
+
+  const view = useCheckersView({
     state,
-    viewerColor,
-    canPlay,
-    labels,
-    lastMove,
-    turnSecondsLeft,
-    roomReason,
-    sendMove,
-  } = useOnlineCheckers(room, viewerUserId);
+    playing: !end,
+    canPlay: online.canPlay && linked,
+    lastMove: online.lastMove,
+    orientation: viewerColor ?? "white",
+    viewer: viewerColor,
+    names: labels,
+    secondsLeft: online.turnSecondsLeft || null,
+    onMove: online.sendMove,
+  });
 
-  const { from, pending, targets, movableFrom, rejected, select } =
-    useCheckersSelection(state, canPlay, sendMove);
-
-  const { outcome } = state;
-  const result = outcomeText(outcome, labels);
+  const won = end !== null && end.winner === viewerColor;
+  useEffect(() => {
+    if (won) playSound("win");
+  }, [won]);
 
   return (
     <OnlineFrame
-      playerDetails={(_, seat) => {
-        const side = seat === 0 ? "white" : "black";
-        return {
-          color: SIDES[side].color,
-          info: `${SIDES[side].name} · ${countPieces(state.board, side)} pièces`,
-          active: state.turn === side,
-          secondsLeft: turnSecondsLeft || null,
-        };
-      }}
+      frame={CheckersFrame}
+      playerDetails={(_, seat) => view.seat(seat === 0 ? "white" : "black")}
       end={
-        result && {
-          title:
-            outcome.kind === "win" && outcome.winner === viewerColor
-              ? "Bien joué !"
-              : result.title,
-          text: ROOM_REASONS[roomReason] ?? result.text,
+        end && {
+          ...endCard(end, {
+            board: state.board,
+            durationMs: online.endedAt - lobby.startedAt,
+            names: labels,
+            viewer: viewerColor,
+          }),
+          wait: view.walking,
         }
       }
-      announcement={
-        rejected !== null && <Announcement>{INVALID_HINT}</Announcement>
-      }
-      bottom={
-        <TurnMessage>
-          {canPlay ? "À toi de jouer" : `Au tour de ${labels[state.turn]}`}
-        </TurnMessage>
-      }
+      actions={[view.action]}
+      card={view.card}
     >
-      <CheckersBoard
-        board={state.board}
-        orientation={viewerColor ?? "white"}
-        from={from}
-        pending={pending}
-        targets={targets}
-        movableFrom={movableFrom}
-        rejected={rejected}
-        lastMove={lastMove}
-        disabled={!canPlay}
-        onSelect={select}
-      />
+      {view.board}
     </OnlineFrame>
   );
 }

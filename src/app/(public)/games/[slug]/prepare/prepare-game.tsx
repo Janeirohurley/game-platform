@@ -3,17 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  Fragment,
+  useEffect,
   useId,
   useMemo,
   useState,
-  useSyncExternalStore,
   useTransition,
 } from "react";
 import { Bot, Globe, User, Users, type LucideIcon } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import { Choices, INK_FOCUS } from "@/components/choices";
-import { StakePicker, TokenBalance, useTokens } from "@/components/stakes";
+import { EntryPicker } from "@/components/paid/entry-picker";
+import { useBalance } from "@/components/stakes";
+import {
+  cleanEntry,
+  money,
+  readAmount,
+  type PaidRules,
+  type PaidStake,
+} from "@/lib/games/paid";
 import { saveLaunch } from "@/lib/games/launch";
 import {
   gameName,
@@ -34,6 +43,8 @@ import {
   type WayId,
 } from "@/lib/games/setup";
 import { NO_STAKE } from "@/lib/games/stake";
+import { priceFor } from "@/lib/parties/parties";
+import { readText, setupKey, useStoredText, writeText } from "@/lib/games/stored-text";
 import { cn } from "cn";
 import { GameTable } from "./game-table";
 
@@ -43,45 +54,6 @@ function iconOf(way: Way): LucideIcon {
   if (way.id === "online") return Globe;
   if (way.id === "shared") return Users;
   return way.counts[0] === 1 ? User : Bot;
-}
-
-/* Browser memory ----------------------------------------------------------- */
-
-/** Used alone when the browser refuses storage. */
-const memory = new Map<string, string>();
-const listeners = new Set<() => void>();
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => void listeners.delete(listener);
-}
-
-function readText(key: string): string | null {
-  const text = memory.get(key);
-  if (text !== undefined) return text;
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function writeText(key: string, text: string) {
-  memory.set(key, text);
-  try {
-    localStorage.setItem(key, text);
-  } catch {
-    // `memory` keeps it until the page is left.
-  }
-  listeners.forEach((listener) => listener());
-}
-
-function useStoredText(key: string): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => readText(key),
-    () => null,
-  );
 }
 
 /* Controls ----------------------------------------------------------------- */
@@ -198,18 +170,28 @@ export function PrepareGame({
   game,
   signedIn,
   askedWay,
+  asked: wanted,
+  paid,
 }: {
   game: GameEntry;
   signedIn: boolean;
   /** Way asked by the link that led here, before the remembered one. */
   askedWay?: WayId;
+  /** The money and the price of the filters of « Parties », empty without one. */
+  asked: { money: string; price: string };
+  /** Null while the paid matches are closed. */
+  paid: PaidRules | null;
 }) {
   const router = useRouter();
   const [leaving, startLeaving] = useTransition();
   const [asked, setAsked] = useState(askedWay);
   const [picked, setPicked] = useState(1);
+  /** The text of « Autre », undefined until it is touched. */
+  const [typed, setTyped] = useState<string | null>();
+  /** Chosen before the price can be paid, so not remembered yet. */
+  const [draft, setDraft] = useState<PaidStake>();
 
-  const key = `arena:${game.slug}:setup`;
+  const key = setupKey(game.slug);
   const stored = useStoredText(key);
   const canResume = useStoredText(`arena:${game.slug}:local`) !== null;
 
@@ -223,8 +205,50 @@ export function PrepareGame({
   const editable = choices.seats.length > 0;
   const seat = Math.min(picked, playersOf(way, choices) - 1);
 
-  const staked = online && (choices.stake?.amount ?? 0) > 0;
-  const wallet = useTokens(staked && signedIn);
+  const players = playersOf(way, choices);
+
+  // Once, like a press on that price: the button still says what is paid.
+  useEffect(() => {
+    if (!wanted.money || askedWay !== "online") return;
+    window.history.replaceState(null, "", window.location.pathname);
+    const { ways: known } = cleanChoices(game, readText(key));
+    const before = known.online;
+    if (!before) return;
+    const amount = paid && wanted.money === "points" ? priceFor(wanted.price, paid) : null;
+    const next =
+      wanted.money === "gratuit"
+        ? { ...before, stake: undefined }
+        : amount
+          ? {
+              ...before,
+              options: { ...before.options, ...("bots" in before.options && { bots: 0 }) },
+              stake: { amount, unit: "points", split: NO_STAKE.split },
+            }
+          : null;
+    if (next) writeText(key, JSON.stringify({ way: "online", ways: { ...known, online: next } }));
+    // Read once from the address of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rules = online ? paid : null;
+  const { stake } = choices;
+  const known = draft ? cleanEntry({ ...draft, amount: 1 }, players) : stake;
+  const entry: PaidStake = {
+    amount: rules && stake ? stake.amount : 0,
+    split: rules && known ? known.split : NO_STAKE.split,
+    unit: "points",
+  };
+  const priceText =
+    typed !== undefined
+      ? typed
+      : entry.amount > 0 && !rules?.quick.includes(entry.amount)
+        ? String(entry.amount)
+        : null;
+  const price = priceText === null ? entry.amount : readAmount(priceText);
+  const priced = Boolean(rules) && price >= rules!.min && price <= rules!.max;
+  const paying = priceText !== null || price > 0;
+  const balance = useBalance(paying && signedIn);
+  const short = priced && balance.balance !== null && balance.balance < price;
 
   const save = (id: WayId, next: WayChoices) => {
     setAsked(undefined);
@@ -234,7 +258,20 @@ export function PrepareGame({
     );
   };
 
+  /** A paid table has no computer around it. */
+  const saveEntry = (next: PaidStake) =>
+    save(way.id, {
+      ...choices,
+      options: { ...choices.options, ...("bots" in choices.options && { bots: 0 }) },
+      stake: next,
+    });
+
   const play = () => {
+    if (paying && !priced) return;
+    if (short) {
+      router.push("/wallet?tab=buy");
+      return;
+    }
     save(way.id, choices);
 
     if (online && !signedIn) {
@@ -242,11 +279,43 @@ export function PrepareGame({
       router.push(`/sign-in?redirect=${encodeURIComponent(back)}`);
       return;
     }
-    saveLaunch(game.slug, toLaunch(way, choices));
+    saveLaunch(
+      game.slug,
+      toLaunch(way, {
+        ...choices,
+        stake: paying ? { ...entry, amount: price } : undefined,
+      }),
+    );
     startLeaving(() =>
       router.push(`/games/${game.slug}/${online ? "play" : "local"}`),
     );
   };
+
+  const sizes = way.options.filter(({ id }) => id === "players");
+  const entryPicker = rules && (
+    <EntryPicker
+            rules={rules}
+            players={players}
+            price={{ amount: price, typed: priceText, allowed: priced }}
+            entry={entry}
+            wallet={balance}
+            onPrice={(amount, text) => {
+              setTyped(text);
+              const next = text === null ? amount : readAmount(text);
+              if (next === 0 && text === null) {
+                save(way.id, { ...choices, stake: undefined });
+              } else if (next >= rules.min && next <= rules.max) {
+                saveEntry({ ...entry, amount: next });
+              } else if ("bots" in choices.options) {
+                save(way.id, { ...choices, options: { ...choices.options, bots: 0 } });
+              }
+            }}
+            onChange={(next) => {
+              setDraft(next);
+              if (priced) saveEntry({ ...next, amount: price });
+            }}
+          />
+  );
 
   const link =
     "mx-auto w-fit rounded font-medium text-[#5b3fd0] underline underline-offset-4 outline-[#5b3fd0] focus-visible:outline-3 focus-visible:outline-offset-4";
@@ -284,11 +353,17 @@ export function PrepareGame({
           />
         )}
 
+        {rules && sizes.length === 0 && entryPicker}
         {way.options.map((option) => (
+          <Fragment key={`${way.id}-${option.id}`}>
           <Choices
-            key={`${way.id}-${option.id}`}
             label={option.label}
-            note={option.note}
+            note={
+              option.id === "bots" && paying
+                ? "Pas de robot dans une partie payante."
+                : option.note
+            }
+            disabled={option.id === "bots" && paying}
             values={allowedValues(option, way, choices)}
             value={choices.options[option.id]}
             onChange={(value) =>
@@ -302,25 +377,10 @@ export function PrepareGame({
               )
             }
           />
+          {/* What the pot is worth depends on the players just above. */}
+          {rules && option.id === "players" && entryPicker}
+          </Fragment>
         ))}
-
-        {online &&
-          (choices.options.bots ? (
-            <p className="text-sm text-[#6b6380]">
-              Avec l’ordinateur à la table, on joue sans mise.
-            </p>
-          ) : (
-            <StakePicker
-              // Another table size starts from what it can still share.
-              key={playersOf(way, choices)}
-              stake={choices.stake ?? NO_STAKE}
-              players={playersOf(way, choices)}
-              onChange={(stake) => save(way.id, { ...choices, stake })}
-            />
-          ))}
-        {staked && signedIn && (
-          <TokenBalance wallet={wallet} needed={choices.stake?.amount} />
-        )}
 
         {editable && (
           <div>
@@ -347,17 +407,31 @@ export function PrepareGame({
         <div className="sticky bottom-0 z-10 -mx-5 mt-auto flex flex-col gap-3 rounded-b-[24px] bg-[#fffdf7] px-5 pb-5 pt-3 lg:-mx-10 lg:rounded-b-[30px] lg:px-10 lg:pb-9">
           <button
             type="submit"
-            disabled={leaving}
+            disabled={leaving || (paying && !priced)}
             className={cn(
               BUTTON,
               BUTTON_YELLOW,
-              "h-[60px] w-full cursor-pointer text-[25px] focus-visible:outline-[#5b3fd0] lg:h-[68px] lg:text-[28px]",
+              "h-[60px] w-full cursor-pointer text-[25px] focus-visible:outline-[#5b3fd0] disabled:cursor-not-allowed disabled:opacity-60 lg:h-[68px] lg:text-[28px]",
+              paying && "text-[21px] lg:text-[25px]",
             )}
           >
-            {leaving ? "Un instant…" : online ? "Ouvrir ma table" : "Jouer"}
+            {leaving
+              ? "Un instant…"
+              : short
+                ? "Acheter des points"
+                : paying && priced
+                  ? `Payer ${money(price)} et ouvrir`
+                  : online
+                    ? "Ouvrir ma table"
+                    : "Jouer"}
           </button>
           {online ? (
             <>
+              {paying && priced && (
+                <p className="text-center text-[13.5px] text-[#6b6380]">
+                  Tes points reviennent si la partie ne commence pas.
+                </p>
+              )}
               {!signedIn && (
                 <p className="mt-1 text-center text-sm text-[#6b6380]">
                   Tu te connectes d’abord. Tes choix restent ici.

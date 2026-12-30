@@ -229,7 +229,7 @@ export const GAMES: readonly GameEntry[] = [
     setup: {
       seats: [
         { name: "Blancs", color: "#f3ead6" },
-        { name: "Noirs", color: "#3a3350" },
+        { name: "Rouges", color: "#e3261f" },
       ],
     },
     icon: "CH",

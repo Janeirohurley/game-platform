@@ -6,7 +6,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, LogOut, Menu, RefreshCw } from "lucide-react";
 
-import { Coin, DrawnFace } from "@/components/coins";
+import { Coin } from "@/components/coins";
+import { LiveCount } from "@/components/parties/live-count";
 import Dice from "@/components/dice";
 import { WifiOff } from "lucide-react";
 import { useResilientSession } from "@/components/auth/use-resilient-session";
@@ -18,12 +19,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { signOut } from "@/lib/auth-client";
+import { loadReferralMenu } from "@/lib/referral/client";
+import { DEFAULT_AVATAR } from "@/lib/profile/images";
 import { cn } from "cn";
 
 const navigation = [
   {
     label: "Games",
     href: "/games",
+  },
+  {
+    label: "Matches",
+    href: "/parties",
   },
   {
     label: "How it works",
@@ -33,11 +40,17 @@ const navigation = [
     label: "Community",
     href: "/community",
   },
+  {
+    label: "Leaderboard",
+    href: "/leaderboard",
+  },
 ];
 
 const homeNavigation = [
   { label: "Jeux", href: "/games" },
+  { label: "Parties", href: "/parties" },
   { label: "En ce moment", href: "/community" },
+  { label: "Classement", href: "/leaderboard" },
   { label: "Comment jouer", href: "/how-it-works" },
 ];
 
@@ -183,6 +196,7 @@ export default function Navbar({
   const { session, isLoadingSession, isReconnecting, isOffline } =
     useResilientSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [referral, setReferral] = useState({ open: false, gift: false });
 
   const baseLinks = home ? homeNavigation : navigation;
 
@@ -191,15 +205,15 @@ export default function Navbar({
     : baseLinks;
 
   const onPoints = home && pathname === "/wallet";
-  /** The page of the points: a larger header, « Points » as a pill. */
-  const large = onPoints;
+  /** The leaderboard and the pages of the player: a larger header, « Points » as a pill. */
+  const large = home && /^\/(parties|wallet|profile|parrainage|invite|leaderboard)(\/|$)/.test(pathname);
   const itemStyle =
     "min-h-11 rounded-xl px-3 text-base font-medium text-[#14102b] focus:bg-[#ffd54a] focus:text-[#14102b]";
   /** The pages, in the menu of a phone. */
   const pageItems = baseLinks.map((item) => (
     <DropdownMenuItem
       key={item.href}
-      className={cn(itemStyle, "md:hidden")}
+      className={cn(itemStyle, "min-[1120px]:hidden")}
       render={
         <Link
           href={item.href}
@@ -208,6 +222,7 @@ export default function Navbar({
       }
     >
       {item.label}
+      {item.href === "/parties" && <LiveCount />}
     </DropdownMenuItem>
   ));
 
@@ -291,8 +306,8 @@ export default function Navbar({
         {/* Navigation */}
         <nav
           className={cn(
-            "hidden items-center gap-8 md:flex",
-            home && "ml-auto mr-8",
+            "hidden items-center gap-5",
+            home ? "mr-5 ml-auto min-[1120px]:flex xl:mr-8 xl:gap-8" : "md:flex lg:gap-8",
           )}
           aria-label={text.navigation}
         >
@@ -307,6 +322,13 @@ export default function Navbar({
                   ? "text-base font-medium text-white/85 hover:text-white aria-[current=page]:font-bold aria-[current=page]:text-white"
                   : "text-sm text-slate-500 hover:text-slate-950 dark:text-white/65 dark:hover:text-white",
                 large && "text-[17px]",
+                // No room for one more on a tablet; the foot of the page has it too.
+                (item.href === "/leaderboard" || item.href === "/parties") && !home && "max-lg:hidden",
+                item.href === "/parties" && "flex items-center gap-[7px]",
+                item.href === "/parties" && home && "aria-[current=page]:text-[#ffd54a]",
+                item.href === "/leaderboard" &&
+                  home &&
+                  "relative aria-[current=page]:text-[#ffd54a] aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-0 aria-[current=page]:after:-bottom-[7px] aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-sm aria-[current=page]:after:bg-[#ffd54a]",
                 large &&
                   item.href === "/wallet" &&
                   "flex h-11 items-center gap-2 rounded-full bg-white/15 pr-5 pl-[13px] font-bold text-white aria-[current=page]:bg-[#ffd54a] aria-[current=page]:text-[#14102b]",
@@ -314,6 +336,7 @@ export default function Navbar({
             >
               {large && item.href === "/wallet" && <Coin className="w-[22px]" />}
               {item.label}
+              {item.href === "/parties" && <LiveCount />}
             </Link>
           ))}
         </nav>
@@ -345,28 +368,32 @@ export default function Navbar({
                   <Link
                     href="/wallet"
                     aria-current={onPoints ? "page" : undefined}
-                    className="flex h-[34px] items-center gap-2 rounded-full bg-white/15 pr-3 pl-2.5 text-sm font-bold focus-visible:outline-3 focus-visible:outline-white aria-[current=page]:bg-[#ffd54a] aria-[current=page]:text-[#14102b] md:hidden"
+                    className="flex h-[34px] items-center gap-2 rounded-full bg-white/15 pr-3 pl-2.5 text-sm font-bold focus-visible:outline-3 focus-visible:outline-white aria-[current=page]:bg-[#ffd54a] aria-[current=page]:text-[#14102b] min-[1120px]:hidden"
                   >
                     <Coin className="w-4" />
                     Points
                   </Link>
-                  <DropdownMenu>
+                  <DropdownMenu
+                    onOpenChange={(open) => {
+                      if (open) void loadReferralMenu().then(setReferral);
+                    }}
+                  >
                     <DropdownMenuTrigger
                       aria-label="Ton menu"
                       className="flex cursor-pointer items-center gap-2.5 rounded-full focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white lg:ml-3"
                     >
                       <Avatar
-                        className="size-8 lg:size-[46px]"
-                      >
-                        {session.user.image ? (
-                          <AvatarImage
-                            className="object-cover"
-                            src={session.user.image}
-                            alt=""
-                          />
-                        ) : (
-                          <DrawnFace className="size-full" />
+                        className={cn(
+                          "size-8 lg:size-[46px]",
+                          pathname === "/profile" &&
+                            "outline-3 outline-offset-1 outline-[#ffd54a] lg:outline-[3.5px]",
                         )}
+                      >
+                        <AvatarImage
+                          className="object-cover"
+                          src={session.user.image || DEFAULT_AVATAR}
+                          alt=""
+                        />
                       </Avatar>
                       <ChevronDown
                         className="size-5 max-lg:hidden"
@@ -386,6 +413,16 @@ export default function Navbar({
                       >
                         Ton profil
                       </DropdownMenuItem>
+                      {referral.open && (
+                        <DropdownMenuItem className={itemStyle} render={<Link href="/parrainage" />}>
+                          Invite tes amis
+                        </DropdownMenuItem>
+                      )}
+                      {referral.gift && (
+                        <DropdownMenuItem className={itemStyle} render={<Link href="/parrainage/cadeau" />}>
+                          Ton cadeau
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem
                         className={itemStyle}
                         disabled={isLoggingOut}
@@ -467,18 +504,19 @@ export default function Navbar({
                 home
                   ? "rounded-full bg-white/15 px-5 py-2.5 text-base font-semibold text-white hover:bg-white/25"
                   : "rounded-lg px-3 py-2 text-sm text-slate-600 hover:text-slate-950 dark:text-white/70 dark:hover:text-white",
+                large && "max-lg:px-3 max-lg:py-[7px] max-lg:text-sm lg:px-6 lg:text-[17px]",
               )}
             >
               {text.signIn}
             </Link>
           )}
 
-          {/* Sous `md`, la navigation ci-dessus est masquée. */}
+          {/* Sous 1120 px, la navigation ci-dessus est masquée. */}
           {home && !session && (
             <DropdownMenu>
               <DropdownMenuTrigger
                 aria-label="Menu"
-                className="grid size-11 cursor-pointer place-items-center rounded-full bg-white/15 transition-colors hover:bg-white/25 focus-visible:outline-3 focus-visible:outline-white md:hidden"
+                className="grid size-11 cursor-pointer place-items-center rounded-full bg-white/15 transition-colors hover:bg-white/25 focus-visible:outline-3 focus-visible:outline-white min-[1120px]:hidden"
               >
                 <Menu className="size-5" aria-hidden="true" />
               </DropdownMenuTrigger>

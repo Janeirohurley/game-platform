@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { cleanStake, isSplit, NO_STAKE, sharePot, splitText } from "./stake";
+import { isSplit, sharePot, splitText } from "./stake";
 
 test("the first takes everything, or the pot follows the percentages", () => {
   expect(sharePot(400, [100], [2, 1, 2, 2])).toEqual([0, 400, 0, 0]);
@@ -36,10 +36,5 @@ test("only whole percentages adding up to 100, no longer than the table", () => 
     expect(isSplit(wrong, 4)).toBe(false);
   }
   expect(isSplit([50, 30, 20], 2)).toBe(false);
-  expect(cleanStake({ amount: 50, split: [50, 30, 20] }, 2)).toEqual({
-    amount: 50,
-    split: [100],
-  });
-  expect(cleanStake({ amount: 3 }, 4)).toEqual(NO_STAKE);
   expect(splitText([60, 0, 40])).toBe("1er : 60 % · 3e : 40 %");
 });

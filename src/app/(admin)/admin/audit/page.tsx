@@ -1,293 +1,142 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ShieldAlertIcon } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatRelativeTime } from "@/lib/admin/format";
-import { db } from "@/lib/db";
-import { user } from "@/lib/db/schema/auth";
-import { eq } from "drizzle-orm";
-import { listAuditLog } from "@/lib/admin/queries";
+import { Filters, SearchField, SelectField } from "@/components/admin/filters";
+import { AdminIcon } from "@/components/admin/icons";
+import { BUTTON_MAUVE, Dot, List, NameLines, NoResult, PageHeader, Pager, Pill, SMALL } from "@/components/admin/ui";
+import { targetOf } from "@/lib/admin/audit";
+import { agoText, formatDate } from "@/lib/admin/format";
+import { ACTIONS, journalLine } from "@/lib/admin/journal";
+import { listAuditActors, listAuditLog } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
-import { parsePositiveInt } from "@/lib/admin/url-params";
+import { hrefWith, readParams, type RawParams } from "@/lib/admin/url-params";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
-  title: "Journal d'audit — Administration",
+  title: "Journal — Administration",
 };
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 20;
+const PATH = "/admin/audit";
+const DAY = 86_400_000;
 
-const actionLabels: Record<string, string> = {
-  ban: "bannissement",
-  unban: "débannissement",
-  set_role: "changement de rôle",
-  revoke_sessions: "révocation de sessions",
-};
-
-/** Whitelist mirroring the actions the server actually writes. */
-const KNOWN_ACTIONS = ["ban", "unban", "set_role", "revoke_sessions"];
-
-function formatDetails(details: Record<string, unknown> | null): string {
-  if (!details) return "—";
-  const parts: string[] = [];
-  if (typeof details.reason === "string" && details.reason) {
-    parts.push(`motif : « ${details.reason} »`);
-  }
-  if (typeof details.days === "number" && details.days > 0) {
-    parts.push(`${details.days} j`);
-  }
-  if (details.role === "admin" || details.role === "user") {
-    parts.push(`rôle → ${details.role}`);
-  }
-  return parts.length > 0 ? parts.join(" · ") : "—";
-}
-
-/**
- * Phase 11 — the audit log console. Every admin action attempt (ok AND
- * error) is traceable: who, what, on whom, when, with which parameters,
- * and the verbatim error when it failed. Read-only by design — this
- * page never writes; rows are append-only (no FK, outlive deletion).
- */
-export default async function AdminAuditPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string; action?: string; target?: string }>;
-}) {
+/** Every attempt of an administrator, done or refused. This page only reads. */
+export default async function AdminAuditPage({ searchParams }: { searchParams: RawParams }) {
   await requireAdminSession();
-
-  const params = await searchParams;
-  const page = parsePositiveInt(params.page, 1);
-  const action = KNOWN_ACTIONS.includes(params.action ?? "")
-    ? (params.action as string)
-    : "all";
-  const target = params.target?.trim() || undefined;
-
-  // The target filter arrives as a raw user id from the drill-down;
-  // resolve it to an email so the chip is human-readable. The filter
-  // itself stays functional even when the account is gone (the log is
-  // denormalized) — the chip just falls back to the id.
-  let targetLabel: string | null = null;
-  if (target) {
-    const found = await db
-      .select({ email: user.email })
-      .from(user)
-      .where(eq(user.id, target))
-      .limit(1);
-    targetLabel = found[0]?.email ?? target;
-  }
+  const { page, text, oneOf } = await readParams(searchParams);
+  const search = text("q");
+  const action = oneOf("action", Object.keys(ACTIONS));
+  const target = text("target");
+  const actors = await listAuditActors();
+  const actor = oneOf("actor", actors.map(({ id }) => id));
 
   const list = await listAuditLog({
     page,
     pageSize: PAGE_SIZE,
-    action: action === "all" ? undefined : action,
-    targetUserId: target,
+    search,
+    action,
+    actorId: actor,
+    targetUserId: target || undefined,
   });
+  const rows = list.rows.map((row) => ({ ...row, ...journalLine(row) }));
+  type Row = (typeof rows)[number];
+  const filters = { q: search, action, actor, target };
+  // A deleted account keeps its name in the lines of the journal.
+  const targetName = target && (rows[0]?.targetTag ?? rows[0]?.targetGamerTag ?? (await targetOf(target)).name);
 
-  const pageHref = (p: number) => {
-    const query = new URLSearchParams();
-    if (action !== "all") query.set("action", action);
-    if (target) query.set("target", target);
-    if (p > 1) query.set("page", String(p));
-    const qs = query.toString();
-    return qs ? `/admin/audit?${qs}` : "/admin/audit";
-  };
+  const when = (row: Row) =>
+    // eslint-disable-next-line react-hooks/purity -- a server page, read again at each visit
+    Date.now() - row.createdAt.getTime() < DAY ? agoText(row.createdAt) : formatDate(row.createdAt);
+  const result = (row: Row) => <Pill tone={row.failed ? "red" : "green"}>{row.failed ? "Échec" : "Réussi"}</Pill>;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Journal d&apos;audit</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Toutes les tentatives d&apos;actions d&apos;administration — succès
-          et échecs — en lecture seule, append-only.
-        </p>
-      </div>
+    <>
+      <PageHeader
+        title="Journal"
+        subtitle="Tout ce que font les admins, réussi ou non. Rien ne peut y être effacé."
+        phoneSubtitle="Tout ce que font les admins"
+      />
 
-      {/* Target filter (drill-down from a gamer detail page) */}
-      {targetLabel && (
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Cible :</span>
-          <Badge variant="secondary">{targetLabel}</Badge>
-          <Link
-            href={pageHref(1).replace(/[?&]target=[^&]*/, "").replace(/\?$/, "/admin/audit")}
-            className="text-xs text-muted-foreground underline underline-offset-4"
-          >
-            retirer le filtre
+      <Filters
+        action={PATH}
+        keep={{ target }}
+        className="mb-3 grid grid-cols-2 gap-2 lg:mb-4 lg:max-w-[832px] lg:grid-cols-[minmax(0,380fr)_minmax(0,220fr)_minmax(0,200fr)] lg:gap-4"
+      >
+        <SearchField value={search} placeholder="Joueur ou adresse mail" className="max-lg:col-span-2" />
+        <SelectField
+          name="action"
+          label="Action"
+          value={action ?? ""}
+          options={[
+            { value: "", label: "Toutes les actions" },
+            ...Object.entries(ACTIONS).map(([value, { label }]) => ({ value, label })),
+          ]}
+        />
+        <SelectField
+          name="actor"
+          label="Admin"
+          value={actor ?? ""}
+          options={[{ value: "", label: "Tous les admins" }, ...actors.map(({ id, name }) => ({ value: id, label: name }))]}
+        />
+      </Filters>
+
+      {target && (
+        <p className="mb-3 flex flex-wrap items-center gap-2.5 text-[15px] font-semibold">
+          Seulement ce qui touche {targetName}
+          <Link href={hrefWith(PATH, { ...filters, target: "" })} className={cn(BUTTON_MAUVE, SMALL)}>
+            <AdminIcon name="close" className="size-4" />
+            Voir tout
           </Link>
-        </div>
+        </p>
       )}
 
-      {/* Action filter — plain GET form: works without JS, URL-driven */}
-      <form method="GET" className="flex items-center gap-2">
-        <Select name="action" defaultValue={action}>
-          <SelectTrigger className="w-64" aria-label="Filtrer par action">
-            <SelectValue placeholder="Toutes les actions" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Toutes les actions</SelectItem>
-            {Object.entries(actionLabels).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button type="submit" size="sm" variant="outline">
-          Filtrer
-        </Button>
-      </form>
-
-      {list.rows.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <ShieldAlertIcon />
-            </EmptyMedia>
-            <EmptyTitle>
-              {action === "all"
-                ? "Aucune action enregistrée"
-                : "Aucune action de ce type"}
-            </EmptyTitle>
-            <EmptyDescription>
-              Chaque action d&apos;administration (succès ou échec) écrit
-              une ligne immuable ici, avec son résultat réel.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      {rows.length === 0 ? (
+        <NoResult
+          filtered={Boolean(search || action || actor || target)}
+          clearHref={PATH}
+          icon="journal"
+          title="Le journal est vide"
+          notFound="Rien dans le journal"
+        >
+          Chaque action d’un admin s’écrit ici, toute seule.
+        </NoResult>
       ) : (
         <>
-          <div className="overflow-x-auto rounded-xl border">
-            <Table className="min-w-full">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Quand</TableHead>
-                  <TableHead>Admin</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Cible</TableHead>
-                  <TableHead>Paramètres</TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead>Erreur</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody className="divide-y divide-border">
-                {list.rows.map((row) => (
-                  <TableRow key={row.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {formatRelativeTime(row.createdAt)}
-                      </TableCell>
-                    <TableCell className="text-sm">{row.actorEmail}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
-                        {actionLabels[row.action] ?? row.action}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm">
-                      {row.targetGamerTag ? `@${row.targetGamerTag} · ` : ""}
-                      {row.targetEmail ?? "—"}
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {formatDetails(row.details)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        className={
-                          row.status === "ok"
-                            ? "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10! border-0 shadow-none"
-                            : "bg-destructive/10! text-destructive! hover:bg-destructive/10! border-0 shadow-none"
-                        }
-                      >
-                        {row.status === "ok" ? "succès" : "échec"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell
-                      className="max-w-64 truncate text-xs text-destructive"
-                      title={row.errorMessage ?? undefined}
-                    >
-                      {row.errorMessage ?? "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm tabular-nums text-muted-foreground">
-              {(list.page - 1) * PAGE_SIZE + 1}–
-              {Math.min(list.page * PAGE_SIZE, list.total)} sur{" "}
-              {list.total.toLocaleString("fr-FR")} entrées
-            </p>
-            {list.totalPages > 1 && (
-              <Pagination className="mr-auto w-auto justify-end">
-                <PaginationContent>
-                  <PaginationItem>
-                    <PaginationPrevious
-                      text="Précédent"
-                      href={list.page > 1 ? pageHref(list.page - 1) : undefined}
-                      aria-disabled={list.page <= 1}
-                      className={list.page <= 1 ? "pointer-events-none opacity-50" : ""}
-                    />
-                  </PaginationItem>
-                  {Array.from({ length: list.totalPages }, (_, i) => i + 1)
-                    .filter(
-                      (p) =>
-                        p === 1 ||
-                        p === list.totalPages ||
-                        Math.abs(p - list.page) <= 1,
-                    )
-                    .map((p) => (
-                      <PaginationItem key={p}>
-                        <PaginationLink href={pageHref(p)} isActive={p === list.page}>
-                          {p}
-                        </PaginationLink>
-                      </PaginationItem>
-                    ))}
-                  <PaginationItem>
-                    <PaginationNext
-                      text="Suivant"
-                      href={
-                        list.page < list.totalPages
-                          ? pageHref(list.page + 1)
-                          : undefined
-                      }
-                      aria-disabled={list.page >= list.totalPages}
-                      className={
-                        list.page >= list.totalPages
-                          ? "pointer-events-none opacity-50"
-                          : ""
-                      }
-                    />
-                  </PaginationItem>
-                </PaginationContent>
-              </Pagination>
+          <List
+            label="Journal"
+            rows={rows}
+            rowKey={(row) => row.id}
+            columns={[
+              {
+                title: "Qui a fait quoi",
+                className: "w-[43%]",
+                cell: (row) => (
+                  <span className="flex items-center gap-3">
+                    <Dot icon={row.icon} color={row.color} className="lg:size-9" />
+                    <NameLines name={row.sentence} />
+                  </span>
+                ),
+              },
+              { title: "Détail", className: "w-[30%] font-medium break-words", cell: (row) => row.detail },
+              { title: "Quand", className: "text-[#6b6380]", cell: when },
+              { title: "Résultat", className: "text-right", cell: result },
+            ]}
+            block={(row) => (
+              <span className="flex items-center gap-3 py-3">
+                <Dot icon={row.icon} color={row.color} className="size-9" />
+                <span className="min-w-0 flex-1">
+                  <NameLines name={row.sentence}>{row.detail}</NameLines>
+                  <span className="mt-0.5 flex min-h-[18px] items-center justify-between gap-2 text-[13.5px] text-[#6b6380]">
+                    {when(row)}
+                    {row.failed && result(row)}
+                  </span>
+                </span>
+              </span>
             )}
-          </div>
+          />
+          <Pager page={page} pageSize={PAGE_SIZE} total={list.total} href={(to) => hrefWith(PATH, { ...filters, page: to })} />
         </>
       )}
-    </div>
+    </>
   );
 }

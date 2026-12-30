@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
-import { listRooms } from "./client";
+import { refreshLiveRooms, useLiveRooms } from "./live-rooms";
 import type { RoomListing } from "./types";
 
 export interface MatchListController {
@@ -13,43 +13,18 @@ export interface MatchListController {
   refresh: () => void;
 }
 
-/**
- * Polls the realtime server for a game's public rooms (spec section
- * 4). The list is the server's truth — rooms appear on creation and
- * vanish when closed — refreshed on an interval so spectator counts
- * and phases stay current without opening any connection.
- */
-export function useMatchList(gameId: string, pollMs = 5_000): MatchListController {
-  const [rooms, setRooms] = useState<RoomListing[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+const refresh = () => void refreshLiveRooms();
 
-  useEffect(() => {
-    let disposed = false;
-
-    const load = async () => {
-      try {
-        const next = await listRooms(gameId);
-        if (!disposed) {
-          setRooms(next);
-          setError(null);
-        }
-      } catch {
-        if (!disposed) setError("Liste des matchs indisponible.");
-      } finally {
-        if (!disposed) setLoading(false);
-      }
-    };
-
-    void load();
-    const interval = window.setInterval(load, pollMs);
-
-    return () => {
-      disposed = true;
-      window.clearInterval(interval);
-    };
-  }, [gameId, pollMs, tick]);
-
-  return { rooms, loading, error, refresh: () => setTick((t) => t + 1) };
+/** The public rooms of one game (spec section 4), out of the shared list. */
+export function useMatchList(gameId: string): MatchListController {
+  const { rooms, answered, failing } = useLiveRooms();
+  return useMemo(
+    () => ({
+      rooms: rooms.filter((room) => room.metadata?.gameId === gameId),
+      loading: !answered && !failing,
+      error: failing ? "Liste des matchs indisponible." : null,
+      refresh,
+    }),
+    [rooms, answered, failing, gameId],
+  );
 }

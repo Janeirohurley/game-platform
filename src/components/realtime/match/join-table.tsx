@@ -12,6 +12,7 @@ import {
 } from "@/components/game-frame/frame-card";
 import { GameLoading } from "@/components/game-frame/game-loading";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { forgetSeat } from "@/lib/realtime/use-seat";
 import { joinRoom, reconnectRoom, watchRoom } from "@/lib/realtime";
 import {
   clearRoomSession,
@@ -105,6 +106,7 @@ export function JoinTable({
         onRoomReconnected={(room) => setSeat({ ...seat, room })}
         onLeft={() => {
           clearRoomSession(roomId);
+          forgetSeat(roomId);
           router.push(`/games/${gameId}/play`);
         }}
       />

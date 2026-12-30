@@ -1,9 +1,9 @@
 "use client";
 
 import { Choices } from "@/components/choices";
-import { StakePicker, TokenBalance, useTokens } from "@/components/stakes";
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
-import { splitText, tokens, type Stake } from "@/lib/games/stake";
+import { isPaid, money } from "@/lib/games/paid";
+import { splitText } from "@/lib/games/stake";
 import {
   LUDO_TURN_DURATION_OPTIONS,
   type LobbySnapshot,
@@ -25,15 +25,11 @@ export function SettingsCard({
   onUpdate: (settings: {
     targetPlayers?: number;
     turnDurationMs?: number;
-    stake?: Stake;
   }) => void;
   onClose: () => void;
 }) {
   const { targetPlayers, turnDurationMs, stake } = lobby;
-  const wallet = useTokens();
-  // The others said yes to this stake: the server no longer changes it.
-  const stakeFrozen =
-    lobby.players.length > 1 || lobby.pendingPlayerRequests.length > 0;
+  const paid = isPaid(stake) ? stake : null;
   const counts = Array.from(
     { length: lobby.maxPlayers - lobby.minPlayers + 1 },
     (_, index) => ({ value: lobby.minPlayers + index }),
@@ -60,7 +56,8 @@ export function SettingsCard({
             label="Joueurs"
             values={counts}
             value={targetPlayers}
-            disabled={!editable}
+            // The pot was announced for this many players.
+            disabled={!editable || paid !== null}
             onChange={(value) => onUpdate({ targetPlayers: Number(value) })}
           />
         )}
@@ -80,30 +77,18 @@ export function SettingsCard({
             }
           />
         )}
-        {editable && !stakeFrozen ? (
-          <StakePicker
-            key={targetPlayers}
-            stake={stake}
-            players={targetPlayers}
-            onChange={(next) => onUpdate({ stake: next })}
-          />
-        ) : (
+        {paid && (
           <div>
-            <p className="mb-1 font-semibold">Mise de chaque joueur</p>
+            <p className="mb-1 font-semibold">Prix d’entrée</p>
             <p>
-              {stake.amount > 0
-                ? `${tokens(stake.amount)}. ${splitText(stake.split)}.`
-                : "Aucune."}
+              {money(paid.amount)} par joueur. {splitText(paid.split)}.
             </p>
             {editable && (
               <p className="mt-1 text-sm text-[#6b6380]">
-                Elle ne change plus : un autre joueur a déjà dit oui.
+                Il ne change plus. Pour un autre prix, ferme la table et ouvre-en une autre.
               </p>
             )}
           </div>
-        )}
-        {stake.amount > 0 && (
-          <TokenBalance wallet={wallet} needed={stake.amount} />
         )}
       </div>
     </FrameCard>

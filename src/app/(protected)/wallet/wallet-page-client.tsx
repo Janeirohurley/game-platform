@@ -6,7 +6,9 @@ import { RotateCw } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { Coin, CoinTable } from "@/components/coins";
+import { InviteCard, type InviteGift } from "@/components/referral/invite-card";
 import { BuyPointsPanel } from "@/components/wallet/buy-points-panel";
+import { CurrencySelect, Flag } from "@/components/wallet/currency-select";
 import { TransactionDetailDialog } from "@/components/wallet/transaction-detail-dialog";
 import { TransactionsList } from "@/components/wallet/transactions-list";
 import { WithdrawPointsPanel } from "@/components/wallet/withdraw-points-panel";
@@ -29,6 +31,7 @@ import {
   type WithdrawalRequestDto,
 } from "@/lib/wallet/api-client";
 import { pointPrices } from "@/lib/wallet/prices";
+import type { Rates } from "@/lib/wallet/rates";
 import { cn } from "cn";
 
 type Tab = "balance" | "buy" | "withdraw" | "history";
@@ -53,7 +56,19 @@ export default function WalletPageClient({
   initialSettings,
   initialWithdrawals,
   initialTransactions,
+  invite,
+  rates,
+  initialCurrency,
+  askedTab,
 }: {
+  /** The tab of the link that led here. */
+  askedTab?: string | string[];
+  /** Null: no rates today, the prices stay in the currency of the site. */
+  rates: Rates | null;
+  /** The one chosen last time on this device. */
+  initialCurrency: string;
+  /** Null while the referral is closed. */
+  invite: InviteGift | null;
   initialOverview: OverviewResponse;
   initialSettings: WalletSettingsDto;
   initialWithdrawals: WithdrawalRequestDto[];
@@ -62,7 +77,9 @@ export default function WalletPageClient({
   const [balance, setBalance] = useState(initialOverview.balanceMinor);
   const [settings, setSettings] = useState(initialSettings);
   const [withdrawals, setWithdrawals] = useState(initialWithdrawals);
-  const [tab, setTab] = useState<Tab>("balance");
+  const [tab, setTab] = useState<Tab>(
+    TABS.find(({ id }) => id === askedTab)?.id ?? "balance",
+  );
   const [detailId, setDetailId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -86,7 +103,21 @@ export default function WalletPageClient({
     }
   }, []);
 
-  const prices = pointPrices(settings);
+  const [currency, setCurrency] = useState(initialCurrency);
+  const chooseCurrency = (code: string) => {
+    setCurrency(code);
+    document.cookie = `monnaie=${code}; path=/; max-age=31536000; samesite=lax`;
+  };
+  const view = rates && currency !== settings.currency ? { currency, rates } : null;
+  const prices = pointPrices(settings, view);
+  const reference = pointPrices(settings);
+  const note = view && (
+    <p className="mb-4 px-2 text-[14px] leading-5 font-medium text-[#cfc4f3] lg:text-base">
+      Prix convertis avec yadio.io, ils changent un peu chaque jour. Les vrais prix sont en {settings.currency} :{" "}
+      {settings.buyMinorPerPoint !== null && <>achat, {wide(reference.buy)} ; </>}
+      retrait, {wide(reference.sell)}.
+    </p>
+  );
   const refresh = (className: string) => (
     <button
       type="button"
@@ -110,13 +141,26 @@ export default function WalletPageClient({
   return (
     <div className="flex-1 px-3 pb-12 lg:px-10 lg:pt-3 lg:pb-16">
       <div className="mx-auto max-w-[1249px]">
-        <div className="flex items-baseline gap-10 px-[5px] lg:px-0">
+        <div className="flex items-center gap-10 px-[5px] lg:px-0">
           <h1 className={cn(LILITA, "text-[34px] leading-[43px] lg:text-[54px] lg:leading-[68px]")}>
             Tes points
           </h1>
           <p className="text-[18px] text-[#cfc4f3] max-lg:hidden">
             {TABS.find(({ id }) => id === tab)?.text}
           </p>
+          {rates && (
+            <CurrencySelect
+              value={currency}
+              onChange={chooseCurrency}
+              className={cn(
+                "ml-auto cursor-pointer gap-2 rounded-full border-white/20 bg-[#191338] px-3 text-[15px] font-bold text-white hover:bg-[#2b2158] data-[size=default]:h-11 dark:bg-[#191338] dark:hover:bg-[#2b2158] [&>svg]:text-white",
+                FOCUS,
+              )}
+            >
+              <Flag code={currency} className="size-6" />
+              {currency}
+            </CurrencySelect>
+          )}
         </div>
 
         <Tabs.Root
@@ -224,6 +268,8 @@ export default function WalletPageClient({
                     ))}
                   </dl>
                 </section>
+                {note && <div className="mt-4">{note}</div>}
+                {invite && <InviteCard gift={invite} />}
                 {balance === 0 && (
                   <div className="mt-14 flex h-[111px] items-center gap-4 rounded-[24px] bg-white/8 px-[26px] max-lg:hidden">
                     <Coin className="w-12" />
@@ -240,12 +286,15 @@ export default function WalletPageClient({
           </Tabs.Panel>
 
         <Tabs.Panel value="buy" className="mt-[18px] outline-none lg:mt-[39px]">
-          <BuyPointsPanel settings={settings} />
+          {note}
+          <BuyPointsPanel settings={settings} view={view} />
         </Tabs.Panel>
 
         <Tabs.Panel value="withdraw" className="mt-[18px] outline-none lg:mt-[39px]">
+          {note}
           <WithdrawPointsPanel
             settings={settings}
+            view={view}
             balance={balance}
             requests={withdrawals}
             onChanged={() => void refreshAll()}

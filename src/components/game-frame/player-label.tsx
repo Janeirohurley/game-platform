@@ -26,6 +26,13 @@ export interface FramePlayer {
   /** Shows the game of this player in large. */
   onFollow?: () => void;
   followed?: boolean;
+  /** Their portrait, for a frame that shows faces. */
+  face?: ReactNode;
+  /** Draughts: the colour they play, and whether they sit at the bottom. */
+  side?: "white" | "black";
+  near?: boolean;
+  /** What is asked of them now, written in their own label. */
+  message?: { name?: string; title: string; text: string; refused?: boolean };
 }
 
 /** From this many players, smaller labels. */

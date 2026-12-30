@@ -43,6 +43,10 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
           split: Iterable<number>;
           pot: number;
           payouts: Map<string, number>;
+          unit?: string;
+          rakeBps?: number;
+          returnSeconds?: number;
+          refunded?: string;
         };
       }
     | undefined;
@@ -59,6 +63,10 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
       split: split.length > 0 ? split : NO_STAKE.split,
       pot: stake?.pot ?? 0,
       payouts: Object.fromEntries(stake?.payouts?.entries() ?? []),
+      unit: stake?.unit ?? "",
+      rakeBps: stake?.rakeBps ?? 0,
+      returnSeconds: stake?.returnSeconds ?? 0,
+      refunded: stake?.refunded ?? "",
     },
     gameId: state.gameId,
     gameName: state.gameName,

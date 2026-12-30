@@ -1,367 +1,242 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ExternalLink, Gamepad2Icon, TrophyIcon } from "lucide-react";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { AdminIcon } from "@/components/admin/icons";
+import { against, OUTCOMES, ratingText } from "@/components/admin/match-view";
 import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Progress } from "@/components/ui/progress";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatDuration, formatPlaytime, formatRelativeTime } from "@/lib/admin/format";
-import { AlertTriangleIcon } from "lucide-react";
+  BLOCK,
+  BUTTON_MAUVE,
+  count,
+  Counter,
+  Face,
+  GameIcon,
+  gameLabel,
+  LINES,
+  LINK,
+  List,
+  NameLines,
+  PageHeader,
+  Pill,
+  TALL,
+} from "@/components/admin/ui";
+import { SheetActions } from "@/components/admin/user-row-actions";
+import { plural } from "@/components/profile/profile-shared";
+import { agoText, formatDate, formatDuration, isBanned, levelProgress } from "@/lib/admin/format";
+import { getUserBalance } from "@/lib/admin/points-queries";
 import { getGamerDetail } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
+import { hrefWith } from "@/lib/admin/url-params";
+import { cn } from "cn";
 
-export const metadata: Metadata = {
-  title: "Détail gamer — Administration",
-};
+type Props = { params: Promise<{ username: string }> };
 
-const outcomeStyles: Record<string, string> = {
-  win: "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10!",
-  loss: "bg-destructive/10! text-destructive! hover:bg-destructive/10!",
-  draw: "bg-muted! text-muted-foreground! hover:bg-muted!",
-};
-
-const outcomeLabels: Record<string, string> = {
-  win: "victoire",
-  loss: "défaite",
-  draw: "nulle",
-};
-
-/**
- * Phase 4 drill-down — the gamer's full picture from REAL server-owned
- * tables only (profiles, game_stats, game_matches). No moderation
- * action yet: this page reads, it does not touch.
- */
-export default async function AdminGamerDetailPage({
-  params,
-}: {
-  params: Promise<{ username: string }>;
-}) {
-  await requireAdminSession();
-
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { username } = await params;
-  const detail = await getGamerDetail(username);
+  return { title: `@${decodeURIComponent(username)} — Administration` };
+}
+
+/** One player: level, results, last matches, and what an admin can do. */
+export default async function AdminGamerPage({ params }: Props) {
+  const session = await requireAdminSession();
+  const detail = await getGamerDetail(decodeURIComponent((await params).username));
   if (!detail) notFound();
 
-  const { gamer, winRate, perGame, recentMatches } = detail;
-  const nextLevelXp = gamer.level * 100; // XP_PER_LEVEL, lib/db/schema/profiles
-  const xpIntoLevel = gamer.xp - (gamer.level - 1) * 100;
-  const drawText = gamer.draws > 0 ? ` · ${gamer.draws} nulle${gamer.draws > 1 ? "s" : ""}` : "";
-
-  // Ban state lives on the auth account; the badge below links to the
-  // audit entries FOR THIS TARGET — full traceability round-trip.
-  const banActive =
-    gamer.banned === true &&
-    // null/undefined = permanent; otherwise the ban must still be live.
-    (gamer.banExpires == null || gamer.banExpires > new Date());
-  const auditHref = `/admin/audit?target=${encodeURIComponent(gamer.userId)}`;
+  const { gamer, perGame, recentMatches } = detail;
+  const balance = gamer.isBot ? 0 : await getUserBalance(gamer.userId);
+  const banned = isBanned(gamer);
+  const level = levelProgress(gamer.level, gamer.xp);
+  const journal = hrefWith("/admin/audit", { target: gamer.userId });
+  const publicProfile = `/profile/${encodeURIComponent(gamer.username)}`;
+  const allMatches = hrefWith("/admin/matches", { q: gamer.username });
+  const streak = (value: number) =>
+    value > 0 ? `${value} de suite` : value < 0 ? `${plural(-value, "défaite")} de suite` : "—";
+  const record = (row: { wins: number; losses: number; draws: number }) =>
+    `${count(row.wins)} G, ${count(row.losses)} P${row.draws ? `, ${count(row.draws)} N` : ""}`;
+  const heading = "mb-2.5 px-1 text-[17px] leading-6 font-bold lg:px-0";
 
   return (
-    <div className="space-y-6">
-      {banActive && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-        >
-          <AlertTriangleIcon className="size-4 shrink-0" />
-          <span className="font-medium">Compte banni</span>
-          <span>
-            {gamer.banExpires
-              ? `jusqu'au ${new Intl.DateTimeFormat("fr-FR", {
-                  dateStyle: "long",
-                  timeStyle: "short",
-                }).format(gamer.banExpires)} (${formatRelativeTime(gamer.banExpires)})`
-              : "bannissement permanent"}
-          </span>
-          {gamer.banReason && (
-            <span className="text-destructive/80">· motif : « {gamer.banReason} »</span>
-          )}
-          <Button
-            variant="outline"
-            size="xs"
-            className="ml-auto"
-            render={<Link href={auditHref} />}
-          >
-            Voir l&apos;historique d&apos;audit
-          </Button>
-        </div>
+    <>
+      <PageHeader
+        title={`@${gamer.username}`}
+        subtitle={
+          <>
+            <Link href="/admin/gamers" className="rounded hover:underline">
+              Joueurs
+            </Link>{" "}
+            › {gamer.isBot ? "Robot" : `${gamer.accountName}, ${gamer.accountEmail}`}
+          </>
+        }
+        phoneSubtitle={gamer.isBot ? "Robot" : `${gamer.accountName}, ${gamer.accountEmail}`}
+      />
+
+      {banned && (
+        <p role="status" className="mb-3 rounded-[14px] bg-[#fde8e5] px-4 py-3 text-[15px] leading-[22px] font-semibold break-words text-[#a92318] lg:mb-4">
+          {gamer.banExpires ? `Banni jusqu’au ${formatDate(gamer.banExpires)}.` : "Banni pour toujours."}
+          {gamer.banReason && ` Raison : ${gamer.banReason}`}
+        </p>
       )}
-      <Breadcrumb>
-        <BreadcrumbList>
-          <BreadcrumbItem>
-            <BreadcrumbLink render={<Link href="/admin/gamers" />}>Gamers</BreadcrumbLink>
-          </BreadcrumbItem>
-          <BreadcrumbSeparator />
-          <BreadcrumbItem>
-            <BreadcrumbPage>@{gamer.username}</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
 
-      {/* Identity + lifetime progression */}
-      <Card>
-        <CardHeader className="flex-row items-start justify-between space-y-0">
-          <div className="flex items-center gap-4">
-            <Avatar className="size-12">
-              <AvatarFallback className="font-heading text-base">
-                {gamer.username.slice(0, 2).toUpperCase()}
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <CardTitle className="text-lg">@{gamer.username}</CardTitle>
-              <CardDescription>
-                {gamer.displayName ?? gamer.accountName} · {gamer.accountEmail}
-              </CardDescription>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            {gamer.banned === true && (
-              <Badge className="bg-destructive/10! text-destructive! hover:bg-destructive/10! border-0 shadow-none">
-                banni
-              </Badge>
-            )}
-            <Badge
-              className={
-                gamer.isPublic
-                  ? "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10! border-0 shadow-none"
-                  : "bg-muted! text-muted-foreground! hover:bg-muted! border-0 shadow-none"
-              }
-            >
-              {gamer.isPublic ? "public" : "privé"}
-            </Badge>
-            {gamer.isPublic && (
-              <Button
-                variant="outline"
-                size="sm"
-                render={
-                  <Link
-                    href={`/profile/${gamer.username}`}
-                    target="_blank"
-                    aria-label={`Profil public de @${gamer.username}`}
-                  />
-                }
-              >
-                <ExternalLink />
-                Profil public
-              </Button>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="secondary">Niveau {gamer.level}</Badge>
-            <Badge variant="outline">{gamer.xp.toLocaleString("fr-FR")} XP</Badge>
-            <Badge variant="outline">Rating {gamer.rating}</Badge>
-            {winRate !== null && <Badge variant="outline">{winRate} % de victoires</Badge>}
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Progression niveau {gamer.level}</span>
-              <span className="tabular-nums">
-                {xpIntoLevel.toLocaleString("fr-FR")} / {nextLevelXp.toLocaleString("fr-FR")} XP
+      <section className={cn(BLOCK, "flex flex-wrap items-center gap-x-[22px] gap-y-4 px-3.5 py-3.5 lg:px-[26px] lg:py-[18px]")}>
+        <Face src={gamer.image} robot={gamer.isBot} className="size-[60px] lg:size-[88px]" />
+        <div className="min-w-0 flex-1 basis-44 xl:max-w-[384px]">
+          <p className="flex flex-wrap items-baseline justify-between gap-x-2 lg:justify-start">
+            <span className={"text-[16.5px] font-bold lg:font-(family-name:--font-lilita) lg:text-[26px] lg:font-normal"}>
+              Niveau {gamer.level}
+            </span>
+            <span className="text-sm text-[#6b6380] lg:text-[15px]">
+              {level.done} XP sur {level.needed}
+              <span className="max-lg:hidden">
+                , encore {level.left} pour le niveau {level.next}
               </span>
-            </div>
-            <Progress value={(xpIntoLevel / nextLevelXp) * 100} />
+            </span>
+          </p>
+          <div
+            role="progressbar"
+            aria-label={`Niveau ${gamer.level}`}
+            aria-valuenow={level.done}
+            aria-valuemax={level.needed}
+            className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#e6e0f2] lg:h-3"
+          >
+            <div className="h-full rounded-full bg-[#5b3fd0]" style={{ width: `${(level.done / level.needed) * 100}%` }} />
           </div>
+          <p className="mt-2.5 flex flex-wrap gap-2.5">
+            <Pill tone={gamer.isPublic ? "green" : "grey"}>{gamer.isPublic ? "Public" : "Privé"}</Pill>
+            {gamer.role === "admin" && <Pill tone="dark">Admin</Pill>}
+            {gamer.isBot ? (
+              <Pill tone="mauve">Robot</Pill>
+            ) : gamer.emailVerified ? (
+              <span className="max-lg:hidden">
+                <Pill tone="grey">Adresse confirmée</Pill>
+              </span>
+            ) : (
+              <Pill tone="yellow">Adresse pas confirmée</Pill>
+            )}
+          </p>
+        </div>
+        <div className="grid w-full grid-cols-2 gap-x-3 md:ml-auto md:w-auto md:grid-cols-[auto_auto] md:gap-y-3">
+          <SheetActions
+            account={{
+              id: gamer.userId,
+              name: gamer.username,
+              gamerTag: gamer.username,
+              isBot: gamer.isBot,
+              isAdmin: gamer.role === "admin",
+              isMe: gamer.userId === session.user.id,
+              banned,
+              balanceMinor: balance,
+            }}
+            />
+          <Link href={journal} className={cn(BUTTON_MAUVE, TALL, "max-md:hidden md:order-1")}>
+            Journal
+          </Link>
+          {gamer.isPublic && (
+            <Link
+              href={publicProfile}
+              className={cn(BUTTON_MAUVE, TALL, "order-2 max-md:mt-1.5 max-[359px]:text-[13px] max-md:justify-start max-md:bg-transparent max-md:px-0 max-md:text-[#5b3fd0] md:order-4")}
+            >
+              <AdminIcon name="site" className="max-md:hidden" />
+              <span className="md:hidden">Voir son profil public</span>
+              <span className="max-md:hidden">Profil public</span>
+            </Link>
+          )}
+        </div>
+      </section>
 
-          <dl className="grid gap-4 text-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-muted-foreground">Parties jouées</dt>
-              <dd className="font-medium tabular-nums">
-                {gamer.gamesPlayed.toLocaleString("fr-FR")}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Bilan</dt>
-              <dd className="font-medium tabular-nums">
-                <span className="text-chart-2">{gamer.wins}V</span>
-                {" · "}
-                <span className="text-destructive">{gamer.losses}D</span>
-                {drawText && <span className="text-muted-foreground">{drawText}</span>}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Temps de jeu (vie)</dt>
-              <dd className="font-medium">{formatPlaytime(gamer.totalPlaySeconds)}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">Dernière partie</dt>
-              <dd className="font-medium">
-                {gamer.lastPlayedAt ? formatRelativeTime(gamer.lastPlayedAt) : "—"}
-              </dd>
-            </div>
-          </dl>
-        </CardContent>
-      </Card>
+      <div className="mt-2.5 grid grid-cols-2 gap-2 lg:mt-4 lg:grid-cols-5 lg:gap-4">
+        <Counter label="Cote" value={count(gamer.rating)} />
+        <Counter label="Parties" value={count(gamer.gamesPlayed)} />
+        <Counter
+          label="Victoires"
+          value={gamer.gamesPlayed ? `${Math.round((gamer.wins / gamer.gamesPlayed) * 100)} %` : "—"}
+        />
+        <Counter label="Temps de jeu" value={formatDuration(gamer.totalPlaySeconds)} className={gamer.isBot ? undefined : "max-lg:order-2 max-lg:col-span-2"} />
+        {!gamer.isBot && <Counter label="Points" value={count(balance)} className="max-lg:order-1" />}
+      </div>
 
-      {/* Per-game competitive record */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Gamepad2Icon className="size-4" />
-            Stats par jeu
-          </CardTitle>
-          <CardDescription>
-            Lignes de <code className="text-xs">game_stats</code> — écrites uniquement par
-            l&apos;ingestion temps réel.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <div className="mt-4 grid items-start gap-4 lg:mt-5 lg:gap-6 xl:grid-cols-[minmax(0,640fr)_minmax(0,464fr)]">
+        <section className="min-w-0">
+          <h2 className={heading}>Par jeu</h2>
           {perGame.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <Gamepad2Icon />
-                </EmptyMedia>
-                <EmptyTitle>Aucune partie enregistrée</EmptyTitle>
-                <EmptyDescription>
-                  @{gamer.username} n&apos;a pas encore terminé de match sur un jeu.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
+            <p className={cn(BLOCK, "p-5 text-[15px] text-[#6b6380]")}>Aucune partie en ligne finie.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Jeu</TableHead>
-                    <TableHead>Parties</TableHead>
-                    <TableHead>Bilan</TableHead>
-                    <TableHead>Rating</TableHead>
-                    <TableHead>Série</TableHead>
-                    <TableHead>Temps</TableHead>
-                    <TableHead>Dernière</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {perGame.map((game) => (
-                    <TableRow key={game.gameId}>
-                      <TableCell className="font-medium">{game.gameTitle}</TableCell>
-                      <TableCell className="tabular-nums">{game.gamesPlayed}</TableCell>
-                      <TableCell className="tabular-nums text-xs">
-                        <span className="text-chart-2">{game.wins}V</span>
-                        {" · "}
-                        <span className="text-destructive">{game.losses}D</span>
-                        {game.draws > 0 && (
-                          <span className="text-muted-foreground"> · {game.draws}N</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="tabular-nums">{game.rating}</TableCell>
-                      <TableCell className="tabular-nums text-xs text-muted-foreground">
-                        actuelle {game.currentStreak} · meilleure {game.bestStreak}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {formatPlaytime(game.totalPlaySeconds)}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {game.lastPlayedAt ? formatRelativeTime(game.lastPlayedAt) : "—"}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <List
+              compact
+              label="Par jeu"
+              rows={perGame}
+              rowKey={(row) => row.gameId}
+              rowClass="h-14"
+              columns={[
+                {
+                  title: "Jeu",
+                  cell: (row) => (
+                    <span className="flex items-center gap-3 font-bold">
+                      <GameIcon game={row.gameId} className="lg:size-[34px]" />
+                      {gameLabel(row.gameId)}
+                    </span>
+                  ),
+                },
+                { title: "Parties", className: "text-right font-semibold tabular-nums", cell: (row) => count(row.gamesPlayed) },
+                { title: "Bilan", className: "pl-3 text-[#6b6380] whitespace-nowrap", cell: record },
+                { title: "Cote", className: "text-right font-semibold tabular-nums", cell: (row) => count(row.rating) },
+                {
+                  title: "Série",
+                  className: "pl-3 text-[#6b6380]",
+                  cell: (row) => <span title={`La plus longue : ${row.bestStreak}. Temps de jeu : ${formatDuration(row.totalPlaySeconds)}`}>{streak(row.currentStreak)}</span>,
+                },
+              ]}
+              block={(row) => (
+                <span className="flex min-h-[66px] items-center gap-3 py-2">
+                  <GameIcon game={row.gameId} />
+                  <NameLines name={gameLabel(row.gameId)}>
+                    {plural(row.gamesPlayed, "partie")}, {record(row)}
+                  </NameLines>
+                  <span className="text-right">
+                    <span className="block text-base leading-5 font-bold tabular-nums">{count(row.rating)}</span>
+                    <span className="block text-[13px] leading-[18px] text-[#6b6380]">{streak(row.currentStreak)}</span>
+                  </span>
+                </span>
+              )}
+            />
           )}
-        </CardContent>
-      </Card>
+        </section>
 
-      {/* Recent matches — the game_matches audit rows */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <TrophyIcon className="size-4" />
-            Derniers matchs
-          </CardTitle>
-          <CardDescription>
-            Les 8 derniers résultats ingérés (audit <code className="text-xs">game_matches</code>).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {recentMatches.length === 0 ? (
-            <Empty>
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <TrophyIcon />
-                </EmptyMedia>
-                <EmptyTitle>Aucun match</EmptyTitle>
-                <EmptyDescription>
-                  Le premier match terminé de @{gamer.username} apparaîtra ici.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Jeu</TableHead>
-                    <TableHead>Résultat</TableHead>
-                    <TableHead>Rating</TableHead>
-                    <TableHead>XP</TableHead>
-                    <TableHead>Durée</TableHead>
-                    <TableHead>Contre</TableHead>
-                    <TableHead>Quand</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recentMatches.map((match) => (
-                    <TableRow key={match.id}>
-                      <TableCell className="font-medium">{match.gameTitle}</TableCell>
-                      <TableCell>
-                        <Badge
-                          className={`${outcomeStyles[match.outcome]} border-0 shadow-none`}
-                        >
-                          {outcomeLabels[match.outcome]}
-                        </Badge>
-                      </TableCell>
-                      <TableCell
-                        className={`tabular-nums ${
-                          match.ratingDelta >= 0 ? "text-chart-2" : "text-destructive"
-                        }`}
-                      >
-                        {match.ratingDelta >= 0 ? "+" : ""}
-                        {match.ratingDelta}
-                      </TableCell>
-                      <TableCell className="tabular-nums">{match.xpEarned}</TableCell>
-                      <TableCell className="text-xs">
-                        {formatDuration(match.durationSeconds)}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {match.opponentTags.length > 0
-                          ? match.opponentTags.map((tag) => `@${tag}`).join(", ")
-                          : `— (${match.playerCount} joueur${match.playerCount > 1 ? "s" : ""})`}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {formatRelativeTime(match.playedAt)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+        <section className="min-w-0">
+          <h2 className={heading}>Dernières parties</h2>
+          <div className={cn(BLOCK, "px-3.5 lg:px-[22px]")}>
+            {recentMatches.length === 0 ? (
+              <p className="py-5 text-[15px] text-[#6b6380]">Aucune partie en ligne finie.</p>
+            ) : (
+              <>
+                <ul className={LINES}>
+                  {recentMatches.map((match) => {
+                    const me = match.players.find((player) => player.userId === gamer.userId)!;
+                    const { label, tone } = OUTCOMES[me.outcome];
+                    return (
+                      <li key={match.roomId} className="flex min-h-[62px] items-center gap-4 py-2">
+                        <span className="w-[68px] shrink-0">
+                          <Pill tone={tone}>{label}</Pill>
+                        </span>
+                        <NameLines name={`${gameLabel(match.gameId)} contre ${against(match, me, "@")}`}>
+                          {[ratingText(me.ratingChange), match.seconds > 0 && formatDuration(match.seconds), agoText(match.playedAt)]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </NameLines>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Link href={allMatches} className={cn(LINK, "mb-2 inline-block py-3 text-[15px]")}>
+                  Voir toutes ses parties
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+        <Link href={journal} className={cn(LINK, "w-fit px-1 py-2 text-[15px] md:hidden")}>
+          Voir son historique dans le journal
+        </Link>
+      </div>
+    </>
   );
 }

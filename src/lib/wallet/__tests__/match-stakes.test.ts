@@ -9,7 +9,7 @@
  *   - settleStakes pays the winner the pot MINUS rake (draws refund all).
  *
  * Skipped when DATABASE_URL is absent. Creates its own users/wallets and
- * removes them afterwards. JET is the internal stake token (no provider).
+ * removes them afterwards. They play in JET, a code nothing uses any more.
  */
 
 import "dotenv/config";
@@ -24,12 +24,10 @@ import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
 import { postLedger } from "../ledger";
 import { getBalanceMinor } from "../ledger";
 
-import { getTokenBalance, TOKEN_GIFT } from "../tokens";
 import {
   createMatchStake,
   holdStake,
   cancelHold,
-  fundMatch,
   refundForgottenStakes,
   voidStakes,
   settleStakes,
@@ -46,6 +44,7 @@ const USER_B = `test-mstake-b-${randomUUID().slice(0, 12)}`;
 
 let walletA = "";
 let walletB = "";
+let walletC = "";
 
 function room(): string {
   return `room-${randomUUID().slice(0, 8)}`;
@@ -94,6 +93,7 @@ dbSuite("match-stakes service (database)", () => {
     const { ensureWallet } = await import("../wallet");
     walletA = (await ensureWallet(USER_A, CURRENCY)).id;
     walletB = (await ensureWallet(USER_B, CURRENCY)).id;
+    walletC = (await ensureWallet(USER_C, CURRENCY)).id;
   }, 120_000);
 
   afterAll(async () => {
@@ -328,56 +328,29 @@ dbSuite("match-stakes service (database)", () => {
     expect(s!.potMinor).toBe(200);
   }, 120_000);
 
-  const table = (roomId: string, split = [100], stakeMinor = 100) => ({
-    roomId,
-    gameId: "ludo" as const,
-    stakeMinor,
-    split,
-    userIds: [USER_A, USER_B, USER_C],
+  /** A match under way, the three of them having paid 100. */
+  async function running(split = [100]): Promise<string> {
+    const roomId = room();
+    await createMatchStake({ roomId, gameId: "ludo", currency: CURRENCY, stakeMinor: 100 });
+    for (const userId of [USER_A, USER_B, USER_C]) {
+      await holdStake({ userId, roomId, amountMinor: 100, currency: CURRENCY, idempotencyKey: "" });
+    }
+    await db
+      .update(matchStakes)
+      .set({ status: "playing", split, startedAt: new Date() })
+      .where(eq(matchStakes.roomId, roomId));
+    return roomId;
+  }
+  const balances = () => Promise.all([walletA, walletB, walletC].map((id) => getBalanceMinor(id)));
+  beforeAll(async () => {
+    for (const id of [walletA, walletB, walletC]) await fund(id, 1_000);
   });
-  const balances = async () => [
-    await getTokenBalance(USER_A),
-    await getTokenBalance(USER_B),
-    await getTokenBalance(USER_C),
-  ];
   const change = async (before: number[]) =>
     (await balances()).map((balance, i) => balance - before[i]);
 
-  test("everybody pays at the start, and only once", async () => {
-    const before = await balances();
-    expect(before[2]).toBe(TOKEN_GIFT);
-    const roomId = room();
-    await fundMatch(table(roomId));
-    await fundMatch(table(roomId));
-    expect(await change(before)).toEqual([-100, -100, -100]);
-    expect((await getMatchStake(roomId))!.potMinor).toBe(300);
-    // A player cannot take their stake back once it runs, nor pay twice.
-    await expect(
-      cancelHold({ userId: USER_A, roomId, idempotencyKey: "" }),
-    ).rejects.toThrow();
-    await voidStakes(roomId);
-    expect(await change(before)).toEqual([0, 0, 0]);
-    // Given back because someone left during the start: it can start again.
-    await fundMatch(table(roomId));
-    expect(await change(before)).toEqual([-100, -100, -100]);
-    await voidStakes(roomId);
-    expect(await change(before)).toEqual([0, 0, 0]);
-  }, 120_000);
-
-  test("nobody pays when one of them cannot", async () => {
-    const before = await balances();
-    const error = await fundMatch(table(room(), [100], TOKEN_GIFT + 1)).catch(
-      (e) => e,
-    );
-    expect(error.code).toBe("insufficient_funds");
-    expect(error.details).toEqual({ userId: USER_C });
-    expect(await change(before)).toEqual([0, 0, 0]);
-  }, 120_000);
-
   test("the pot follows the percentages, the leaver gets nothing", async () => {
     const before = await balances();
-    const roomId = room();
-    await fundMatch(table(roomId, [70, 30]));
+    const roomId = await running([70, 30]);
     const report = {
       roomId,
       outcomes: [
@@ -398,8 +371,7 @@ dbSuite("match-stakes service (database)", () => {
 
   test("a stake the report ignores is given back, a leaver pays the even ones", async () => {
     const before = await balances();
-    const roomId = room();
-    await fundMatch(table(roomId));
+    const roomId = await running();
     await settleStakes({
       roomId,
       outcomes: [
@@ -410,25 +382,19 @@ dbSuite("match-stakes service (database)", () => {
     expect(await change(before)).toEqual([-100, 100, 0]);
   }, 120_000);
 
-  test("one seat is given back, then pays again", async () => {
+  test("a player cannot take a running stake back, the server can", async () => {
     const before = await balances();
-    const roomId = room();
-    await fundMatch(table(roomId));
-    const back = { userId: USER_C, roomId, idempotencyKey: "", whilePlaying: true };
-    await cancelHold(back);
+    const back = { userId: USER_C, roomId: await running(), idempotencyKey: "" };
+    await expect(cancelHold(back)).rejects.toThrow();
+    await cancelHold({ ...back, whilePlaying: true });
     expect(await change(before)).toEqual([-100, -100, 0]);
-    await fundMatch({ ...table(roomId), userIds: [USER_C] });
-    expect(await change(before)).toEqual([-100, -100, -100]);
-    await cancelHold(back);
-    expect((await getMatchStake(roomId))!.potMinor).toBe(200);
-    await voidStakes(roomId);
+    await voidStakes(back.roomId);
     expect(await change(before)).toEqual([0, 0, 0]);
   }, 120_000);
 
   test("a match forgotten by a dead server is given back", async () => {
     const before = await balances();
-    const roomId = room();
-    await fundMatch(table(roomId));
+    const roomId = await running();
     await db
       .update(matchStakes)
       .set({ startedAt: new Date(Date.now() - 13 * 3_600_000) })

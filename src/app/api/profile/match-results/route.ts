@@ -9,6 +9,7 @@ import {
     ingestMatchResult,
 } from "@/lib/profile/queries";
 import { settleStakes } from "@/lib/wallet/match-stakes";
+import { settlePaidMatch } from "@/lib/wallet/paid-matches";
 
 /**
  * Realtime match-result ingestion.
@@ -34,6 +35,7 @@ const participantSchema = z.object({
     place: z.number().int().min(1).max(64).optional(),
     seat: z.number().int().min(0).max(255).optional(),
     durationSeconds: z.number().min(0).max(4 * 60 * 60).optional(),
+    leftEarly: z.boolean().optional(),
 });
 
 const ingestionSchema = z.object({
@@ -79,6 +81,12 @@ export async function POST(request: Request) {
     const { gameId, roomId, participants } = parsed.data;
 
     try {
+        // A paid match first: after its entries went back, nothing counts.
+        const paid = await settlePaidMatch({ roomId, outcomes: participants });
+        if (paid?.late) {
+            return NextResponse.json({ ingested: 0, outcomes: [], payouts: [] });
+        }
+
         // Reference data first (cheap, idempotent), then profiles, then
         // the transactional apply. Failures surface as 502 so the game
         // server knows nothing was recorded.
@@ -95,17 +103,15 @@ export async function POST(request: Request) {
                 playerCount: participants.length,
                 seat: participant.seat,
                 durationSeconds: participant.durationSeconds ?? 0,
-                currentStreak: 0, // replaced inside the transaction
-                bestStreak: 0,
+                leftEarly: participant.leftEarly,
             })),
         });
 
         // Before answering: a failure here is retried by the game server, and
         // the ingestion above ignores what it already counted.
-        const payouts = await settleStakes({
-            roomId,
-            outcomes: participants,
-        });
+        const payouts =
+            paid?.payouts ??
+            (await settleStakes({ roomId, outcomes: participants }));
 
         return NextResponse.json({ ingested: outcomes.length, outcomes, payouts });
     } catch (error) {

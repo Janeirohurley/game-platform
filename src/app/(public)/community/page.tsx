@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
 
 import ArcadeShell from "@/components/arcade-shell";
 import { FOCUS } from "@/components/arcade-styles";
@@ -149,6 +150,12 @@ export default function CommunityPage() {
               En ce moment
             </h2>
             <p className="text-[#d9d0ff]">Les tables ouvertes</p>
+            <Link
+              href="/parties"
+              className={cn(FOCUS, "rounded font-bold text-[#ffd54a] hover:underline md:ml-auto")}
+            >
+              Voir toutes les parties
+            </Link>
           </div>
           <OpenTables />
         </div>

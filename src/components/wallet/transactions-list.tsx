@@ -25,6 +25,8 @@ import {
   kindOf,
   LILITA,
   LINES,
+  matchText,
+  matchTitle,
   Pill,
   signedPoints,
   STATUSES,
@@ -226,21 +228,26 @@ export function TransactionsList({
           >
             {rows.map((tx) => {
               const delta = tx.walletDeltaMinor;
-              const { label, tone } = statusOf(tx.status);
+              const { label, tone } = tx.match?.kept && tx.type === "stake"
+                ? ({ label: "Gardé", tone: "wait" } as const)
+                : statusOf(tx.status);
               return (
                 <li key={tx.id}>
                   <button
                     type="button"
                     onClick={() => onOpen(tx.id)}
-                    className="flex h-[69px] w-full cursor-pointer items-center gap-3 rounded-xl px-0.5 text-left outline-[#5b3fd0] transition-colors hover:bg-[#f6f2ff] focus-visible:outline-3 lg:h-20 lg:gap-[18px] lg:px-1 motion-reduce:transition-none"
+                    className="flex min-h-[69px] w-full cursor-pointer items-center gap-3 rounded-xl px-0.5 text-left outline-[#5b3fd0] transition-colors hover:bg-[#f6f2ff] focus-visible:outline-3 lg:min-h-20 lg:gap-[18px] lg:px-1 motion-reduce:transition-none"
                   >
-                    <KindIcon kind={kindOf(tx.type, delta)} className="size-9 lg:size-11" />
+                    <KindIcon kind={kindOf(tx.type, delta, tx.metadata)} className="size-9 lg:size-11" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-base leading-5 font-bold lg:text-[18px] lg:leading-6">
-                        {kindLabel(tx.type, delta)}
+                        {tx.match
+                          ? matchTitle(tx.type, tx.match)
+                          : kindLabel(tx.type, delta, tx.metadata)}
                       </span>
-                      <span className="block text-[13px] leading-5 text-[#6b6380] lg:text-[15px] lg:leading-6">
+                      <span className="line-clamp-2 text-[13px] leading-5 text-[#6b6380] lg:text-[15px] lg:leading-6">
                         {formatDate(tx.createdAt)}
+                        {tx.match && `. ${matchText(tx.type, tx.match)}`}
                       </span>
                     </span>
                     <span className="flex flex-col items-end lg:flex-row lg:items-center">
@@ -290,7 +297,7 @@ export function TransactionsList({
               </h2>
               {!loading && !filtered && (
                 <p className="mt-2 max-w-[250px] text-[15px] leading-[22px] text-[#6b6380] lg:mt-4 lg:max-w-none lg:text-[19px]">
-                  Tes achats, tes mises et tes retraits apparaîtront ici.
+                  Tes achats, tes entrées et tes retraits apparaîtront ici.
                 </p>
               )}
               {!loading && (
@@ -312,6 +319,12 @@ export function TransactionsList({
           )
         )}
       </div>
+
+      {rows.some(({ match, type }) => match?.kept && type === "stake") && (
+        <p className="mt-3.5 px-[5px] text-sm text-[#d6cff0] lg:text-[15.5px]">
+          « Gardé » : la partie n’a pas commencé. Tu peux encore reprendre ces points.
+        </p>
+      )}
 
       {rows.length > 0 && (
         <div className="mt-[26px] flex items-center justify-between px-[5px] text-[15px] lg:px-1 lg:text-[17px]">

@@ -1,209 +1,118 @@
-/**
- * Admin wallet read models — the data layer behind /admin/wallets,
- * /admin/transactions and the transaction detail view.
- *
- * Server-only, same discipline as `lib/admin/queries.ts`: pagination
- * and filtering happen SQL-side, balances are SUMMED from the ledger
- * (never cached), and every transaction row carries its owner so the
- * console can answer « whose money is this » without a second hop.
- */
+import "server-only";
 
-import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { aliasedTable, and, asc, count, desc, eq, ne, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
-import {
-  ledgerEntries,
-  wallets,
-  walletTransactions,
-} from "@/lib/db/schema/wallet";
-import { toAmount } from "@/lib/wallet/ledger";
-import type { WalletTransactionType } from "@/lib/wallet/constants";
+import { profiles } from "@/lib/db/schema/profiles";
+import { ledgerEntries, wallets, walletTransactions } from "@/lib/db/schema/wallet";
+import { OLD_TOKENS } from "@/lib/wallet/currencies";
+import type { WalletTransactionStatus, WalletTransactionType } from "@/lib/wallet/constants";
+import { contains, type Slice } from "./queries";
 
-export interface AdminWalletListRow {
-  id: string;
-  userId: string;
-  currency: string;
-  status: string;
-  createdAt: Date;
-  ownerEmail: string | null;
-  ownerName: string | null;
-  balanceMinor: number;
-}
-
-export interface AdminWalletList {
-  rows: AdminWalletListRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
-
-/** All wallets across the platform, newest first, with live balance. */
-export async function listWalletsAdmin(options: {
-  page: number;
-  pageSize: number;
-  search?: string;
-}): Promise<AdminWalletList> {
-  const query = options.search?.trim();
-  const where = query
-    ? or(
-        ilike(user.email, `%${query}%`),
-        ilike(user.name, `%${query}%`),
-        ilike(wallets.id, `%${query}%`),
-      )
-    : undefined;
-
-  const [totalRows, rows] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(wallets)
-      .leftJoin(user, eq(wallets.userId, user.id))
-      .where(where),
-    db
-      .select({
-        id: wallets.id,
-        userId: wallets.userId,
-        currency: wallets.currency,
-        status: wallets.status,
-        createdAt: wallets.createdAt,
-        ownerEmail: user.email,
-        ownerName: user.name,
-        // Live ledger sum — external/system legs carry no walletId, so
-        // summing by wallet matches getBalanceMinor exactly.
-        balance: sql<string | null>`coalesce(sum(${ledgerEntries.amountMinor}), 0)::bigint`,
-      })
-      .from(wallets)
-      .leftJoin(user, eq(wallets.userId, user.id))
-      .leftJoin(ledgerEntries, eq(ledgerEntries.walletId, wallets.id))
-      .where(where)
-      .groupBy(wallets.id, user.id)
-      .orderBy(desc(wallets.createdAt))
-      .limit(options.pageSize)
-      .offset((options.page - 1) * options.pageSize),
-  ]);
-
-  const total = totalRows[0]?.value ?? 0;
-  return {
-    rows: rows.map((row) => ({
-      ...row,
-      balanceMinor: toAmount(row.balance),
-    })),
-    total,
-    page: options.page,
-    pageSize: options.pageSize,
-    totalPages: Math.max(1, Math.ceil(total / options.pageSize)),
-  };
-}
-
-export interface AdminTransactionFilters {
-  page: number;
-  pageSize: number;
+export interface MovementFilters {
+  /** « deposit » also takes the points an administrator added. */
   type?: WalletTransactionType;
-  status?: string;
-  search?: string;
+  status?: WalletTransactionStatus;
+  search: string;
 }
 
-export interface AdminTransactionListRow {
-  transaction: typeof walletTransactions.$inferSelect;
-  ownerEmail: string | null;
-}
+const MOVEMENT = {
+  tx: walletTransactions,
+  email: user.email,
+  name: sql<string>`coalesce(${profiles.username}, ${user.name})`,
+  image: user.image,
+  isBot: user.isBot,
+  // The sign comes from what really moved: a refund adds or takes.
+  delta: sql<number>`coalesce((
+    select sum(${ledgerEntries.amountMinor}) from ${ledgerEntries}
+    where ${ledgerEntries.transactionId} = ${walletTransactions.id}
+      and ${ledgerEntries.walletId} = ${walletTransactions.walletId}
+  ), 0)::float8`,
+  /** The number of its paid match, 0 for anything else. */
+  matchNumber: sql<number>`(
+    select count(*) from match_stakes s
+    join match_stakes n on n.return_seconds is not null
+      and (n.created_at, n.id) <= (s.created_at, s.id)
+    where s.return_seconds is not null
+      and s.id = "wallet_transactions"."metadata"->>'stakeId'
+  )::int`,
+};
 
-export interface AdminTransactionList {
-  rows: AdminTransactionListRow[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
+/** The old free tokens moved nothing that counts. */
+const POINTS = ne(walletTransactions.currency, OLD_TOKENS);
 
-/** Every transaction across the platform, newest first. */
-export async function listTransactionsAdmin(
-  filters: AdminTransactionFilters,
-): Promise<AdminTransactionList> {
-  const conditions = [];
-  if (filters.type) {
-    conditions.push(eq(walletTransactions.type, filters.type));
-  }
-  if (filters.status) {
-    conditions.push(eq(walletTransactions.status, filters.status));
-  }
-  const query = filters.search?.trim();
-  if (query) {
-    const needle = `%${query}%`;
-    conditions.push(
-      or(
-        ilike(walletTransactions.id, needle),
-        ilike(walletTransactions.idempotencyKey, needle),
-        ilike(user.email, needle),
-      )!,
-    );
-  }
-  const where = conditions.length > 0 ? and(...conditions) : undefined;
+/** Every movement of points, the last one first. */
+export async function listTransactionsAdmin(options: Slice & MovementFilters) {
+  const { type, status, search } = options;
+  const credited = sql`${walletTransactions.metadata}->>'direction' = 'credit'`;
+  const where = and(
+    POINTS,
+    type === "deposit"
+      ? or(eq(walletTransactions.type, "deposit"), and(eq(walletTransactions.type, "adjustment"), credited))
+      : type && eq(walletTransactions.type, type),
+    type === "adjustment" ? sql`(${credited}) is not true` : undefined,
+    status && eq(walletTransactions.status, status),
+    search
+      ? or(
+          contains(walletTransactions.id, search),
+          contains(walletTransactions.idempotencyKey, search),
+          sql`${walletTransactions.metadata}->>'stakeId' = ${search}`,
+          contains(user.email, search),
+          contains(user.name, search),
+          contains(profiles.username, search),
+        )
+      : undefined,
+  );
 
-  const [totalRows, rows] = await Promise.all([
-    db
-      .select({ value: count() })
-      .from(walletTransactions)
-      .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-      .leftJoin(user, eq(wallets.userId, user.id))
-      .where(where),
-    db
-      .select({ tx: walletTransactions, ownerEmail: user.email })
-      .from(walletTransactions)
-      .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-      .leftJoin(user, eq(wallets.userId, user.id))
-      .where(where)
-      .orderBy(desc(walletTransactions.createdAt))
-      .limit(filters.pageSize)
-      .offset((filters.page - 1) * filters.pageSize),
-  ]);
-
-  const total = totalRows[0]?.value ?? 0;
-  return {
-    rows: rows.map((row) => ({ transaction: row.tx, ownerEmail: row.ownerEmail })),
-    total,
-    page: filters.page,
-    pageSize: filters.pageSize,
-    totalPages: Math.max(1, Math.ceil(total / filters.pageSize)),
-  };
-}
-
-export interface AdminTransactionDetail {
-  transaction: typeof walletTransactions.$inferSelect;
-  ownerEmail: string | null;
-  ownerName: string | null;
-  ledger: Array<typeof ledgerEntries.$inferSelect>;
-}
-
-/** Full audit view of one transaction (owner + ledger trail). */
-export async function getTransactionDetailAdmin(
-  transactionId: string,
-): Promise<AdminTransactionDetail | null> {
-  const rows = await db
-    .select({
-      tx: walletTransactions,
-      ownerEmail: user.email,
-      ownerName: user.name,
-    })
+  const [{ total }] = await db
+    .select({ total: count() })
     .from(walletTransactions)
     .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-    .leftJoin(user, eq(wallets.userId, user.id))
-    .where(eq(walletTransactions.id, transactionId))
+    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(where);
+  const rows = await db
+    .select(MOVEMENT)
+    .from(walletTransactions)
+    .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
+    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(where)
+    .orderBy(desc(walletTransactions.createdAt), walletTransactions.id)
+    .limit(options.pageSize)
+    .offset((options.page - 1) * options.pageSize);
+  return { rows, total };
+}
+
+export type AdminMovement = Awaited<ReturnType<typeof listTransactionsAdmin>>["rows"][number];
+
+/** One movement, its owner, and every line it wrote in the ledger. */
+export async function getTransactionDetailAdmin(id: string) {
+  const [movement] = await db
+    .select(MOVEMENT)
+    .from(walletTransactions)
+    .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
+    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(and(eq(walletTransactions.id, id), POINTS))
     .limit(1);
-  const row = rows[0];
-  if (!row) return null;
+  if (!movement) return null;
 
+  const owner = aliasedTable(user, "owner");
   const ledger = await db
-    .select()
+    .select({
+      id: ledgerEntries.id,
+      account: ledgerEntries.account,
+      amountMinor: ledgerEntries.amountMinor,
+      name: sql<string | null>`coalesce(${profiles.username}, ${owner.name})`,
+    })
     .from(ledgerEntries)
-    .where(eq(ledgerEntries.transactionId, transactionId))
-    .orderBy(ledgerEntries.createdAt);
+    .leftJoin(wallets, eq(wallets.id, ledgerEntries.walletId))
+    .leftJoin(owner, eq(owner.id, wallets.userId))
+    .leftJoin(profiles, eq(profiles.userId, wallets.userId))
+    .where(eq(ledgerEntries.transactionId, id))
+    .orderBy(asc(ledgerEntries.createdAt), asc(ledgerEntries.amountMinor));
 
-  return {
-    transaction: row.tx,
-    ownerEmail: row.ownerEmail,
-    ownerName: row.ownerName,
-    ledger,
-  };
+  return { ...movement, ledger };
 }

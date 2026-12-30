@@ -1,17 +1,13 @@
 import type { ReactNode } from "react";
 
-import Navbar from "@/components/navbar";
+import ArcadeShell from "@/components/arcade-shell";
 
-/** The frame the profile had before the points page got its own. */
 export default function ProfileLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="gaming dark min-h-screen">
-      <div className="border-b border-white/[0.06]">
-        <Navbar />
+    <ArcadeShell>
+      <div className="flex-1 px-3 pb-12 lg:px-10 lg:pt-[9px] lg:pb-10">
+        <div className="mx-auto max-w-[1248px]">{children}</div>
       </div>
-      <main className="mx-auto w-full max-w-[1400px] px-4 pb-16 pt-4 sm:px-6 lg:px-8">
-        {children}
-      </main>
-    </div>
+    </ArcadeShell>
   );
 }

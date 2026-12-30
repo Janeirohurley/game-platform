@@ -4,6 +4,7 @@ import {
   useCallback,
   useId,
   useState,
+  type ComponentType,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -36,7 +37,7 @@ export function giveKeysBack(event: MouseEvent<HTMLElement>) {
 }
 
 /** A double click plays: it must not change the theme of the site. */
-function keepDoubleClicks(frame: HTMLElement | null) {
+export function keepDoubleClicks(frame: HTMLElement | null) {
   const stop = (event: Event) => event.stopPropagation();
   frame?.addEventListener("dblclick", stop);
   return () => frame?.removeEventListener("dblclick", stop);
@@ -98,6 +99,29 @@ export function ActionButton({
   );
 }
 
+export interface GameFrameProps {
+  /** Name of the game, for screen readers. */
+  title: string;
+  players: FramePlayer[];
+  freeSeats?: number;
+  actions: FrameAction[];
+  /** The pot of a paid match. */
+  pot?: ReactNode;
+  announcement?: ReactNode;
+  /** `TurnMessage`, `BigButton` or the choices of the turn. */
+  bottom?: ReactNode;
+  /** Microphone and chat, online. */
+  bar?: ReactNode;
+  /** Side panels; under the board on phones. */
+  left?: ReactNode;
+  right?: ReactNode;
+  onQuit: () => void;
+  children: ReactNode;
+}
+
+/** Another frame around a game: draughts has its own. */
+export type FrameComponent = ComponentType<GameFrameProps>;
+
 /**
  * The one screen around every game, local or online. The scene fills the
  * window; the zones are laid out above it and never on top of each other. What
@@ -109,6 +133,7 @@ export function GameFrame({
   players,
   freeSeats,
   actions,
+  pot,
   announcement,
   bottom,
   bar,
@@ -116,23 +141,7 @@ export function GameFrame({
   right,
   onQuit,
   children,
-}: {
-  /** Name of the game, for screen readers. */
-  title: string;
-  players: FramePlayer[];
-  freeSeats?: number;
-  actions: FrameAction[];
-  announcement?: ReactNode;
-  /** `TurnMessage`, `BigButton` or the choices of the turn. */
-  bottom?: ReactNode;
-  /** Microphone and chat, online. */
-  bar?: ReactNode;
-  /** Side panels; under the board on phones. */
-  left?: ReactNode;
-  right?: ReactNode;
-  onQuit: () => void;
-  children: ReactNode;
-}) {
+}: GameFrameProps) {
   const [area, setArea] = useState<FreeArea | null>(null);
 
   const measure = useCallback((free: HTMLDivElement | null) => {
@@ -203,6 +212,7 @@ export function GameFrame({
           role="status"
           className="flex min-h-9 flex-col items-center justify-center gap-2 text-center"
         >
+          {pot}
           {announcement}
         </div>
 

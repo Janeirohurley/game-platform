@@ -26,8 +26,9 @@ import {
 
 function accountLabel({ account, walletId }: LedgerRow, own: string): string {
   if (account === "wallet") return walletId === own ? "Ton solde" : "Un autre joueur";
-  if (account.startsWith("escrow:")) return "Mises de la table";
-  if (account.startsWith("fees:")) return "Frais";
+  if (account.startsWith("escrow:")) return "Cagnotte de la partie";
+  if (account.startsWith("fees:")) return "Part du site";
+  if (account === "external:referral") return "Parrainage";
   if (account.startsWith("external:")) return "Administrateur";
   return account;
 }
@@ -97,7 +98,7 @@ export function TransactionDetailDialog({
       className="w-[calc(100%-40px)] max-w-[520px] px-[22px] py-6 text-left backdrop:bg-[#1c0f5a]/65 lg:rounded-[28px] lg:px-[34px] lg:pt-[31px]"
       title={
         <span className="flex items-start gap-3.5">
-          <KindIcon kind={kindOf(tx.type, delta)} className="size-[52px]" />
+          <KindIcon kind={kindOf(tx.type, delta, tx.metadata)} className="size-[52px]" />
           <span className="min-w-0 flex-1">
             <span className="block text-[27px] leading-[30px] lg:text-[32px] lg:leading-[31px]">
               {signedPoints(delta)} {amount}
@@ -106,7 +107,7 @@ export function TransactionDetailDialog({
                 ARCADE_FONTS,
                 "mt-0.5 block text-[15px] leading-5 text-[#6b6380] lg:text-[17px]",
               )}>
-              {kindLabel(tx.type, delta)}
+              {kindLabel(tx.type, delta, tx.metadata)}
             </span>
           </span>
           <span className={cn(ARCADE_FONTS, "mt-0.5 flex")}>

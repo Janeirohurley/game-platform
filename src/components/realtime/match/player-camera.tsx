@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Track } from "livekit-client";
 import {
   VideoTrack,
@@ -20,9 +20,12 @@ import { cn } from "cn";
 export function PlayerCamera({
   userId,
   color,
+  face,
 }: {
   userId: string;
   color: string;
+  /** Instead of the pawn, until a first picture arrives. */
+  face?: ReactNode;
 }) {
   const track = useTracks([Track.Source.Camera])
     .filter(isTrackReference)
@@ -32,7 +35,7 @@ export function PlayerCamera({
     );
   return (
     <span className="grid size-full place-items-center [&>*]:[grid-area:1/1]">
-      <Pawn color={color} className="h-[78%]" />
+      {face ?? <Pawn color={color} className="h-[78%]" />}
       {track && (
         <Picture
           key={track.publication.trackSid}

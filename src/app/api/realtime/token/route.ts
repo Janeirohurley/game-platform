@@ -71,12 +71,15 @@ export async function GET(request: Request) {
   // name: playing must never depend on the profile.
   let gamerTag = session.user.name;
   let avatarUrl: string | null | undefined = session.user.image ?? null;
+  let country: string | undefined;
   try {
     await ensureProfileForUser(session.user.id, session.user.name);
     const identity = await getRealtimeIdentityForUser(session.user.id);
     if (identity) {
       gamerTag = identity.username;
       avatarUrl = identity.avatarUrl;
+      // Written by the player, and never sent for a private profile.
+      if (identity.isPublic) country = identity.countryCode ?? undefined;
     }
   } catch (error) {
     console.error("[realtime-token] profile lookup failed:", error);
@@ -86,6 +89,7 @@ export async function GET(request: Request) {
     name: session.user.name,
     gamerTag,
     avatarUrl,
+    country,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(session.user.id)

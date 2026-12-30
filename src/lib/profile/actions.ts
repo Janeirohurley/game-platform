@@ -43,14 +43,14 @@ export async function saveProfile(
 ): Promise<SaveProfileResult> {
   const parsed = profileSchema.safeParse(input);
   if (!parsed.success) {
-    return { success: false, message: "Invalid profile data." };
+    return { success: false, message: parsed.error.issues[0].message };
   }
 
   const userId = await requireUserId();
   if (!userId) {
     return {
       success: false,
-      message: "Your session has expired. Please sign in again.",
+      message: "Ta session a expiré. Reconnecte-toi.",
     };
   }
 
@@ -66,16 +66,16 @@ export async function saveProfile(
   // The DB expression index on lower(username) remains the last line.
   const available = await isGamerTagAvailable(username, userId);
   if (!available) {
-    return { success: false, message: "That gamer tag is already taken." };
+    return { success: false, message: "Ce pseudo est déjà pris. Essaies-en un autre." };
   }
 
   // Quarantine: a tag someone gave up less than 14 days ago stays
   // reserved for them (squatter protection on released names).
-  if (await isGamerTagReserved(username)) {
+  if (await isGamerTagReserved(username, userId)) {
     return {
       success: false,
       message:
-        "That gamer tag was recently released — it stays reserved for a few days.",
+        "Ce pseudo vient d’être libéré : il reste réservé quelques jours.",
     };
   }
 
@@ -120,7 +120,7 @@ export async function saveProfile(
     console.error("Failed to save profile:", error);
     return {
       success: false,
-      message: "Unable to save your profile. Please try again.",
+      message: "Impossible d’enregistrer ton profil. Réessaie dans un instant.",
     };
   }
 }
@@ -210,7 +210,7 @@ export async function saveFavoriteGames(
   if (!userId) {
     return {
       success: false,
-      message: "Your session has expired. Please sign in again.",
+      message: "Ta session a expiré. Reconnecte-toi.",
     };
   }
 

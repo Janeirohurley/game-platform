@@ -1,5 +1,6 @@
 "use client";
 
+import type { PaidStake } from "@/lib/games/paid";
 import { Client, type Room } from "@colyseus/sdk";
 
 import { REALTIME_TOKEN_ENDPOINT, resolveRealtimeUrl } from "./config";
@@ -81,10 +82,12 @@ export async function createRoom(
   gameId: string,
   targetPlayers: number,
   bots = 0,
+  /** The entry each player pays, at a paid table. */
+  entry?: PaidStake,
 ): Promise<Room<LobbySnapshot>> {
   const client = getRealtimeClient();
   const token = await fetchRealtimeToken();
-  return client.create(gameId, { targetPlayers, bots, token });
+  return client.create(gameId, { targetPlayers, bots, token, ...(entry && { entry }) });
 }
 
 /**
@@ -143,18 +146,15 @@ export async function reconnectRoom(
 }
 
 /**
- * The public rooms of a game, for the match list (spec section 4).
+ * The public tables of every game, and the hour of the server.
  *
- * Served by the realtime server's own `/api/rooms/:gameId` endpoint,
- * which reads the matchmaker: rooms publish their players, spectators
- * and phase into metadata as they live. No static mocks: absent rooms
- * simply no longer exist.
+ * Read from the matchmaker by the realtime server: rooms publish their
+ * players, spectators and phase as they live, absent ones no longer exist.
  */
-export async function listRooms(gameId: string): Promise<RoomListing[]> {
-  const client = getRealtimeClient();
-  const response = await client.http.get(
-    `/api/rooms/${encodeURIComponent(gameId)}`,
-  );
-  const payload = response.data as { rooms?: RoomListing[] };
-  return payload.rooms ?? [];
+export async function listAllRooms(): Promise<{ now: number; rooms: RoomListing[] }> {
+  const { data } = await getRealtimeClient().http.get("/api/rooms");
+  const { now, rooms } = data as { now?: number; rooms?: RoomListing[] };
+  // Anything else than the list is a failure, not « nobody plays ».
+  if (!Array.isArray(rooms)) throw new Error("The list of tables is unreadable.");
+  return { now: now ?? Date.now(), rooms };
 }

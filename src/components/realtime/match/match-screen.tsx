@@ -19,6 +19,7 @@ import { clearRoomSession, persistRoomSession } from "@/lib/realtime/session-url
 import type { LobbySnapshot, RoomChatMessage } from "@/lib/realtime/types";
 import { useLiveKitVoice } from "@/lib/realtime/use-livekit-voice";
 import { seatsToTakeOver } from "@/lib/realtime/quick-play";
+import { isPaid, money, refusalText } from "@/lib/games/paid";
 import { termsOf } from "@/lib/games/stake";
 import type { MatchRole } from "@/lib/realtime/use-match-room";
 import { playSound } from "@/lib/sounds";
@@ -30,11 +31,46 @@ import {
 } from "./match-context";
 import { TableClosed } from "./table-closed";
 
+/**
+ * A new connection starts empty. Shown at once, it would wipe the table off
+ * the screen, and the 3D view of the game does not come back from that.
+ */
+const firstState = (room: Room) =>
+  new Promise<void>((resolve, reject) => {
+    if (readLobbySnapshot(room)) return resolve();
+    const timer = setTimeout(() => reject(new Error("no state")), 5_000);
+    const check = () => {
+      if (!readLobbySnapshot(room)) return;
+      clearTimeout(timer);
+      room.onStateChange.remove(check);
+      resolve();
+    };
+    room.onStateChange(check);
+  });
+
+/** Why a request got no seat. */
+function rejectionText(reason: string | undefined, paid: boolean): string {
+  const texts: Record<string, string> = {
+    declined: "L’hôte n’a pas accepté cette fois.",
+    "room-full": "La table est pleine. Réessaie si une place se libère.",
+    "guests-watch-only": "Sans compte, tu peux regarder mais pas jouer.",
+    "stake-changed": "Le prix a changé. Regarde le nouveau, puis redemande.",
+    "left-match": "Tu as quitté cette partie. Tu peux seulement la regarder.",
+  };
+  return (
+    texts[reason ?? ""] ??
+    (paid ? refusalText(reason) : undefined) ??
+    "Cette table n’accepte plus de joueurs."
+  );
+}
+
 export interface MatchScreenProps {
   room: Room;
   gameId: string;
   viewerUserId: string;
   joinMode: "play" | "watch";
+  /** The price already said yes to, on the list of the tables. */
+  agreed?: string;
   /** Parent replaces the room so game views resubscribe to restored state. */
   onRoomReconnected: (room: Room) => void;
   /** Back to the open tables, once the server has confirmed the leave. */
@@ -54,6 +90,7 @@ export function MatchScreen({
   gameId,
   viewerUserId,
   joinMode,
+  agreed: agreedBefore,
   onRoomReconnected,
   onLeft,
   children,
@@ -68,7 +105,8 @@ export function MatchScreen({
   const joinRequestId = useRef<string | null>(null);
   const [joinRequestStatus, setJoinRequestStatus] = useState<RequestStatus>("idle");
   const [joinRequestError, setJoinRequestError] = useState<string | null>(null);
-  /** The stake the viewer said yes to. */
+  const [joinRequestReason, setJoinRequestReason] = useState<string | null>(null);
+  /** The price the viewer said yes to. */
   const agreed = useRef<string | undefined>(undefined);
   const joinRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const joinRetryAttempt = useRef(0);
@@ -92,6 +130,11 @@ export function MatchScreen({
   const [roomClosed, setRoomClosed] = useState(false);
   /** The server forgot the table: same end, without anyone closing it. */
   const [gone, setGone] = useState(false);
+  /** Had a seat, hence an entry at a paid table. */
+  const [hadSeat, setHadSeat] = useState(false);
+  if (!hadSeat && lobby?.players.some(({ userId }) => userId === viewerUserId)) {
+    setHadSeat(true);
+  }
   useEffect(
     () =>
       room.onMessage("roomClosed", () => {
@@ -143,6 +186,7 @@ export function MatchScreen({
       setConnectionStatus("reconnecting");
       try {
         let restored: Room;
+        let mode = joinMode;
         try {
           restored = await reconnectRoom(room.reconnectionToken);
         } catch {
@@ -151,11 +195,19 @@ export function MatchScreen({
           restored =
             joinMode === "watch"
               ? await watchRoom(room.roomId)
-              : await joinRoom(gameId, room.roomId, joinMode);
+              : await joinRoom(gameId, room.roomId, joinMode).catch((error) => {
+                  // Back too late (started, full or left): it can be watched.
+                  const { code = 0 } = error as { code?: number };
+                  if (![4010, 4011, 4013].includes(code)) throw error;
+                  mode = "watch";
+                  return watchRoom(room.roomId);
+                });
         }
+        await firstState(restored);
         reconnectAttempts.current = 0;
         setConnectionStatus("synchronizing");
-        persistRoomSession(restored, joinMode);
+        if (mode !== joinMode) say("Tu es revenu trop tard. Tu peux regarder la fin.");
+        persistRoomSession(restored, mode);
         onRoomReconnected(restored);
       } catch (error) {
         if (isTableGone(error)) {
@@ -169,14 +221,26 @@ export function MatchScreen({
         }
         const delay = Math.min(1_000 * 2 ** attempt, 10_000) + Math.random() * 300;
         reconnectTimer.current = setTimeout(() => {
+          reconnectTimer.current = null;
           void reconnect(false);
         }, delay);
       } finally {
         reconnectInFlight.current = false;
       }
     },
-    [gameId, joinMode, onRoomReconnected, room],
+    [gameId, joinMode, onRoomReconnected, room, say],
   );
+
+  // The network is back: do not wait for the next try, the seat has a delay.
+  useEffect(() => {
+    const retry = () => {
+      if (reconnectTimer.current || connectionStatus === "failed") {
+        void recoverConnection(true);
+      }
+    };
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [connectionStatus, recoverConnection]);
 
   useEffect(() => {
     intentionalLeave.current = false;
@@ -258,27 +322,21 @@ export function MatchScreen({
           payload?.userId !== viewerUserId &&
           payload?.requestId !== joinRequestId.current
         ) {
-          if (payload?.reason === "no-tokens") {
-            say(`${payload.name ?? "Ce joueur"} n’a pas assez de jetons.`);
+          const who = payload?.name ?? "Ce joueur";
+          if (payload?.reason === "no-points") {
+            say(`${who} n’a pas de quoi payer l’entrée.`);
+          } else if (payload?.reason === "other-match") {
+            say(`${who} a déjà payé une autre partie.`);
+          } else if (payload?.reason === "account" || payload?.reason === "unavailable") {
+            say(`${who} n’a pas pu payer l’entrée.`);
           }
           return;
         }
         retryRequestAfterReconnect.current = false;
         setJoinRequestStatus(payload?.reason === "declined" ? "rejected" : "failed");
+        setJoinRequestReason(payload?.reason ?? null);
         setJoinRequestError(
-          payload?.reason === "declined"
-            ? "L’hôte n’a pas accepté cette fois."
-            : payload?.reason === "room-full"
-              ? "La table est pleine. Réessaie si une place se libère."
-              : payload?.reason === "guests-watch-only"
-                ? "Sans compte, tu peux regarder mais pas jouer."
-                : payload?.reason === "no-tokens"
-                  ? "Ta mise n’a pas pu être prise. Regarde tes jetons."
-                : payload?.reason === "stake-changed"
-                  ? "La mise a changé. Regarde la nouvelle, puis redemande."
-                : payload?.reason === "left-match"
-                  ? "Tu as quitté cette partie. Tu peux seulement la regarder."
-                  : "Cette table n’accepte plus de joueurs.",
+          rejectionText(payload?.reason, Boolean(readLobbySnapshot(room)?.stake.unit)),
         );
       },
     );
@@ -322,11 +380,19 @@ export function MatchScreen({
     };
 
     const unsub = room.onMessage("*", (messageType, payload) => {
-      const data = (payload ?? {}) as { userId?: string; name?: string };
+      const data = (payload ?? {}) as {
+        userId?: string;
+        name?: string;
+        reason?: string;
+      };
       switch (messageType) {
         case "playerLeft":
           playSound("userDisconnected");
-          say(`${data.name ?? playerName(data.userId ?? "")} a quitté la table.`);
+          say(
+            lobby && isPaid(lobby.stake) && lobby.phase === "playing"
+              ? `${data.name ?? playerName(data.userId ?? "")} est parti. Ses ${money(lobby.stake.amount)} restent dans la cagnotte.`
+              : `${data.name ?? playerName(data.userId ?? "")} a quitté la table.`,
+          );
           break;
         case "playerDisconnected":
           playSound("userDisconnected");
@@ -373,13 +439,7 @@ export function MatchScreen({
           break;
         case "startRefused":
           setCountdownSeconds(null);
-          say(
-            data.userId === viewerUserId && viewerUserId !== ""
-              ? "Tu n’as pas assez de jetons pour la mise. Ouvre les réglages."
-              : data.name
-                ? `${data.name} n’a pas assez de jetons pour la mise.`
-                : "Les mises n’ont pas pu être prises. Réessaie.",
-          );
+          say("Il manque un joueur pour ce partage.");
           break;
         case "gameStarted":
           setCountdownSeconds(null);
@@ -491,9 +551,10 @@ export function MatchScreen({
       setJoinRequestError(null);
     } else if (result) {
       setJoinRequestStatus(result.status);
+      setJoinRequestReason(result.reason);
       setJoinRequestError(
         result.status === "rejected"
-          ? "L’hôte n’a pas accepté cette fois."
+          ? rejectionText(result.reason, isPaid(lobby.stake))
           : result.status === "expired"
             ? "Ta demande n’est plus valable."
             : null,
@@ -583,6 +644,7 @@ export function MatchScreen({
     retryRequestAfterReconnect.current = false;
     setJoinRequestStatus("submitting");
     setJoinRequestError(null);
+    setJoinRequestReason(null);
     try {
       room.send("requestJoinAsPlayer", {
         requestId,
@@ -596,6 +658,25 @@ export function MatchScreen({
       );
     }
   };
+
+  // The price was read and accepted on the list: ask once, unless the terms
+  // are no longer the same.
+  const askedAtOnce = useRef(false);
+  useEffect(() => {
+    if (
+      askedAtOnce.current ||
+      !agreedBefore ||
+      !lobby ||
+      connectionStatus !== "connected" ||
+      joinRequestStatus !== "idle" ||
+      termsOf(lobby.stake) !== agreedBefore ||
+      lobby.players.some(({ userId }) => userId === viewerUserId)
+    ) {
+      return;
+    }
+    askedAtOnce.current = true;
+    submitJoinRequest();
+  });
 
   /** Where to go once the seat is given back; the open tables by default. */
   const destination = useRef<string | undefined>(undefined);
@@ -678,6 +759,12 @@ export function MatchScreen({
           ) ?? false
         }
         gone={gone}
+        roomId={room.roomId}
+        paid={
+          lobby && isPaid(lobby.stake) && viewerUserId !== ""
+            ? { stake: lobby.stake, received: lobby.stake.payouts[viewerUserId] ?? 0, seated: hadSeat }
+            : undefined
+        }
         won={
           viewerUserId !== "" &&
           lobby?.hostUserId !== viewerUserId &&
@@ -711,7 +798,11 @@ export function MatchScreen({
     role === "spectator" &&
     (((lobby.phase === "waiting" || lobby.phase === "ready") &&
       lobby.players.length < lobby.targetPlayers) ||
-      seatsToTakeOver({ ...lobby, players: lobby.players.length }) > 0);
+      seatsToTakeOver({
+        ...lobby,
+        players: lobby.players.length,
+        unit: lobby.stake.unit,
+      }) > 0);
 
   return (
     <RoomContext.Provider value={voice.mediaRoom ?? undefined}>
@@ -721,6 +812,7 @@ export function MatchScreen({
           gameId,
           viewerUserId,
           lobby,
+          askedOnList: Boolean(agreedBefore) && lobby !== null && termsOf(lobby.stake) === agreedBefore,
           role,
           voice,
           notice,
@@ -732,6 +824,7 @@ export function MatchScreen({
           request: {
             status: joinRequestStatus,
             error: joinRequestError,
+            reason: joinRequestReason,
             submit: canAsk ? submitJoinRequest : undefined,
             wanted: joinMode === "play",
             cancel: () => room.send("cancelJoinRequest", {}),

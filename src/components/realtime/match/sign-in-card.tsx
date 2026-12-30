@@ -4,8 +4,17 @@ import { useRouter } from "next/navigation";
 
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 
-/** Watching is free; a seat needs an account. Comes back to this page. */
-export function SignInCard({ onClose }: { onClose: () => void }) {
+/**
+ * Watching is free; a seat needs an account. Comes back to this page, and to
+ * the chosen table when there is one.
+ */
+export function SignInCard({
+  tableId,
+  onClose,
+}: {
+  tableId?: string;
+  onClose: () => void;
+}) {
   const router = useRouter();
 
   return (
@@ -18,8 +27,11 @@ export function SignInCard({ onClose }: { onClose: () => void }) {
             main
             onClick={() => {
               const { pathname, search } = window.location;
+              const query = new URLSearchParams(search);
+              if (tableId) query.set("table", tableId);
+              const back = pathname + (query.size > 0 ? `?${query}` : "");
               router.push(
-                `/sign-in?redirect=${encodeURIComponent(pathname + search)}`,
+                `/sign-in?redirect=${encodeURIComponent(back)}`,
               );
             }}
           >

@@ -7,9 +7,11 @@
  * ledger at read time (lib/wallet/ledger.ts).
  */
 
-import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { user } from "@/lib/db/schema/auth";
+import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
 import {
   ledgerEntries,
   walletTransactions,
@@ -42,7 +44,87 @@ export async function getWalletOverview(
  * `refund` CREDIT the wallet while a deposit `refund` DEBITS it, so
  * the sign can never be inferred from `type` alone.
  */
-export type TransactionListRow = TransactionRow & { walletDeltaMinor: number };
+export type TransactionListRow = TransactionRow & {
+  walletDeltaMinor: number;
+  /** The paid match this movement belongs to. */
+  match?: PaidMovement;
+};
+
+export interface PaidMovement {
+  gameId: string;
+  /** Whose table it was; null when it was the player's own. */
+  hostName: string | null;
+  /** The others who paid and did not leave before the start. */
+  others: string[];
+  /** Why an entry came back. */
+  reason: string | null;
+  /** The match has not started: this entry can still come back. */
+  kept: boolean;
+}
+
+/** Tells which match each movement of a page belongs to, in three reads. */
+async function describeMatches(
+  userId: string,
+  rows: TransactionRow[],
+): Promise<Map<string, PaidMovement>> {
+  const about = new Map(
+    rows.flatMap((row) => {
+      const data = (row.metadata ?? {}) as Record<string, string | undefined>;
+      // `hostId` or a reason or a place: only the paid matches write them.
+      return data.stakeId && data.gameId ? [[row.id, data] as const] : [];
+    }),
+  );
+  const stakeIds = [...new Set([...about.values()].map((data) => data.stakeId!))];
+  if (stakeIds.length === 0) return new Map();
+
+  const hostIds = [...about.values()].flatMap(({ hostId }) => (hostId ? [hostId] : []));
+  const [holds, hosts] = await Promise.all([
+    db
+      .select({
+        stakeId: matchStakeHolds.matchStakeId,
+        userId: matchStakeHolds.userId,
+        holdStatus: matchStakeHolds.status,
+        status: matchStakes.status,
+        winnerUserId: matchStakes.winnerUserId,
+        name: user.name,
+      })
+      .from(matchStakeHolds)
+      .innerJoin(matchStakes, eq(matchStakes.id, matchStakeHolds.matchStakeId))
+      .innerJoin(user, eq(user.id, matchStakeHolds.userId))
+      .where(inArray(matchStakeHolds.matchStakeId, stakeIds))
+      .orderBy(user.name),
+    hostIds.length === 0
+      ? []
+      : db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, hostIds)),
+  ]);
+
+  return new Map(
+    [...about].map(([id, data]) => {
+      const table = holds.filter(({ stakeId }) => stakeId === data.stakeId);
+      const mine = table.find((hold) => hold.userId === userId);
+      return [
+        id,
+        {
+          gameId: data.gameId!,
+          hostName:
+            data.hostId && data.hostId !== userId
+              ? (hosts.find((host) => host.id === data.hostId)?.name ?? null)
+              : null,
+          others: table
+            .filter(
+              (hold) =>
+                hold.userId !== userId &&
+                // In a match that was won, « released » means gone before it.
+                (hold.holdStatus !== "released" || !hold.winnerUserId),
+            )
+            .map(({ name }) => name),
+          reason: data.reason ?? null,
+          kept: mine?.status === "open" && mine.holdStatus === "held",
+        },
+      ];
+    }),
+  );
+}
 
 export interface TransactionListResult {
   rows: TransactionListRow[];
@@ -117,10 +199,15 @@ export async function listTransactionsForUser(
   ]);
 
   const total = totalRows[0]?.value ?? 0;
+  const matches = await describeMatches(
+    userId,
+    rows.map(({ tx }) => tx),
+  );
   return {
     rows: rows.map((row) => ({
       ...row.tx,
       walletDeltaMinor: Number(row.walletDeltaMinor),
+      match: matches.get(row.tx.id),
     })),
     total,
     page: filter.page,

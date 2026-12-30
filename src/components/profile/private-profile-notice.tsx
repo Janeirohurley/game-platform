@@ -2,15 +2,15 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { LockIcon, UserQuestion01Icon } from "@hugeicons/core-free-icons";
 
+import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
+import { LILITA } from "@/components/wallet/wallet-shared";
 import { visitPrivateProfile } from "@/lib/profile/actions";
+import { cn } from "cn";
 
 /**
- * What a visitor sees when the profile is private or does not exist.
- * For a private profile, the visit is logged once (server action) so
- * the owner's "visites privées" counter reflects real interest.
+ * What a visitor sees when the profile is private or does not exist. The
+ * visit of a private profile is counted once, for its owner.
  */
 export function PrivateProfileNotice({
   variant,
@@ -31,39 +31,67 @@ export function PrivateProfileNotice({
     void visitPrivateProfile(targetUserId);
   }, [variant, targetUserId]);
 
-  const Icon = variant === "private" ? LockIcon : UserQuestion01Icon;
+  const isPrivate = variant === "private";
 
   return (
-    <main className="min-h-svh bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <div className="mx-auto flex min-h-svh w-full max-w-md flex-col items-center justify-center px-6 text-center">
-        <span className="flex size-14 items-center justify-center rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-white/[0.03]">
-          <HugeiconsIcon
-            icon={Icon}
-            size={24}
-            strokeWidth={1.6}
-            className="text-slate-400 dark:text-white/40"
-          />
-        </span>
-
-        <h1 className="mt-5 text-lg font-semibold">
-          {variant === "private"
-            ? `@${gamerTag} joue en privé`
-            : `@${gamerTag} n'existe pas (encore)`}
-        </h1>
-
-        <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-white/45">
-          {variant === "private"
-            ? "Ce joueur a choisi de limiter son profil. Seules ses apparitions en partie restent publiques."
-            : "Aucun profil de gameur ne porte ce tag pour le moment."}
-        </p>
-
-        <Link
-          href="/games"
-          className="mt-6 inline-flex h-10 items-center rounded-lg bg-slate-950 px-4 text-sm font-semibold text-white transition hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
-        >
-          Voir les jeux
-        </Link>
+    <div className="flex flex-1 flex-col items-center px-4 pb-16 text-center">
+      <div
+        aria-hidden="true"
+        className="relative mt-[114px] h-[188px] w-[300px] lg:mt-[45px] lg:h-[330px] lg:w-[600px]"
+      >
+        <div className="absolute inset-x-0 bottom-0 h-[84px] rounded-[50%] bg-[#0b0524]/32 lg:h-[152px]" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- drawing */}
+        <img
+          src={`/pieces/${isPrivate ? "profil-prive" : "pion-inconnu"}.svg`}
+          alt=""
+          className={cn(
+            "absolute max-w-none",
+            isPrivate
+              ? "top-0 left-[60px] w-[200px] lg:left-[145px] lg:w-[343px]"
+              : "top-[21px] left-[112px] w-[75px] lg:top-10 lg:left-[237px] lg:w-[126px]",
+          )}
+        />
+        {!isPrivate && (
+          <span
+            className={cn(
+              LILITA,
+              "absolute inset-x-0 top-[38px] text-[32px] leading-9 text-[#ffd54a] lg:top-[68px] lg:text-[54px] lg:leading-[62px]",
+            )}
+          >
+            ?
+          </span>
+        )}
       </div>
-    </main>
+
+      <h1
+        className={cn(
+          LILITA,
+          "mt-[27px] text-[32px] leading-10 text-balance wrap-anywhere lg:mt-[26px] lg:text-[52px] lg:leading-[64px]",
+        )}
+      >
+        @{gamerTag} {isPrivate ? "joue en\u00a0privé" : "n’existe pas"}
+      </h1>
+      <p className="mt-2 min-h-12 text-base leading-6 font-medium text-[#d6cff0] lg:mt-1.5 lg:min-h-[60px] lg:text-[20px] lg:leading-[30px]">
+        {isPrivate ? (
+          <>
+            Son profil est caché.
+            <br />
+            On ne voit que ses parties en ligne.
+          </>
+        ) : (
+          "Aucun joueur ne porte ce pseudo."
+        )}
+      </p>
+      <Link
+        href="/games"
+        className={cn(
+          BUTTON,
+          BUTTON_YELLOW,
+          "mt-9 h-[58px] w-[300px] text-[25px] shadow-[0_5px_0_#b87c00] lg:mt-8 lg:h-16 lg:text-[28px]",
+        )}
+      >
+        Voir les jeux
+      </Link>
+    </div>
   );
 }

@@ -1,240 +1,297 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import {
-  ArrowLeftRightIcon,
-  BanknoteIcon,
-  BarChart3Icon,
-  BotIcon,
-  Gamepad2Icon,
-  LayoutDashboardIcon,
-  LogOutIcon,
-  RadioIcon,
-  SettingsIcon,
-  ShieldAlertIcon,
-  SwordsIcon,
-  UserIcon,
-  UsersIcon,
-  VideoIcon,
-  WalletIcon,
-} from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Sidebar,
-  SidebarContent,
-  SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuBadge,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-} from "@/components/ui/sidebar";
+import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { signOut } from "@/lib/auth-client";
+import { cn } from "cn";
+import { AdminIcon, type AdminIconName } from "./icons";
+import { ModalFrame } from "./modal";
+import { Face, LILITA } from "./ui";
 
-/**
- * Admin navigation, in phase order. `soon: true` entries are rendered
- * disabled with a badge: the routes do not exist yet, and showing the
- * roadmap inside the navigation is honest — no dead links.
- */
-const adminNav = [
-  {
-    label: "Supervision",
-    items: [
-      {
-        title: "Tableau de bord",
-        href: "/admin",
-        icon: LayoutDashboardIcon,
-        phase: 1,
-      },
-    ],
-  },
-  {
-    label: "Plateforme",
-    items: [
-      { title: "Utilisateurs", href: "/admin/users", icon: UsersIcon, phase: 3 },
-      { title: "Gamers", href: "/admin/gamers", icon: UserIcon, phase: 4 },
-      { title: "Jeux", href: "/admin/games", icon: Gamepad2Icon, phase: 5 },
-      { title: "Matchs", href: "/admin/matches", icon: SwordsIcon, phase: 6 },
-      { title: "Bots", href: "/admin/bots", icon: BotIcon, phase: 13 },
-    ],
-  },
-  {
-    label: "Temps réel",
-    items: [
-      { title: "Rooms Colyseus", href: "/admin/rooms", icon: RadioIcon, phase: 7 },
-      { title: "LiveKit", href: "/admin/livekit", icon: VideoIcon, phase: 8 },
-      { title: "Statistiques", href: null, icon: BarChart3Icon, phase: 10 },
-    ],
-  },
-  {
-    label: "Finance",
-    items: [
-      { title: "Points", href: "/admin/wallets", icon: WalletIcon, phase: 12 },
-      { title: "Retraits", href: "/admin/withdrawals", icon: BanknoteIcon, phase: 12 },
-      { title: "Tarifs", href: "/admin/settings", icon: SettingsIcon, phase: 12 },
-      { title: "Transactions", href: "/admin/transactions", icon: ArrowLeftRightIcon, phase: 12 },
-    ],
-  },
-  {
-    label: "Modération",
-    items: [{ title: "Journal d'audit", href: "/admin/audit", icon: ShieldAlertIcon, phase: 11 }],
-  },
-] as const;
+interface Item {
+  title: string;
+  /** Null: the page does not exist yet. */
+  href: string | null;
+  icon: AdminIconName;
+}
 
-export function AdminShell({
-  userName,
-  userEmail,
-  children,
+const HOME: Item = { title: "Tableau de bord", href: "/admin", icon: "dashboard" };
+const WITHDRAWALS: Item = { title: "Retraits", href: "/admin/withdrawals", icon: "withdrawals" };
+const PLAYERS: Item = { title: "Joueurs", href: "/admin/gamers", icon: "player" };
+
+const GROUPS: { label: string; items: Item[] }[] = [
+  {
+    label: "Joueurs",
+    items: [
+      { title: "Utilisateurs", href: "/admin/users", icon: "users" },
+      PLAYERS,
+      { title: "Robots", href: "/admin/bots", icon: "robot" },
+    ],
+  },
+  {
+    label: "Parties",
+    items: [
+      { title: "Jeux", href: "/admin/games", icon: "games" },
+      { title: "Parties", href: "/admin/matches", icon: "matches" },
+      { title: "En direct", href: "/admin/rooms", icon: "live" },
+    ],
+  },
+  {
+    label: "Argent",
+    items: [
+      WITHDRAWALS,
+      { title: "Points", href: "/admin/wallets", icon: "points" },
+      { title: "Tarifs", href: "/admin/settings", icon: "rates" },
+      { title: "Mouvements", href: "/admin/transactions", icon: "movements" },
+    ],
+  },
+  {
+    label: "Suivi",
+    items: [
+      { title: "Statistiques", href: null, icon: "statistics" },
+      { title: "Journal", href: "/admin/audit", icon: "journal" },
+    ],
+  },
+];
+
+const VIOLET =
+  "bg-[#33207a] bg-[radial-gradient(#1f125026_1px,transparent_1.5px),radial-gradient(circle_at_55%_35%,#4a30a8,#33207a_55%,#1f1250)] bg-size-[6px_6px,auto] text-white";
+const FOCUS_VIOLET =
+  "focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-white aria-[current=page]:focus-visible:outline-[#14102b]";
+
+/** The page itself or one below it: a player sheet lights « Joueurs ». */
+const isOpen = (href: string | null, path: string) =>
+  href !== null && (path === href || (href !== "/admin" && path.startsWith(`${href}/`)));
+
+function Brand({ children }: { children?: ReactNode }) {
+  return (
+    <div className="flex shrink-0 items-start gap-[11px] px-[22px] pt-[27px] pb-3 lg:pb-[23px]">
+      <Image src="/home/dice.svg" alt="" width={32} height={34} className="w-8" />
+      <p className="min-w-0 flex-1">
+        <span className={cn(LILITA, "block text-[22px] leading-6")}>Game Arena</span>
+        <span className="block text-[13px] leading-[17px] text-[#d6cff0]">Administration</span>
+      </p>
+      {children}
+    </div>
+  );
+}
+
+function MenuLink({ item, count, onNavigate }: { item: Item; count: number; onNavigate?: () => void }) {
+  const open = isOpen(item.href, usePathname());
+  const line = "flex h-10 items-center gap-3 rounded-[11px] px-3.5 text-base font-medium";
+  const inside = (
+    <>
+      <AdminIcon name={item.icon} />
+      <span className="flex-1">{item.title}</span>
+    </>
+  );
+
+  if (!item.href) {
+    return (
+      <span aria-disabled="true" className={cn(line, "text-[#a99fd0]")}>
+        {inside}
+        <span className="text-[13px]">bientôt</span>
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={open ? "page" : undefined}
+      className={cn(
+        line,
+        "transition-colors hover:bg-white/10 aria-[current=page]:bg-[#ffd54a] aria-[current=page]:font-bold aria-[current=page]:text-[#14102b] motion-reduce:transition-none",
+        FOCUS_VIOLET,
+      )}
+    >
+      {inside}
+      {item === WITHDRAWALS && count > 0 && (
+        <span className="-mr-0.5 grid h-6 min-w-7 place-items-center rounded-full bg-[#e23a2b] px-2 text-sm font-bold text-white">
+          {count}
+          <span className="sr-only"> à traiter</span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** The links scroll when the screen is low; the account stays below. */
+function Menu({
+  name,
+  image,
+  count,
+  onNavigate,
 }: {
-  userName: string;
-  userEmail: string;
-  children: React.ReactNode;
+  name: string;
+  image: string | null;
+  count: number;
+  onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const initials = userName
-    .split(/\s+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+  const [leaving, setLeaving] = useState(false);
+
+  async function leave() {
+    setLeaving(true);
+    try {
+      await signOut();
+      router.push("/");
+      router.refresh();
+    } finally {
+      setLeaving(false);
+    }
+  }
 
   return (
-    <SidebarProvider>
-      <Sidebar collapsible="icon">
-        <SidebarHeader>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              {/* Base UI composition: `render`, not Radix's asChild. */}
-              <SidebarMenuButton
-                size="lg"
-                tooltip="Console d'administration"
-                render={<Link href="/admin" />}
-              >
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary font-heading text-sm font-bold text-primary-foreground">
-                  GA
-                </div>
-                <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-semibold">Game Arena</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    Console d&apos;administration
-                  </span>
-                </div>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarHeader>
+    <>
+      <nav aria-label="Administration" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
+        <MenuLink item={HOME} count={count} onNavigate={onNavigate} />
+        {GROUPS.map((group) => (
+          <section key={group.label} aria-label={group.label}>
+            <p aria-hidden className="px-3.5 pt-[17px] pb-1.5 text-[13px] leading-[17px] font-semibold text-[#a99fd0]">
+              {group.label}
+            </p>
+            <ul className="grid gap-0.5">
+              {group.items.map((item) => (
+                <li key={item.title}>
+                  <MenuLink item={item} count={count} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </nav>
+      <div className="mx-3 flex shrink-0 items-center gap-2.5 border-t-[1.5px] border-white/15 px-1.5 pt-[11px] pb-3">
+        <Face src={image} className="size-9" />
+        <p className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] leading-[18px] font-bold">{name}</span>
+          <span className="block text-[12.5px] leading-4 text-[#d6cff0]">Admin</span>
+        </p>
+        <button
+          type="button"
+          onClick={leave}
+          disabled={leaving}
+          aria-label="Se déconnecter"
+          title="Se déconnecter"
+          className={cn("grid size-11 cursor-pointer place-items-center rounded-xl text-[#d6cff0] hover:bg-white/10 disabled:opacity-50", FOCUS_VIOLET)}
+        >
+          <AdminIcon name="signOut" />
+        </button>
+      </div>
+    </>
+  );
+}
 
-        <SidebarContent>
-          {adminNav.map((group) => (
-            <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items.map((item) => (
-                    <SidebarMenuItem key={item.title}>
-                      {item.href ? (
-                        <SidebarMenuButton
-                          isActive
-                          tooltip={item.title}
-                          render={<Link href={item.href} />}
-                        >
-                          <item.icon />
-                          <span>{item.title}</span>
-                        </SidebarMenuButton>
-                      ) : (
-                        <>
-                          <SidebarMenuButton disabled tooltip={item.title}>
-                            <item.icon />
-                            <span>{item.title}</span>
-                          </SidebarMenuButton>
-                          <SidebarMenuBadge>
-                            <Badge variant="outline">phase {item.phase}</Badge>
-                          </SidebarMenuBadge>
-                        </>
-                      )}
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
-        </SidebarContent>
+const TAB =
+  "flex h-full w-full flex-col items-center justify-center gap-px text-[12.5px] leading-4 font-semibold text-[#6b6380] aria-[current]:font-bold aria-[current]:text-[#14102b] outline-[#5b3fd0] focus-visible:outline-3 focus-visible:-outline-offset-3";
 
-        <SidebarFooter>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<SidebarMenuButton size="lg" />}>
-                  <Avatar className="size-8">
-                    <AvatarFallback className="text-xs">
-                      {initials || "?"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-left text-sm leading-tight">
-                    <span className="truncate font-medium">{userName}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {userEmail}
-                    </span>
-                  </div>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="top" align="start" className="w-56">
-                  {/* Base UI: GroupLabel requires a Menu.Group parent. */}
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>
-                      {userName}
-                      <Badge variant="secondary" className="ml-2">
-                        admin
-                      </Badge>
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => {
-                        void signOut().then(() => router.push("/"));
-                      }}
-                    >
-                      <LogOutIcon />
-                      Déconnexion
-                    </DropdownMenuItem>
-                  </DropdownMenuGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarFooter>
-      </Sidebar>
+function TabIcon({ item, count = 0 }: { item: Pick<Item, "icon">; count?: number }) {
+  return (
+    <span className="relative grid h-[30px] w-14 place-items-center rounded-full [[aria-current]>&]:bg-[#ffd54a]">
+      <AdminIcon name={item.icon} className="size-6" />
+      {count > 0 && (
+        <span className="absolute -top-1 left-[34px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#e23a2b] px-1 text-xs font-bold text-white">
+          {count}
+        </span>
+      )}
+    </span>
+  );
+}
 
-      <SidebarInset>
-        {/* Back to the public site — floats over the content flow. */}
-        <div className="absolute top-3 left-3 z-20 md:top-4 md:left-4">
-          <Button
-            variant="outline"
-            size="icon-sm"
-            render={<Link href="/" aria-label="Retour au site" />}
+export function AdminShell({
+  name,
+  image,
+  withdrawals,
+  children,
+}: {
+  name: string;
+  image: string | null;
+  /** Requests still to answer or to pay. */
+  withdrawals: number;
+  children: ReactNode;
+}) {
+  const path = usePathname();
+  const [menu, setMenu] = useState(false);
+  const close = () => setMenu(false);
+  const tabs = [{ ...HOME, title: "Accueil" }, WITHDRAWALS, PLAYERS];
+
+  return (
+    <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] text-[#14102b] lg:flex")}>
+      <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", VIOLET)}>
+        <Brand />
+        <Menu name={name} image={image} count={withdrawals} />
+      </aside>
+
+      <header className={cn("flex h-[60px] items-center px-4 lg:hidden", VIOLET)}>
+        <Link href="/admin" className={cn("flex items-center gap-2 rounded-lg", FOCUS_VIOLET)}>
+          <Image src="/home/dice.svg" alt="" width={27} height={29} className="w-[27px]" />
+          <span className={cn(LILITA, "text-[19px]")}>Game Arena</span>
+          <span className="ml-1 text-[13px] font-bold text-[#ffd54a]">Admin</span>
+        </Link>
+        <Link
+          href="/"
+          aria-label="Voir le site"
+          className={cn("ml-auto grid size-11 place-items-center rounded-xl", FOCUS_VIOLET)}
+        >
+          <AdminIcon name="site" className="size-[23px]" />
+        </Link>
+        <Face src={image} className="ml-px size-[30px]" />
+      </header>
+
+      <main className="min-w-0 flex-1 px-3 pt-[15px] pb-[calc(82px+env(safe-area-inset-bottom))] lg:px-8 lg:pt-[26px] lg:pb-8">
+        {children}
+      </main>
+
+      <nav
+        aria-label="Raccourcis"
+        className="fixed inset-x-0 bottom-0 z-40 grid h-[calc(66px+env(safe-area-inset-bottom))] grid-cols-4 border-t-[1.5px] border-[#e6e0f2] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+      >
+        {tabs.map((item) => (
+          <Link
+            key={item.title}
+            href={item.href!}
+            aria-current={isOpen(item.href, path) ? "page" : undefined}
+            className={TAB}
           >
-            ←
-          </Button>
-        </div>
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
-      </SidebarInset>
-    </SidebarProvider>
+            <TabIcon item={item} count={item === WITHDRAWALS ? withdrawals : 0} />
+            {item.title}
+          </Link>
+        ))}
+        <button
+          type="button"
+          onClick={() => setMenu(true)}
+          aria-haspopup="dialog"
+          aria-current={tabs.some((item) => isOpen(item.href, path)) ? undefined : "true"}
+          className={cn(TAB, "cursor-pointer")}
+        >
+          <TabIcon item={{ icon: "menu" }} />
+          Menu
+        </button>
+      </nav>
+
+      {menu && (
+        <ModalFrame
+          label="Menu"
+          onClose={close}
+          className={cn("m-0 flex h-dvh max-h-none w-[318px] max-w-[calc(100%-3rem)] flex-col", VIOLET)}
+        >
+          <Brand>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Fermer le menu"
+              className={cn("-mt-1 -mr-3 grid size-11 cursor-pointer place-items-center rounded-xl", FOCUS_VIOLET)}
+            >
+              <AdminIcon name="close" className="size-[26px]" />
+            </button>
+          </Brand>
+          <Menu name={name} image={image} count={withdrawals} onNavigate={close} />
+        </ModalFrame>
+      )}
+    </div>
   );
 }

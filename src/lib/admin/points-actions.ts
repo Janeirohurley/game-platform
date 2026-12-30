@@ -15,11 +15,8 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { db } from "@/lib/db";
-import { user } from "@/lib/db/schema/auth";
-import { profiles } from "@/lib/db/schema/profiles";
 import { withdrawalRequests } from "@/lib/db/schema/points";
 import { adjustUserPoints } from "@/lib/wallet/admin-adjustments";
-import { WalletError } from "@/lib/wallet/errors";
 import {
   approveWithdrawalRequest,
   markWithdrawalRequestPaid,
@@ -30,34 +27,14 @@ import {
   walletSettingsUpdateSchema,
 } from "@/lib/validation/wallet";
 import { updateWalletSettings } from "@/lib/wallet/settings";
-import { writeAuditLog } from "./audit";
+import { count, points } from "@/components/wallet/wallet-shared";
+import { targetOf, writeAuditLog } from "./audit";
+import { adminMessage } from "./messages";
 import { requireAdminSession } from "./session";
 
 export interface AdminActionResult {
   ok: boolean;
   message: string;
-}
-
-function toMessage(error: unknown): string {
-  if (error instanceof WalletError) return error.message;
-  return "L'opération a échoué côté serveur.";
-}
-
-async function targetOf(userId: string) {
-  const rows = await db
-    .select({
-      email: user.email,
-      gamerTag: profiles.username,
-    })
-    .from(user)
-    .leftJoin(profiles, eq(profiles.userId, user.id))
-    .where(eq(user.id, userId))
-    .limit(1);
-  return {
-    userId,
-    email: rows[0]?.email,
-    gamerTag: rows[0]?.gamerTag ?? null,
-  };
 }
 
 /** Credit or debit a user's points, with a mandatory reason. */
@@ -69,9 +46,11 @@ export async function adjustPointsAction(
     actor: { id: session.user.id, email: session.user.email },
   };
 
+  let target: Awaited<ReturnType<typeof targetOf>> | undefined;
   try {
     const parsed = adminAdjustPointsSchema.parse(input);
-    const target = await targetOf(parsed.targetUserId);
+    target = await targetOf(parsed.targetUserId);
+    if (target.isBot) return { ok: false, message: "Un robot ne reçoit pas de points." };
     const result = await adjustUserPoints({
       targetUserId: parsed.targetUserId,
       amountMinor: parsed.amount,
@@ -101,17 +80,15 @@ export async function adjustPointsAction(
     revalidatePath("/wallet");
     return {
       ok: true,
-      message:
-        parsed.direction === "credit"
-          ? `${parsed.amount} points crédités (solde : ${result.balanceMinor}).`
-          : `${parsed.amount} points débités (solde : ${result.balanceMinor}).`,
+      message: `${points(parsed.amount)} ${parsed.direction === "credit" ? "ajoutés" : "retirés"}. Nouveau solde de ${target.name} : ${count(result.balanceMinor)}.`,
     };
   } catch (error) {
-    const message = toMessage(error);
+    const message = adminMessage(error);
     await writeAuditLog({
       action: "wallet.points.adjust",
       status: "error",
       ...audit,
+      target,
       errorMessage: message,
       details: { input: typeof input === "object" ? input : undefined },
     });
@@ -137,19 +114,19 @@ export async function approveWithdrawalAction(
   };
   try {
     const target = await requestTarget(requestId);
-    await approveWithdrawalRequest({ requestId, adminId: session.user.id });
+    const request = await approveWithdrawalRequest({ requestId, adminId: session.user.id });
     await writeAuditLog({
       action: "wallet.withdrawal.approve",
       status: "ok",
       ...audit,
       target,
-      details: { requestId },
+      details: { requestId, points: request.amountMinor },
     });
     revalidatePath("/admin/withdrawals");
     revalidatePath("/admin/audit");
-    return { ok: true, message: "Demande approuvée." };
+    return { ok: true, message: "Demande acceptée. Il reste à la payer." };
   } catch (error) {
-    const message = toMessage(error);
+    const message = adminMessage(error);
     await writeAuditLog({
       action: "wallet.withdrawal.approve",
       status: "error",
@@ -171,7 +148,7 @@ export async function rejectWithdrawalAction(input: {
   };
   try {
     const target = await requestTarget(input.requestId);
-    await rejectWithdrawalRequest({
+    const { request } = await rejectWithdrawalRequest({
       requestId: input.requestId,
       adminId: session.user.id,
       reason: input.reason,
@@ -181,14 +158,14 @@ export async function rejectWithdrawalAction(input: {
       status: "ok",
       ...audit,
       target,
-      details: { requestId: input.requestId, reason: input.reason },
+      details: { requestId: input.requestId, points: request.amountMinor, reason: input.reason.trim() },
     });
     revalidatePath("/admin/withdrawals");
     revalidatePath("/admin/audit");
     revalidatePath("/wallet");
-    return { ok: true, message: "Demande rejetée, points restitués." };
+    return { ok: true, message: "Demande refusée, points rendus." };
   } catch (error) {
-    const message = toMessage(error);
+    const message = adminMessage(error);
     await writeAuditLog({
       action: "wallet.withdrawal.reject",
       status: "error",
@@ -209,19 +186,19 @@ export async function markWithdrawalPaidAction(
   };
   try {
     const target = await requestTarget(requestId);
-    await markWithdrawalRequestPaid({ requestId, adminId: session.user.id });
+    const request = await markWithdrawalRequestPaid({ requestId, adminId: session.user.id });
     await writeAuditLog({
       action: "wallet.withdrawal.paid",
       status: "ok",
       ...audit,
       target,
-      details: { requestId },
+      details: { requestId, points: request.amountMinor },
     });
     revalidatePath("/admin/withdrawals");
     revalidatePath("/admin/audit");
-    return { ok: true, message: "Demande marquée comme payée." };
+    return { ok: true, message: "C’est noté : payé." };
   } catch (error) {
-    const message = toMessage(error);
+    const message = adminMessage(error);
     await writeAuditLog({
       action: "wallet.withdrawal.paid",
       status: "error",
@@ -255,8 +232,6 @@ export async function updateWalletSettingsAction(
         buyMinorPerPoint: updated.buyMinorPerPoint,
         sellMinorPerPoint: updated.sellMinorPerPoint,
         minWithdrawalPoints: updated.minWithdrawalPoints,
-        minStakePoints: updated.minStakePoints,
-        maxStakePoints: updated.maxStakePoints,
       },
     });
     revalidatePath("/admin/settings");
@@ -264,7 +239,7 @@ export async function updateWalletSettingsAction(
     revalidatePath("/admin/audit");
     return { ok: true, message: "Tarifs enregistrés." };
   } catch (error) {
-    const message = toMessage(error);
+    const message = adminMessage(error);
     await writeAuditLog({
       action: "wallet.settings.update",
       status: "error",

@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { DoorClosed, Settings2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Check, DoorClosed, Settings2, Wifi } from "lucide-react";
 
 import {
   CardButton,
@@ -14,12 +14,19 @@ import {
   SmallButton,
   TurnMessage,
   type FrameAction,
+  type FrameComponent,
   type FramePlayer,
 } from "@/components/game-frame/game-frame";
+import { Coin } from "@/components/coins";
+import { PaidBackCard, PaidEndCard, type EndPlayer } from "@/components/paid/end-cards";
+import { PAID_CARD, PayCard } from "@/components/paid/pay-card";
+import { Face } from "@/components/profile/profile-shared";
 import { RoomChat } from "@/components/realtime/chat";
 import { copyText } from "@/lib/copy-text";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
-import { splitText, tokens } from "@/lib/games/stake";
+import { gainsOf, isPaid, money, whole } from "@/lib/games/paid";
+import { setupKey, writeText } from "@/lib/games/stored-text";
+import { splitText } from "@/lib/games/stake";
 import { seatsToTakeOver } from "@/lib/realtime/quick-play";
 import {
   BOT_DIFFICULTY_LABELS,
@@ -44,6 +51,9 @@ type GameDetails = Pick<
   | "board"
   | "onFollow"
   | "followed"
+  | "side"
+  | "near"
+  | "message"
 >;
 
 type Question = "quit" | "close" | "settings" | "ask";
@@ -62,6 +72,7 @@ export function OnlineFrame({
   bottom,
   card,
   end,
+  frame: Frame,
   children,
 }: {
   /** What the game knows of a player, by seat order. */
@@ -73,9 +84,19 @@ export function OnlineFrame({
   /** A choice asked by the game itself (chess promotion). */
   card?: ReactNode;
   /** The result, once the match is over. */
-  end: { title: string; text?: ReactNode } | null;
+  end: {
+    title: string;
+    text?: ReactNode;
+    /** The piece of the winner, above the card. */
+    image?: ReactNode;
+    /** The last move is still being shown. */
+    wait?: boolean;
+  } | null;
+  /** The frame of the game, when it has its own: it shows the faces. */
+  frame?: FrameComponent;
   children: ReactNode;
 }) {
+  const Shell = Frame ?? GameFrame;
   const match = useMatch();
   const { lobby, role, voice, viewerUserId, gameId, request } = match;
   const [question, setQuestion] = useState<Question | null>(null);
@@ -85,20 +106,37 @@ export function OnlineFrame({
   const [result, setResult] = useState(end);
   /** The players by seat at the start: a departure must not shift the sides. */
   const [order, setOrder] = useState<string[] | null>(null);
+  /** Everyone at the start of a paid match, with their place at its end. */
+  const [roster, setRoster] = useState<EndPlayer[]>([]);
   /** The state of my request whose card was put away. */
   const [seenRequest, setSeenRequest] = useState<string | null>(null);
-  const [stakeSeen, setStakeSeen] = useState(false);
+  const [priceSeen, setPriceSeen] = useState(false);
 
   const isHost = role === "admin";
-  const staked = lobby.stake.amount > 0;
+  const paid = isPaid(lobby.stake) ? lobby.stake : null;
   const ranked = Boolean(
     lobby.players.find(({ userId }) => userId === viewerUserId)?.place,
   );
   const waiting = lobby.phase === "waiting" || lobby.phase === "ready";
   const finished = lobby.phase === "finished";
   const seated = [...lobby.players].sort((a, b) => a.seat - b.seat);
-  const left = seatsToTakeOver({ ...lobby, players: seated.length });
-  if (!waiting && !order) setOrder(seated.map(({ userId }) => userId));
+  const left = seatsToTakeOver({
+    ...lobby,
+    players: seated.length,
+    unit: lobby.stake.unit,
+  });
+  if (!waiting && !order) {
+    setOrder(seated.map(({ userId }) => userId));
+    setRoster(
+      seated.map(({ userId, name, avatarUrl }) => ({ userId, name, avatarUrl, place: 0 })),
+    );
+  }
+  // Places come one by one, and leave with their player.
+  const placed = roster.map((player) => {
+    const place = seated.find(({ userId }) => userId === player.userId)?.place || player.place;
+    return place === player.place ? player : { ...player, place };
+  });
+  if (placed.some((player, index) => player !== roster[index])) setRoster(placed);
   const host = seated.find(({ userId }) => userId === lobby.hostUserId);
   const hostName = host?.name ?? "L’hôte";
 
@@ -115,14 +153,23 @@ export function OnlineFrame({
         ? voice.status !== "connected" || voice.muted || voice.adminMuted
         : !inVoice?.audible;
     const details = playerDetails(player, seat);
+    const face = Frame && <Face src={player.avatarUrl} className="size-full" />;
 
     return {
       ...details,
+      face,
       id: player.userId,
       name: me ? "Toi" : player.name,
       info: player.isBot
         ? `Ordinateur ${(BOT_DIFFICULTY_LABELS[player.botDifficulty ?? ""] ?? "").toLowerCase()}`
-        : details.info,
+        : paid && waiting
+          ? (
+            <span className="inline-flex items-center gap-0.5 font-semibold">
+              <Check aria-hidden strokeWidth={3} className="size-3.5" />
+              Payé
+            </span>
+          )
+          : details.info,
       active: lobby.phase === "playing" && details.active,
       away: !player.isBot && !player.connected && !finished,
       host: player === host,
@@ -130,7 +177,7 @@ export function OnlineFrame({
       speaking: inVoice?.speaking,
       video:
         voice.mediaRoom && !player.isBot ? (
-          <PlayerCamera userId={player.userId} color={details.color} />
+          <PlayerCamera userId={player.userId} color={details.color} face={face} />
         ) : undefined,
       micText: player.isBot
         ? "Ordinateur"
@@ -174,12 +221,12 @@ export function OnlineFrame({
   if (finished && end && !result) setResult(end);
 
   const requestKey = isSent(request) ? "sent" : request.status;
-  const over = finished
+  const over: typeof end = finished
     ? (result ?? end ?? { title: "Partie terminée" })
     : null;
 
   return (
-    <GameFrame
+    <Shell
       title={nameOf(gameId)}
       players={players}
       freeSeats={
@@ -202,16 +249,20 @@ export function OnlineFrame({
                 label: "Fermer la table",
                 icon: DoorClosed,
                 alert: true,
-                onClick: () => setQuestion("close"),
+                // Closing a paid match under way would be leaving it.
+                onClick: () =>
+                  setQuestion(paid && lobby.phase === "playing" ? "quit" : "close"),
               },
             ]
           : []),
       ]}
+      pot={paid && <Pot match={match} />}
       announcement={
         <>
           {isHost && (waiting || left > 0) && (
             <JoinRequests
               requests={lobby.pendingPlayerRequests}
+              shown={Frame ? 1 : 2}
               full={seated.length >= lobby.targetPlayers}
               onAnswer={({ userId, requestId }, accepted) =>
                 match.room.send(accepted ? "approveJoin" : "rejectJoin", {
@@ -256,10 +307,12 @@ export function OnlineFrame({
             match={match}
             hostName={hostName}
             onAsk={() =>
-              staked ? setQuestion("ask") : request.submit?.()
+              paid ? setQuestion("ask") : request.submit?.()
             }
+            onLeave={() => match.leave()}
           />
         ) : over ? (
+          !end?.wait &&
           endHidden && (
             <BigButton onClick={() => setEndHidden(false)}>
               Et maintenant ?
@@ -300,7 +353,7 @@ export function OnlineFrame({
       {children}
       {match.countdown !== null && <Countdown seconds={match.countdown} />}
       {renderCard()}
-    </GameFrame>
+    </Shell>
   );
 
   /** One card at a time, the most urgent first. */
@@ -337,6 +390,46 @@ export function OnlineFrame({
       connection.status === "failed"
     ) {
       const failed = connection.status === "failed";
+      const playing = paid && role !== "spectator" && lobby.phase === "playing" && !ranked;
+      if (playing && question === "quit") return paidQuit(stay);
+      if (playing) {
+        return (
+          <FrameCard
+            key="connection"
+            className={PAID_CARD}
+            title={
+              <>
+                <span
+                  aria-hidden
+                  className="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-[#ece7f7]"
+                >
+                  <Wifi strokeWidth={2.4} className="size-8" />
+                </span>
+                Connexion perdue
+              </>
+            }
+            actions={
+              <>
+                <CardButton main disabled={!failed} onClick={connection.retry}>
+                  {failed ? "Réessayer" : "On essaie…"}
+                </CardButton>
+                <CardButton tone="link" onClick={() => setQuestion("quit")}>
+                  Quitter la partie
+                </CardButton>
+              </>
+            }
+          >
+            <p>
+              On essaie de te ramener dans la partie. Ta place et tes{" "}
+              {money(paid.amount)} sont gardés.
+            </p>
+            <TimeLeft seconds={lobby.stake.returnSeconds} />
+            <p className="mt-3 text-[13.5px]">
+              Si la panne vient du site, tout le monde récupère ses points.
+            </p>
+          </FrameCard>
+        );
+      }
       return (
         <FrameCard
           key="connection"
@@ -357,6 +450,16 @@ export function OnlineFrame({
             : "On te remet à la table. Ta place est gardée un moment."}
         </FrameCard>
       );
+    }
+
+    if (
+      question === "quit" &&
+      paid &&
+      lobby.phase === "playing" &&
+      !ranked &&
+      (role === "admin" || role === "player")
+    ) {
+      return paidQuit(stay);
     }
 
     if (question === "quit") {
@@ -382,8 +485,8 @@ export function OnlineFrame({
               ? "Ta demande sera annulée."
               : ranked
                 ? "Ton résultat est gardé."
-                : staked && !waiting
-                  ? `Tu perds la partie et ta mise de ${tokens(lobby.stake.amount)}.`
+                : paid && waiting
+                  ? `Tes ${money(paid.amount)} reviennent.`
                   : isHost && seated.some((p) => p !== host && !p.isBot)
                     ? "Tu perds ta place, et un autre joueur devient l’hôte."
                     : "Tu perds ta place à la table."}
@@ -413,12 +516,12 @@ export function OnlineFrame({
             </>
           }
         >
-          La partie s’arrête pour tout le monde, sans retour possible.
+          {paid && waiting
+            ? `Chacun récupère ses ${money(paid.amount)}.`
+            : "La partie s’arrête pour tout le monde, sans retour possible."}
           {lobby.phase === "playing" &&
             !ranked &&
-            (staked
-              ? " Elle compte comme une défaite pour toi, et ta mise va aux autres."
-              : " Elle compte comme une défaite pour toi.")}
+            " Elle compte comme une défaite pour toi."}
         </FrameCard>
       );
     }
@@ -437,19 +540,40 @@ export function OnlineFrame({
       );
     }
 
-    // Came to play: the stake is the first thing to answer.
+    // Came to play: the price is the first thing to answer.
     const mustAgree =
-      staked && request.wanted && request.status === "idle" && !stakeSeen;
+      paid &&
+      !match.askedOnList &&
+      request.wanted &&
+      request.status === "idle" &&
+      !priceSeen;
     if ((question === "ask" || mustAgree) && request.submit) {
       const close = () => {
-        setStakeSeen(true);
+        setPriceSeen(true);
         stay();
       };
+      if (paid) {
+        return (
+          <PayCard
+            key="ask"
+            gameTitle={nameOf(gameId)}
+            hostName={hostName}
+            players={lobby.targetPlayers}
+            stake={paid}
+            rakeBps={lobby.stake.rakeBps}
+            onPay={() => {
+              close();
+              setSeenRequest(null);
+              request.submit?.();
+            }}
+            onClose={close}
+            onFree={() => match.leave(`/games/${gameId}/play`)}
+          />
+        );
+      }
       return (
         <AskCard
           key="ask"
-          running={!waiting}
-          stake={lobby.stake}
           onAsk={() => {
             close();
             setSeenRequest(null);
@@ -494,11 +618,34 @@ export function OnlineFrame({
           </FrameCard>
         );
       }
+      const cannotPay = Boolean(paid && request.reason && request.reason !== "declined");
+      if (paid && request.reason === "no-points" && request.submit) {
+        return (
+          <PayCard
+            key="ask"
+            gameTitle={nameOf(gameId)}
+            hostName={hostName}
+            players={lobby.targetPlayers}
+            stake={paid}
+            rakeBps={lobby.stake.rakeBps}
+            onPay={() => {
+              setSeenRequest(null);
+              request.submit?.();
+            }}
+            onClose={watch}
+            onFree={() => match.leave(`/games/${gameId}/play`)}
+          />
+        );
+      }
       return (
         <FrameCard
           key="refused"
           title={
-            requestKey === "rejected" ? "Demande refusée" : "Pas de place"
+            cannotPay
+              ? "Tu n’as pas la place"
+              : requestKey === "rejected"
+                ? "Demande refusée"
+                : "Pas de place"
           }
           onClose={watch}
           actions={
@@ -510,7 +657,7 @@ export function OnlineFrame({
                 <CardButton
                   onClick={() => {
                     setSeenRequest(null);
-                    if (staked) setQuestion("ask");
+                    if (paid) setQuestion("ask");
                     else request.submit?.();
                   }}
                 >
@@ -528,11 +675,57 @@ export function OnlineFrame({
       );
     }
 
-    if (over && !endHidden) {
+    if (over && !endHidden && !end?.wait && paid) {
+      const played = roster.some(({ userId }) => userId === viewerUserId);
+      const { refunded, payouts } = lobby.stake;
+      const hide = () => setEndHidden(true);
+      if (refunded && played) {
+        return (
+          <PaidBackCard
+            key="end"
+            stake={paid}
+            reason={refunded}
+            received={payouts[viewerUserId] ?? paid.amount}
+            onTables={() => match.leave()}
+            onStay={hide}
+          />
+        );
+      }
+      return (
+        <PaidEndCard
+          key="end"
+          stake={paid}
+          title={over.title}
+          image={over.image}
+          text={over.text}
+          payouts={payouts}
+          players={roster}
+          viewerUserId={viewerUserId}
+          onReplay={() => {
+            // A new table, prepared like this one: everyone confirms again.
+            const { targetPlayers: players } = lobby;
+            const { amount, split, unit } = paid;
+            writeText(
+              setupKey(gameId),
+              JSON.stringify({
+                way: "online",
+                ways: { online: { options: { players }, stake: { amount, split, unit } } },
+              }),
+            );
+            match.leave(`/games/${gameId}/prepare?mode=online`);
+          }}
+          onTables={() => match.leave()}
+          onStay={hide}
+        />
+      );
+    }
+
+    if (over && !endHidden && !end?.wait) {
       return (
         <FrameCard
           key="end"
           title={over.title}
+          image={over.image}
           onClose={() => setEndHidden(true)}
           actions={
             <>
@@ -544,31 +737,104 @@ export function OnlineFrame({
               >
                 Ouvrir une autre table
               </CardButton>
-              <CardButton onClick={() => match.leave()}>
-                Voir les tables ouvertes
+              <CardButton tone={Frame && "mauve"} onClick={() => match.leave()}>
+                {Frame ? "Voir les tables" : "Voir les tables ouvertes"}
               </CardButton>
-              <CardButton onClick={() => match.leave("/games")}>
+              <CardButton tone={Frame && "link"} onClick={() => match.leave("/games")}>
                 Choisir un autre jeu
               </CardButton>
-              <CardButton onClick={() => setEndHidden(true)}>
+              <CardButton tone={Frame && "link"} onClick={() => setEndHidden(true)}>
                 Rester pour parler
               </CardButton>
             </>
           }
         >
           {over.text}
-          {staked && (
-            <StakeResult
-              match={match}
-              played={order?.includes(viewerUserId) ?? false}
-            />
-          )}
         </FrameCard>
       );
     }
 
     return card;
   }
+
+  /** What leaving a paid match costs is written on the button. */
+  function paidQuit(stay: () => void) {
+    const { amount, split } = paid!;
+    const [first] = gainsOf(paid!, roster.length || seated.length, lobby.stake.rakeBps);
+    return (
+      <FrameCard
+        key="quit"
+        className={PAID_CARD}
+        title="Quitter la partie ?"
+        onClose={stay}
+        actions={
+          <>
+            <CardButton main onClick={stay}>
+              Rester
+            </CardButton>
+            <CardButton tone="red" onClick={() => match.leave()}>
+              Quitter et perdre {money(amount)}
+            </CardButton>
+          </>
+        }
+      >
+        La partie a commencé. Si tu pars, tu perds tes {money(amount)} et tu ne peux
+        plus {split.length > 1 ? "rien gagner" : `gagner les ${whole(first)}`}.
+      </FrameCard>
+    );
+  }
+}
+
+/** The pot of a paid table, always in sight. */
+function Pot({ match: { lobby } }: { match: Match }) {
+  const { stake, phase, targetPlayers, players } = lobby;
+  if (!isPaid(stake)) return null;
+  const waiting = phase === "waiting" || phase === "ready";
+  const full = stake.amount * targetPlayers;
+  const missing = waiting && players.length < targetPlayers;
+  // « à gagner » is what the players share, without the part of the site.
+  const shown =
+    missing || stake.refunded
+      ? stake.pot
+      : gainsOf(stake, stake.pot / stake.amount, stake.rakeBps).reduce((sum, gain) => sum + gain, 0);
+  return (
+    <p className="flex min-h-10 max-w-full flex-wrap items-center justify-center gap-x-2 rounded-full border-[1.5px] border-[#ffd54a66] bg-[#14102b]/85 px-4 py-0.5 text-[14.5px] font-semibold md:text-base">
+      <Coin className="w-6" />
+      <strong className="font-(family-name:--font-lilita) text-2xl leading-none font-normal text-[#ffd54a]">
+        {whole(shown)}
+      </strong>
+      {shown > 1 ? "points" : "point"}
+      {stake.refunded
+        ? " rendus"
+        : missing
+          ? `, ${whole(full)} à ${targetPlayers} joueurs`
+          : Object.keys(stake.payouts).length > 0
+            ? " gagnés"
+            : " à gagner"}
+    </p>
+  );
+}
+
+/** Counts down from the moment the connection was lost. */
+function TimeLeft({ seconds }: { seconds: number }) {
+  const [end] = useState(() => Date.now() + seconds * 1_000);
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    const timer = setInterval(
+      () => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1_000))),
+      500,
+    );
+    return () => clearInterval(timer);
+  }, [end]);
+
+  return (
+    <p role="timer" className="mt-3.5 rounded-[18px] bg-[#f1edfb] p-2.5 text-sm font-semibold">
+      <strong className="block font-(family-name:--font-lilita) text-[44px] leading-tight font-normal text-[#14102b]">
+        {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+      </strong>
+      {left > 0 ? "pour revenir" : "Le temps est passé, on regarde s’il reste ta place."}
+    </p>
+  );
 }
 
 function nameOf(gameId: string): string {
@@ -576,52 +842,56 @@ function nameOf(gameId: string): string {
   return game ? gameName(game) : gameId;
 }
 
-/** Who got what, once the server has shared the stakes. */
-function StakeResult({ match, played }: { match: Match; played: boolean }) {
-  const { lobby, viewerUserId } = match;
-  const { amount, payouts } = lobby.stake;
-  const mine = payouts[viewerUserId] ?? 0;
-  if (Object.keys(payouts).length === 0) return null;
-  const others = lobby.players.filter(
-    ({ userId }) => userId !== viewerUserId && payouts[userId],
-  );
-
-  return (
-    <div className="mt-3 rounded-2xl bg-[#efeaf8] p-3 text-[#14102b]">
-      {(played || mine > 0) && (
-        <p className="font-bold">
-          {mine === amount
-            ? "Ta mise t’est rendue."
-            : mine > 0
-              ? `Tu reçois ${tokens(mine)}, mise comprise.`
-              : `Tu perds ta mise de ${tokens(amount)}.`}
-        </p>
-      )}
-      {others.map(({ userId, name }) => (
-        <p key={userId}>
-          {name} reçoit {tokens(payouts[userId])}.
-        </p>
-      ))}
-    </div>
-  );
-}
-
 /** Before the match: what each one can do at the table. */
 function WaitingBottom({
   match,
   hostName,
   onAsk,
+  onLeave,
 }: {
   match: Match;
   hostName: string;
   onAsk: () => void;
+  onLeave: () => void;
 }) {
-  const { stake } = match.lobby;
+  const { stake, players } = match.lobby;
+  const { role } = match;
+
+  if (isPaid(stake) && (role === "admin" || role === "player")) {
+    const missing = Math.max(0, seatsToStart(match) - players.length);
+    return (
+      <section className="pointer-events-auto w-full max-w-[420px] rounded-[24px] bg-[#14102b]/90 px-[18px] pt-3 pb-4">
+        <h2 className="font-(family-name:--font-lilita) text-2xl leading-tight lg:text-[28px]">
+          {missing > 0
+            ? `Il manque ${missing} joueur${missing > 1 ? "s" : ""}`
+            : role === "admin"
+              ? "Tout le monde a payé"
+              : `${hostName} va démarrer`}
+        </h2>
+        <p className="mt-1 mb-3 text-[14.5px] text-[#d6cff0]">
+          Tu peux encore partir : tes {money(stake.amount)} reviennent.
+        </p>
+        {role === "admin" && (
+          <div className="mb-3">
+            <WaitingActions match={match} hostName={hostName} onAsk={onAsk} />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onLeave}
+          className="min-h-[46px] w-full cursor-pointer rounded-[15px] border-[1.5px] border-white/35 bg-white/10 px-4 text-[15.5px] font-bold outline-white hover:bg-white/20 focus-visible:outline-3 focus-visible:outline-offset-2"
+        >
+          Partir et reprendre mes points
+        </button>
+      </section>
+    );
+  }
+
   return (
     <div className="flex w-full flex-col items-center gap-2">
-      {stake.amount > 0 && (
+      {isPaid(stake) && (
         <p className="rounded-full bg-white px-3 py-0.5 text-center text-sm font-bold text-[#14102b]">
-          Mise : {tokens(stake.amount)}. {splitText(stake.split)}
+          Entrée : {money(stake.amount)}. {splitText(stake.split)}
         </p>
       )}
       <WaitingActions match={match} hostName={hostName} onAsk={onAsk} />
@@ -662,8 +932,8 @@ function WaitingActions({
           disabled={missing > 0 || countdown !== null}
           onClick={() => room.send("startGame", {})}
         >
-          <span className={missing > 0 ? "text-[19px]" : undefined}>
-            {missing > 0 ? missingText : "Démarrer"}
+          <span className={missing > 0 && !isPaid(lobby.stake) ? "text-[19px]" : undefined}>
+            {missing > 0 && !isPaid(lobby.stake) ? missingText : "Démarrer"}
           </span>
         </BigButton>
       </div>
@@ -692,7 +962,9 @@ function WaitingActions({
       <TurnMessage>Tu regardes la partie</TurnMessage>
       {request.submit && (
         <SmallButton disabled={isSent(request)} onClick={onAsk}>
-          Demander à jouer
+          {isPaid(lobby.stake)
+            ? `Jouer pour ${whole(lobby.stake.amount)}`
+            : "Demander à jouer"}
         </SmallButton>
       )}
     </div>

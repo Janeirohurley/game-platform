@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useRouter } from "next/navigation";
 import type { Room } from "@colyseus/sdk";
 
 import ArcadeShell from "@/components/arcade-shell";
@@ -28,7 +29,18 @@ import {
   readRoomSession,
 } from "@/lib/realtime/session-url";
 import { rankQuickPlayCandidates } from "@/lib/realtime/quick-play";
+import {
+  INTENT_EVENT,
+  saveNotice,
+  takeBack,
+  takeIntent,
+} from "@/lib/realtime/intent";
+import { forgetSeat } from "@/lib/realtime/use-seat";
 import { clearLaunch, readLaunch } from "@/lib/games/launch";
+import {
+  refusalText,
+  type PaidStake,
+} from "@/lib/games/paid";
 import type { Launch } from "@/lib/games/setup";
 
 import { OnlineMatch } from "./online-match";
@@ -52,7 +64,12 @@ export interface PlayOnlineProps {
    * only fail at creation, so these two must agree.
    */
   allowedPlayerCounts: readonly number[];
+  /** The paid matches are open. */
+  paidOpen: boolean;
 }
+
+/** Started or full since the list was drawn. */
+const SEAT_TAKEN = [4010, 4011];
 
 /** The refusals of the game server when joining, by code. */
 const REFUSALS: Record<number, string> = {
@@ -64,7 +81,12 @@ const REFUSALS: Record<number, string> = {
   4013: "Tu as quitté cette partie. Tu peux seulement la regarder.",
 };
 
-type PendingJoin = { roomId: string; mode: "play" | "watch" };
+type PendingJoin = {
+  roomId: string;
+  mode: "play" | "watch";
+  /** The price the player said yes to, before the table opened. */
+  agreed?: string;
+};
 
 /**
  * Detects the platform's "no session" answer from a token fetch — the
@@ -74,11 +96,21 @@ function isAuthRequiredError(error: unknown): boolean {
   return error instanceof Error && error.message.includes("Connecte-toi");
 }
 
+/** At a paid table, the message of the server is the reason itself. */
+const paidRefusal = (error: unknown): string => {
+  const { code, message } = (error ?? {}) as { code?: number; message?: string };
+  // No answer at all: nobody here knows whether the entry left.
+  return refusalText(code === 4020 ? message : "unavailable") ??
+    "Ta table n’a pas pu s’ouvrir. Réessaie.";
+};
+
 export function PlayOnline({
   gameId,
   viewerUserId,
   allowedPlayerCounts,
+  paidOpen,
 }: PlayOnlineProps) {
+  const router = useRouter();
   const [room, setRoom] = useState<Room | null>(null);
   const [pendingJoin, setPendingJoin] = useState<PendingJoin | null>(null);
   const [creating, setCreating] = useState(false);
@@ -90,6 +122,7 @@ export function PlayOnline({
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [askSignIn, setAskSignIn] = useState(false);
+  const [agreed, setAgreed] = useState<string>();
 
   const matchList = useMatchList(gameId);
 
@@ -128,11 +161,13 @@ export function PlayOnline({
             await watchRoom(urlRoomId);
         persistRoomSession(joined, mode);
         setRoom(joined);
-      } catch {
+      } catch (restoreError) {
         // Room gone (closed, disposed) or session expired: clean slate.
         clearRoomSession(urlRoomId);
+        const { code = 0 } = restoreError as { code?: number };
         setError(
-          "Cette table n’existe plus. Voici les autres.",
+          (code !== 522 && REFUSALS[code]) ||
+            "Cette table n’existe plus. Voici les autres.",
         );
       } finally {
         setRestoring(false);
@@ -163,8 +198,15 @@ export function PlayOnline({
   );
 
   const handleJoin = useCallback(
-    (join: PendingJoin) => {
+    (join: PendingJoin, asked = false) => {
       setError(null);
+      setAgreed(join.agreed);
+      if (join.agreed) {
+        // A new yes to the price, not the end of an older request.
+        window.sessionStorage.removeItem(
+          `game-arena:join-request:${join.roomId}:${viewerUserId}`,
+        );
+      }
       setPendingJoin(join);
       void (async () => {
         try {
@@ -175,17 +217,37 @@ export function PlayOnline({
             setPendingJoin(null);
             return;
           }
-          setError(
-            REFUSALS[(joinError as { code?: number }).code ?? 0] ??
-              "Impossible de rejoindre cette table.",
-          );
-        } finally {
-          if (join.mode === "watch") setPendingJoin(null);
+          const { code = 0 } = joinError as { code?: number };
+          const text = REFUSALS[code] ?? "Impossible de rejoindre cette table.";
+          // Chosen on another page: the answer goes back there.
+          const back = asked ? takeBack(join.roomId) : null;
+          if (back) {
+            saveNotice(
+              SEAT_TAKEN.includes(code) && join.mode === "play"
+                ? "Cette place vient d’être prise."
+                : text,
+            );
+            router.replace(back);
+            return;
+          }
+          setError(text);
         }
+        setPendingJoin(null);
       })();
     },
-    [joinExisting],
+    [joinExisting, router, viewerUserId],
   );
+
+  // Coming from « Parties » or from the way back to a match: that table, once.
+  useEffect(() => {
+    const follow = () => {
+      const intent = takeIntent();
+      if (intent) handleJoin(intent, true);
+    };
+    follow();
+    window.addEventListener(INTENT_EVENT, follow);
+    return () => window.removeEventListener(INTENT_EVENT, follow);
+  }, [handleJoin]);
 
   // ------------------------------------------------------------------
   // Creating a table.
@@ -195,10 +257,11 @@ export function PlayOnline({
       count: number,
       botCount: number,
       settings: Record<string, unknown> = {},
+      entry?: PaidStake,
     ): Promise<Room> => {
       // At least one human seat always stays: the creator's own.
       const seatedBots = Math.min(Math.max(0, botCount), Math.max(0, count - 1));
-      const joined = await createRoom(gameId, count, seatedBots);
+      const joined = await createRoom(gameId, count, seatedBots, entry);
       persistRoomSession(joined, "play");
       // Don't drop the creator onto an empty board: hold the
       // "préparation" screen until the server has seated the bots, with
@@ -240,7 +303,7 @@ export function PlayOnline({
       void (async () => {
         try {
           setRoom(
-            await openTable(players, bots, { ...options, ...(stake && { stake }) }),
+            await openTable(players, stake ? 0 : bots, options, stake),
           );
         } catch (createError) {
           setSeating(null);
@@ -249,7 +312,9 @@ export function PlayOnline({
             return;
           }
           setError(
-            createError instanceof Error
+            stake
+              ? paidRefusal(createError)
+              : createError instanceof Error
               ? createError.message
               : "Ta table n’a pas pu s’ouvrir. Réessaie.",
           );
@@ -293,7 +358,7 @@ export function PlayOnline({
     }
     setError(null);
 
-    // A stake is never entered by surprise.
+    // A price is never paid by surprise.
     const candidates = rankQuickPlayCandidates(matchList.rooms).filter(
       (room) => !room.metadata?.stake,
     );
@@ -344,12 +409,20 @@ export function PlayOnline({
   // Render.
   // ------------------------------------------------------------------
   const leaveRoom = useCallback(() => {
-    if (room) clearRoomSession(room.roomId);
+    if (room) {
+      clearRoomSession(room.roomId);
+      forgetSeat(room.roomId);
+      const back = takeBack(room.roomId);
+      if (back) {
+        router.push(back);
+        return;
+      }
+    }
     setRoom(null);
     setPendingJoin(null);
     setCreating(false);
     matchList.refresh();
-  }, [matchList, room]);
+  }, [matchList, room, router]);
 
   if (room) {
     return (
@@ -357,6 +430,7 @@ export function PlayOnline({
         room={room}
         gameId={gameId}
         viewerUserId={viewerUserId}
+        agreed={agreed}
         joinMode={readRoomSession(room.roomId)?.mode ?? "play"}
         onRoomReconnected={setRoom}
         onLeft={leaveRoom}
@@ -389,7 +463,12 @@ export function PlayOnline({
         listError={matchList.error}
         error={error}
         onQuickPlay={quickPlay}
-        onAsk={(roomId) => handleJoin({ roomId, mode: "play" })}
+        paidOpen={paidOpen}
+        onAsk={(roomId, terms) => {
+          if (terms !== undefined && viewerUserId === "") setAskSignIn(true);
+          else handleJoin({ roomId, mode: "play", agreed: terms });
+        }}
+        signedIn={viewerUserId !== ""}
         onWatch={(roomId) => handleJoin({ roomId, mode: "watch" })}
       />
       {askSignIn && <SignInCard onClose={() => setAskSignIn(false)} />}

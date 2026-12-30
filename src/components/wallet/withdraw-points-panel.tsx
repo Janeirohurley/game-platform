@@ -9,8 +9,8 @@ import {
   type WalletSettingsDto,
   type WithdrawalRequestDto,
 } from "@/lib/wallet/api-client";
-import { formatMoney } from "@/lib/wallet/money";
 import { payoutText, pointPrices } from "@/lib/wallet/prices";
+import { readMoney, type MoneyView } from "@/lib/wallet/rates";
 import { cn } from "cn";
 import {
   CARD,
@@ -49,11 +49,13 @@ function noteOf({ status, adminNote, userNote, paidAt }: WithdrawalRequestDto) {
 /** The points leave the wallet with the request, and come back if it is refused. */
 export function WithdrawPointsPanel({
   settings,
+  view,
   balance,
   requests,
   onChanged,
 }: {
   settings: WalletSettingsDto;
+  view: MoneyView | null;
   balance: number;
   requests: WithdrawalRequestDto[];
   onChanged: () => void;
@@ -70,7 +72,7 @@ export function WithdrawPointsPanel({
   const wanted = /^\d+$/.test(digits) ? Number(digits) : NaN;
   const worth = (amount: number) =>
     Number.isSafeInteger(sellMinorPerPoint * amount)
-      ? wide(formatMoney(sellMinorPerPoint * amount, currency))
+      ? wide(readMoney(sellMinorPerPoint * amount, currency, view))
       : "—";
 
   let problem: string | null = null;
@@ -160,7 +162,7 @@ export function WithdrawPointsPanel({
             error ? "font-semibold text-[#a51d12]" : GREY,
           )}
         >
-          {error ?? wide(pointPrices(settings).sell)}
+          {error ?? wide(pointPrices(settings, view).sell)}
         </p>
 
         <p className="mt-3 rounded-[14px] bg-[#f1edfb] px-4 py-[11px] lg:mt-4 lg:flex lg:h-[73px] lg:items-center lg:justify-between lg:rounded-[18px] lg:px-6 lg:py-0">
@@ -218,7 +220,7 @@ export function WithdrawPointsPanel({
             <ul className={cn(LINES, "mt-1.5 lg:mt-0")}>
               {requests.map((request) => {
                 const { label, tone } = STATES[request.status];
-                const money = wide(payoutText(request, settings));
+                const money = wide(payoutText(request, settings, view));
                 return (
                   <li
                     key={request.id}

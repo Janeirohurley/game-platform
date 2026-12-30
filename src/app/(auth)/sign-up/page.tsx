@@ -20,6 +20,7 @@ import {
   SubmitButton,
   type AuthMethod,
 } from "@/components/auth/form-parts";
+import { InviteCodeField } from "@/components/auth/invite-code-field";
 import MagicLinkForm from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
@@ -129,6 +130,7 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
       email: "",
       password: "",
       confirmPassword: "",
+      inviteCode: "",
       acceptedLegal: false,
     },
     mode: "onSubmit",
@@ -137,12 +139,15 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
   async function onSubmit(data: SignUpInput) {
     clearErrors("root.server");
 
-    const { error } = await authClient.signUp.email({
+    // A variable: the client does not know this extra field, the server reads it.
+    const account = {
       name: data.username,
       email: data.email,
       password: data.password,
       callbackURL: redirectTo,
-    });
+      ...(data.inviteCode ? { inviteCode: data.inviteCode } : {}),
+    };
+    const { error } = await authClient.signUp.email(account);
 
     if (error) {
       setError("root.server", {
@@ -207,6 +212,13 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
         disabled={isSubmitting}
         error={errors.confirmPassword?.message}
         registration={register("confirmPassword")}
+      />
+
+      <InviteCodeField
+        id="invite-code"
+        disabled={isSubmitting}
+        error={errors.inviteCode?.message}
+        registration={register("inviteCode")}
       />
 
       <LegalCheckbox

@@ -6,6 +6,7 @@ import ArcadeShell from "@/components/arcade-shell";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { PlayOnline } from "@/components/realtime/match";
 import { auth } from "@/lib/auth";
+import { getPaidRules } from "@/lib/wallet/paid-rules";
 import {
   gameName,
   getGameBySlug,
@@ -39,10 +40,14 @@ export default async function PlayPage({ params }: PlayPageProps) {
     );
   }
 
-  const session = await auth.api.getSession({ headers: await headers() });
+  const [session, paid] = await Promise.all([
+    auth.api.getSession({ headers: await headers() }),
+    getPaidRules(),
+  ]);
   return (
     <PlayOnline
       gameId={game.slug}
+      paidOpen={paid !== null}
       allowedPlayerCounts={tablePlayerCounts(game.slug)}
       viewerUserId={session?.user.id ?? ""}
     />

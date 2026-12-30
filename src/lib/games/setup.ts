@@ -4,7 +4,7 @@ import {
   type GameEntry,
   type GameOption,
 } from "@/lib/games/registry";
-import { cleanStake, type Stake } from "@/lib/games/stake";
+import { cleanEntry, type PaidStake } from "@/lib/games/paid";
 
 /** Rules of "Prépare ta partie". Nothing here knows a particular game. */
 
@@ -28,7 +28,7 @@ export interface WayChoices {
   /** Empty when the seats of this way cannot be changed. */
   seats: SeatChoice[];
   /** Online only, and never with computers around the table. */
-  stake?: Stake;
+  stake?: PaidStake;
 }
 
 export interface GameChoices {
@@ -150,8 +150,8 @@ export function cleanWay(game: GameEntry, way: Way, raw: unknown): WayChoices {
   }
 
   if (way.id === "online" && !choices.options.bots) {
-    const stake = cleanStake(source.stake, playersOf(way, choices));
-    if (stake.amount > 0) choices.stake = stake;
+    const stake = cleanEntry(source.stake, playersOf(way, choices));
+    if (stake) choices.stake = stake;
   }
 
   const seatLevel = game.setup?.seatLevel;

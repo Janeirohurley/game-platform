@@ -6,18 +6,24 @@ import Link from "next/link";
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import { cn } from "cn";
 
+const CARD =
+  "rounded-[24px] bg-[#fffdf7] p-6 shadow-[0_18px_44px_#14102b80]";
+
 /**
  * The white card shown above a game: pause, end, questions. The browser keeps
  * the focus inside. Escape calls `onClose`, or does nothing without it.
  */
 export function FrameCard({
   title,
+  image,
   children,
   actions,
   onClose,
   className,
 }: {
   title: ReactNode;
+  /** Half above the card. */
+  image?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
   onClose?: () => void;
@@ -35,6 +41,24 @@ export function FrameCard({
     return () => element?.close();
   }, []);
 
+  const content = (
+    <>
+      {image && (
+        <div className="mx-auto -mt-[92px] mb-3 w-fit lg:-mt-[112px]">{image}</div>
+      )}
+      <h2
+        id={titleId}
+        className="font-(family-name:--font-lilita) text-[32px] leading-none text-balance"
+      >
+        {title}
+      </h2>
+      {children && (
+        <div className="mt-3 text-[17px] text-[#6b6380]">{children}</div>
+      )}
+      {actions && <div className="mt-6 flex flex-col gap-3">{actions}</div>}
+    </>
+  );
+
   return (
     <dialog
       ref={dialog}
@@ -49,20 +73,15 @@ export function FrameCard({
         onClose?.();
       }}
       className={cn(
-        "m-auto outline-none max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[420px] overflow-y-auto rounded-[24px] bg-[#fffdf7] p-6 text-center text-[#14102b] shadow-[0_18px_44px_#14102b80] backdrop:bg-[#14102b]/60",
+        "m-auto outline-none max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto text-center text-[#14102b] backdrop:bg-[#14102b]/60",
+        // The dialog scrolls: a picture above the card needs room inside it.
+        image ? "bg-transparent" : CARD,
+        "max-w-[420px]",
         className,
+        image && "p-0 pt-[72px] lg:p-0 lg:pt-[88px]",
       )}
     >
-      <h2
-        id={titleId}
-        className="font-(family-name:--font-lilita) text-[32px] leading-none text-balance"
-      >
-        {title}
-      </h2>
-      {children && (
-        <div className="mt-3 text-[17px] text-[#6b6380]">{children}</div>
-      )}
-      {actions && <div className="mt-6 flex flex-col gap-3">{actions}</div>}
+      {image ? <div className={cn(CARD, "shadow-none lg:px-9")}>{content}</div> : content}
     </dialog>
   );
 }
@@ -75,8 +94,18 @@ const MAIN = cn(
   "min-h-[56px] px-4 text-[23px] focus-visible:outline-[#5b3fd0] disabled:opacity-60",
 );
 
+const TONES = {
+  mauve:
+    "min-h-[52px] rounded-[15px] bg-[#ece7f7] px-4 text-[17px] font-bold text-[#14102b] shadow-[0_4px_0_#c9c0e0]",
+  red: "min-h-[52px] rounded-[15px] bg-[#d3301f] px-4 text-[17px] font-bold text-white shadow-[0_4px_0_#8f2015]",
+  link: "min-h-11 rounded-lg px-2 font-bold text-[#5b3fd0] hover:underline",
+};
+const TONE =
+  "outline-[#5b3fd0] transition-transform focus-visible:outline-3 focus-visible:outline-offset-2 active:translate-y-0.5 disabled:opacity-60 motion-reduce:transition-none";
+
 interface CardActionProps {
   children: ReactNode;
+  tone?: keyof typeof TONES;
   /** The yellow one. */
   main?: boolean;
   disabled?: boolean;
@@ -84,6 +113,7 @@ interface CardActionProps {
 
 export function CardButton({
   main,
+  tone,
   onClick,
   ...props
 }: CardActionProps & { onClick: () => void }) {
@@ -91,7 +121,7 @@ export function CardButton({
     <button
       type="button"
       onClick={onClick}
-      className={cn("cursor-pointer", main ? MAIN : PLAIN)}
+      className={cn("cursor-pointer", main ? MAIN : tone ? cn(TONE, TONES[tone]) : PLAIN)}
       {...props}
     />
   );
@@ -99,6 +129,7 @@ export function CardButton({
 
 export function CardLink({
   main,
+  tone,
   href,
   onClick,
   children,
@@ -107,7 +138,7 @@ export function CardLink({
     <Link
       href={href}
       onClick={onClick}
-      className={main ? MAIN : cn(PLAIN, "flex items-center justify-center")}
+      className={main ? MAIN : cn(tone ? cn(TONE, TONES[tone]) : PLAIN, "flex items-center justify-center")}
     >
       {children}
     </Link>

@@ -9,13 +9,17 @@
  * outcomes, and returns a plain `{ ok, message }`.
  */
 
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
 import { requireAdminSession } from "@/lib/admin/session";
-import { writeAuditLog } from "@/lib/admin/audit";
+import { targetOf, writeAuditLog } from "@/lib/admin/audit";
+import { adminMessage } from "@/lib/admin/messages";
+import { db } from "@/lib/db";
 import type { AdminActionResult } from "@/lib/admin/actions";
 import {
   BOT_ORIGIN_ADMIN,
+  bots,
   isBotDifficulty,
   type BotConfig,
   type BotDifficulty,
@@ -36,20 +40,23 @@ import {
 } from "@/lib/admin/bot-queries";
 
 const RULES: Record<string, string> = {
-  "account-not-found": "Ce compte n'existe pas.",
-  "account-already-bound": "Ce compte pilote déjà un bot.",
-  "bot-not-found": "Ce bot n'existe plus.",
-  "bot-busy": "Ce bot est en pleine partie — réessayez plus tard.",
+  "account-not-found": "Ce compte n’existe pas.",
+  "account-already-bound": "Un robot joue déjà pour ce compte.",
+  "bot-not-found": "Ce robot n’existe plus.",
+  "bot-busy": "Ce robot est en pleine partie. Réessaie plus tard.",
 };
 
 function toMessage(error: unknown): string {
   if (error instanceof BotAdminError) {
-    return RULES[error.code] ?? "Opération impossible sur ce bot.";
+    return RULES[error.code] ?? "Ce n’est pas possible sur ce robot.";
   }
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-  return "L'opération a échoué côté serveur.";
+  return adminMessage(error);
+}
+
+/** The account a robot drives, for the journal: read before the robot changes or goes. */
+async function botTarget(botId: string) {
+  const [bot] = await db.select({ userId: bots.userId }).from(bots).where(eq(bots.id, botId)).limit(1);
+  return bot && (await targetOf(bot.userId));
 }
 
 export interface CreateBotActionInput {
@@ -73,10 +80,10 @@ export async function createBotAction(
     return { ok: false, message: "Jeu inconnu." };
   }
   if (!isBotDifficulty(input.difficulty)) {
-    return { ok: false, message: "Niveau de raisonnement inconnu." };
+    return { ok: false, message: "Niveau inconnu." };
   }
   if (input.mode === "attached" && !input.targetUserId) {
-    return { ok: false, message: "Choisissez le compte à rattacher." };
+    return { ok: false, message: "Choisis le compte pour lequel il joue." };
   }
 
   try {
@@ -108,8 +115,8 @@ export async function createBotAction(
       ok: true,
       message:
         input.mode === "attached"
-          ? `Bot rattaché au compte ${bot.gamerTag}.`
-          : `Bot « ${bot.gamerTag} » créé.`,
+          ? `Le robot joue maintenant pour ${bot.gamerTag}.`
+          : `Robot ${bot.gamerTag} créé.`,
     };
   } catch (error) {
     const message = toMessage(error);
@@ -139,6 +146,7 @@ export async function updateBotAction(
   const session = await requireAdminSession();
   const actor = { id: session.user.id, email: session.user.email };
 
+  const target = await botTarget(input.botId);
   try {
     await updateManagedBot(input.botId, {
       label: input.label,
@@ -150,20 +158,23 @@ export async function updateBotAction(
       action: "bot.update",
       status: "ok",
       actor,
+      target,
       details: {
         botId: input.botId,
         label: input.label,
         difficulty: input.difficulty,
+        enabled: input.enabled,
       },
     });
     revalidatePath("/admin/bots");
-    return { ok: true, message: "Bot mis à jour." };
+    return { ok: true, message: "Robot enregistré." };
   } catch (error) {
     const message = toMessage(error);
     await writeAuditLog({
       action: "bot.update",
       status: "error",
       actor,
+      target,
       details: { botId: input.botId },
       errorMessage: message,
     });
@@ -177,22 +188,25 @@ export async function deleteBotAction(input: {
   const session = await requireAdminSession();
   const actor = { id: session.user.id, email: session.user.email };
 
+  const target = await botTarget(input.botId);
   try {
     await deleteManagedBot(input.botId);
     await writeAuditLog({
       action: "bot.delete",
       status: "ok",
       actor,
+      target,
       details: { botId: input.botId },
     });
     revalidatePath("/admin/bots");
-    return { ok: true, message: "Bot supprimé." };
+    return { ok: true, message: "Robot supprimé." };
   } catch (error) {
     const message = toMessage(error);
     await writeAuditLog({
       action: "bot.delete",
       status: "error",
       actor,
+      target,
       details: { botId: input.botId },
       errorMessage: message,
     });
@@ -207,24 +221,25 @@ export async function bindBotAction(input: {
   const session = await requireAdminSession();
   const actor = { id: session.user.id, email: session.user.email };
 
+  const target = await targetOf(input.targetUserId);
   try {
     await bindExistingBot(input.botId, input.targetUserId);
     await writeAuditLog({
       action: "bot.bind",
       status: "ok",
       actor,
-      target: { userId: input.targetUserId },
+      target,
       details: { botId: input.botId },
     });
     revalidatePath("/admin/bots");
-    return { ok: true, message: "Bot rattaché au compte." };
+    return { ok: true, message: `Le robot joue maintenant pour ${target.name}.` };
   } catch (error) {
     const message = toMessage(error);
     await writeAuditLog({
       action: "bot.bind",
       status: "error",
       actor,
-      target: { userId: input.targetUserId },
+      target,
       details: { botId: input.botId },
       errorMessage: message,
     });
@@ -259,7 +274,7 @@ export async function provisionBotsAction(input: {
   }
   const count = Math.trunc(input.count);
   if (!Number.isInteger(count) || count < 1 || count > 32) {
-    return { ok: false, message: "Indiquez un nombre entre 1 et 32." };
+    return { ok: false, message: "Choisis un nombre entre 1 et 32." };
   }
 
   try {
@@ -275,7 +290,7 @@ export async function provisionBotsAction(input: {
       details: { gameId: input.gameId, count, created: created.length },
     });
     revalidatePath("/admin/bots");
-    const noun = created.length > 1 ? "bots ajoutés" : "bot ajouté";
+    const noun = created.length > 1 ? "robots ajoutés" : "robot ajouté";
     return { ok: true, message: `${created.length} ${noun} à la réserve.` };
   } catch (error) {
     const message = toMessage(error);

@@ -33,14 +33,17 @@ export function Choices({
   values,
   value,
   disabled = false,
+  tight = false,
   onChange,
 }: {
   label: string;
   note?: string;
-  values: readonly { value: ChoiceValue; label?: string }[];
+  values: readonly { value: ChoiceValue; label?: string; disabled?: boolean }[];
   value: ChoiceValue;
   /** Shows the answer without letting it change. */
   disabled?: boolean;
+  /** Short answers that should hold on one line of a phone. */
+  tight?: boolean;
   onChange: (value: ChoiceValue) => void;
 }) {
   const name = useId();
@@ -52,7 +55,7 @@ export function Choices({
   return (
     <Group label={label} note={note}>
       <div
-        className={cn("gap-2", words ? "flex flex-wrap" : "grid")}
+        className={cn(tight ? "gap-1.5 sm:gap-2" : "gap-2", words ? "flex flex-wrap" : "grid")}
         style={
           words
             ? undefined
@@ -65,18 +68,18 @@ export function Choices({
             className={cn(
               "relative flex h-11 items-center justify-center rounded-xl border-2 border-[#d8d2e6] bg-white font-semibold transition-colors motion-reduce:transition-none",
               "has-checked:border-[#b87c00] has-checked:bg-[#ffd54a]",
-              disabled
+              disabled || choice.disabled
                 ? "not-has-checked:opacity-45"
                 : "cursor-pointer hover:border-[#a79fc9]",
               INK_FOCUS,
-              words && "grow px-3",
+              words && (tight ? "grow px-2 text-[14.5px] sm:px-3 sm:text-base" : "grow px-3"),
             )}
           >
             <input
               type="radio"
               name={name}
               checked={choice.value === value}
-              disabled={disabled}
+              disabled={disabled || choice.disabled}
               onChange={() => onChange(choice.value)}
               className="absolute inset-0 cursor-[inherit] opacity-0"
             />

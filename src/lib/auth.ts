@@ -9,12 +9,27 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
 import { isUsernameFree } from "@/lib/profile/queries";
+import { INVITE_COOKIE, INVITE_PARAM, readCode, verifyCode } from "@/lib/referral/invite-code";
+import { linkFriend, settleReferrals } from "@/lib/referral/referrals";
 import { usernameField } from "@/lib/validation/auth";
 import {
   sendMagicLinkEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "./email";
+
+type HookContext = { path?: string; body?: unknown; query?: unknown; getCookie: (name: string) => string | null };
+
+/** The code typed in the form, else the one of the link that was opened. */
+function inviteCode(ctx: HookContext): string | null {
+  const typed = (ctx.body as { inviteCode?: unknown } | undefined)?.inviteCode;
+  return readCode(typed) ?? verifyCode(ctx.getCookie(INVITE_COOKIE));
+}
+
+/** Better Auth decodes these addresses before using them. */
+function paramOf(url: unknown, name: string): string | null {
+  return typeof url === "string" ? new URL(url, "http://localhost").searchParams.get(name) : null;
+}
 
 /**
  * Origins allowed to call the auth API. The list is resolved from the
@@ -127,9 +142,18 @@ export const auth = betterAuth({
    */
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      const keepInvite = () => {
+        const code = ctx.path === "/sign-in/magic-link" && inviteCode(ctx);
+        if (!code) return;
+        // The account is created when the link is opened, maybe elsewhere.
+        const next = String(ctx.body.newUserCallbackURL ?? ctx.body.callbackURL ?? "/");
+        const newUserCallbackURL = `${next}${next.includes("?") ? "&" : "?"}${INVITE_PARAM}=${code}`;
+        return { context: { ...ctx, body: { ...ctx.body, newUserCallbackURL } } };
+      };
+
       const signUp = ctx.path === "/sign-up/email";
       const name: unknown = ctx.body?.name;
-      if (!signUp && !(ctx.path === "/sign-in/magic-link" && name)) return;
+      if (!signUp && !(ctx.path === "/sign-in/magic-link" && name)) return keepInvite();
 
       const parsed = usernameField.safeParse(name);
       if (!parsed.success) {
@@ -144,6 +168,7 @@ export const auth = betterAuth({
           message: "Username already taken",
         });
       }
+      return keepInvite();
     }),
   },
 
@@ -166,6 +191,24 @@ export const auth = betterAuth({
               role: user.role ?? "user",
             },
           };
+        },
+        /** The only place that links a friend: the account is new for sure. */
+        async after(user, ctx) {
+          if (ctx?.path !== "/sign-up/email" && ctx?.path !== "/magic-link/verify") return;
+          try {
+            const fromLink = paramOf((ctx.query as { newUserCallbackURL?: unknown } | undefined)?.newUserCallbackURL, INVITE_PARAM);
+            await linkFriend(user, fromLink ?? inviteCode(ctx));
+          } catch (error) {
+            // A referral must never stop somebody from signing up.
+            console.error("[referral] sign-up not linked:", error);
+          }
+        },
+      },
+      update: {
+        /** The three matches may be over before the address is confirmed. */
+        async after(user) {
+          if (!user.emailVerified) return;
+          await settleReferrals(db, [user.id]).catch((error) => console.error("[referral]", error));
         },
       },
     },

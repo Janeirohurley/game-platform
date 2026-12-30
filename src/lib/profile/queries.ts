@@ -22,6 +22,7 @@ import {
     levelForXp,
 } from "@/lib/db/schema/profiles";
 import { isGameId } from "@/lib/games/registry";
+import { settleReferrals } from "@/lib/referral/referrals";
 import {
     ACHIEVEMENT_SEEDS,
     type AchievementSeed,
@@ -95,6 +96,7 @@ export async function ingestMatchResult(
                     opponentIds: ingestion.participants
                         .filter((p) => p.userId !== participant.userId)
                         .map((p) => p.userId),
+                    leftEarly: participant.leftEarly,
                     playedAt,
                 })),
             )
@@ -134,17 +136,6 @@ export async function ingestMatchResult(
         const profileByUser = new Map(existingProfiles.map((row) => [row.userId, row]));
         const statsByUser = new Map(existingStats.map((row) => [row.userId, row]));
 
-        // Streak state read from the CURRENT per-game row (0 when a
-        // player's first match in that game), BEFORE any delta applies.
-        const streakByUser = new Map(
-            existingStats.map((row) => [
-                row.userId,
-                {
-                    currentStreak: row.currentStreak,
-                    bestStreak: row.bestStreak,
-                },
-            ]),
-        );
         const unlockedByUser = new Map<string, Set<string>>();
         for (const row of alreadyUnlocked) {
             const set = unlockedByUser.get(row.userId) ?? new Set<string>();
@@ -164,20 +155,7 @@ export async function ingestMatchResult(
         const realPlayers = fresh.filter((p) => !p.userId.startsWith("guest-"));
 
         for (const participant of realPlayers) {
-            const streakState = streakByUser.get(participant.userId) ?? {
-                currentStreak: 0,
-                bestStreak: 0,
-            };
-            const deltas = applyProgression({
-                userId: participant.userId,
-                gameId: participant.gameId,
-                outcome: participant.outcome,
-                playerCount: participant.playerCount,
-                seat: participant.seat,
-                durationSeconds: participant.durationSeconds,
-                currentStreak: streakState.currentStreak,
-                bestStreak: streakState.bestStreak,
-            });
+            const deltas = applyProgression(participant);
 
             const profile = profileByUser.get(participant.userId);
             if (!profile) continue; // no gamer profile yet — skip silently
@@ -240,7 +218,7 @@ export async function ingestMatchResult(
                 .update(gameMatches)
                 .set({
                     seat: participant.seat ?? 0,
-                    ratingBefore: (stats?.rating ?? DEFAULT_RATING) - deltas.ratingDelta,
+                    ratingBefore: baseStats.rating,
                     ratingAfter: nextStats.rating,
                     xpEarned: deltas.xpEarned,
                 })
@@ -257,11 +235,8 @@ export async function ingestMatchResult(
                 if (owned.has(code)) continue;
                 const satisfied = rule({
                     deltas,
-                    gameStats: {
-                        gamesPlayed: nextStats.gamesPlayed,
-                        wins: nextStats.wins,
-                        currentStreak: nextStats.currentStreak,
-                    },
+                    profile: nextProfile,
+                    gameStats: nextStats,
                 });
                 if (!satisfied) continue;
 
@@ -308,6 +283,9 @@ export async function ingestMatchResult(
                 `[profile] match ${ingestion.roomId} finished with no winner`,
             );
         }
+
+        // Last: the matches of everybody are written.
+        await settleReferrals(tx, userIds);
 
         return outcomes;
     });
@@ -397,13 +375,14 @@ export async function isGamerTagAvailable(username: string, excludeUserId?: stri
 /** How long a released gamerTag stays reserved for its previous owner. */
 const GAMERTAG_QUARANTINE_DAYS = 14;
 
-/** True when someone gave this gamerTag up too recently to hand it out. */
-export async function isGamerTagReserved(username: string) {
+/** True when someone else gave this gamerTag up too recently to hand it out. */
+export async function isGamerTagReserved(username: string, userId?: string) {
     const rows = await db
         .select({ userId: profiles.userId })
         .from(profiles)
         .where(
             sql`lower(${profiles.previousUsername}) = lower(${username})
+        and ${profiles.userId} <> ${userId ?? ""}
         and ${profiles.usernameChangedAt} is not null
         and ${profiles.usernameChangedAt} > now() - interval '${sql.raw(
           String(GAMERTAG_QUARANTINE_DAYS),
@@ -421,7 +400,7 @@ export async function isGamerTagReserved(username: string) {
 export async function isUsernameFree(username: string, userId?: string) {
     const [available, reserved, sameName] = await Promise.all([
         isGamerTagAvailable(username, userId),
-        isGamerTagReserved(username),
+        isGamerTagReserved(username, userId),
         db
             .select({ id: user.id })
             .from(user)
@@ -447,6 +426,8 @@ export async function getRealtimeIdentityForUser(userId: string) {
         .select({
             username: profiles.username,
             avatarUrl: profiles.avatarUrl,
+            countryCode: profiles.countryCode,
+            isPublic: profiles.isPublic,
         })
         .from(profiles)
         .where(eq(profiles.userId, userId))

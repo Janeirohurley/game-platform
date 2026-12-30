@@ -53,13 +53,16 @@ export function seatsToTakeOver({
   phase,
   players,
   targetPlayers,
+  unit,
 }: {
   gameId: string;
   phase: string;
   players: number;
   targetPlayers: number;
+  /** Set at a paid table: nobody takes over a paid seat. */
+  unit?: string;
 }): number {
-  return TAKES_REPLACEMENTS.has(gameId) && phase === "playing" && players > 0
+  return !unit && TAKES_REPLACEMENTS.has(gameId) && phase === "playing" && players > 0
     ? Math.max(0, targetPlayers - players)
     : 0;
 }

@@ -1,4 +1,5 @@
 import { formatMoney } from "./money";
+import { readMoney, type MoneyView } from "./rates";
 
 export interface PointRates {
   currency: string;
@@ -9,13 +10,13 @@ export interface PointRates {
 }
 
 /** Both prices « per point ». */
-export function pointPrices({ currency, buyMinorPerPoint, sellMinorPerPoint }: PointRates) {
+export function pointPrices({ currency, buyMinorPerPoint, sellMinorPerPoint }: PointRates, view?: MoneyView | null) {
   return {
     buy:
       buyMinorPerPoint === null
         ? "Prix pas encore fixé"
-        : `1 point = ${formatMoney(buyMinorPerPoint, currency)}`,
-    sell: `1 point = ${formatMoney(sellMinorPerPoint, currency)}`,
+        : `1 point = ${readMoney(buyMinorPerPoint, currency, view)}`,
+    sell: `1 point = ${readMoney(sellMinorPerPoint, currency, view)}`,
     /** A point is withdrawn for more than it costs. */
     losing: buyMinorPerPoint !== null && sellMinorPerPoint > buyMinorPerPoint,
   };
@@ -25,12 +26,17 @@ export function pointPrices({ currency, buyMinorPerPoint, sellMinorPerPoint }: P
 export function payoutText(
   request: { amountMinor: number; payoutMinor: number | null; payoutCurrency: string | null },
   settings: Pick<PointRates, "currency" | "sellMinorPerPoint">,
+  view?: MoneyView | null,
 ): string {
   if (request.payoutMinor !== null && request.payoutCurrency !== null) {
-    return formatMoney(request.payoutMinor, request.payoutCurrency);
+    const fixed = formatMoney(request.payoutMinor, request.payoutCurrency);
+    // The payment itself is a fixed amount: it stays readable.
+    return view && view.currency !== request.payoutCurrency
+      ? `${fixed}, environ ${readMoney(request.payoutMinor, request.payoutCurrency, view)}`
+      : fixed;
   }
   const estimate = settings.sellMinorPerPoint * request.amountMinor;
   return Number.isSafeInteger(estimate)
-    ? `environ ${formatMoney(estimate, settings.currency)}`
+    ? `environ ${readMoney(estimate, settings.currency, view)}`
     : "—";
 }

@@ -57,6 +57,13 @@ export default function LegalPage({
 
               <div className="flex gap-5">
                 <Link
+                  href="/leaderboard"
+                  className="transition hover:text-slate-950 dark:hover:text-white"
+                >
+                  Leaderboard
+                </Link>
+
+                <Link
                   href="/terms"
                   className="transition hover:text-slate-950 dark:hover:text-white"
                 >

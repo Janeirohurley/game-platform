@@ -1,3 +1,8 @@
+> **Mis à jour le 29 décembre 2026 : il n’y a plus de jetons.** Le site ne connaît
+> que les points et les parties gratuites. Une entrée se paie en points, siège par
+> siège (`lib/wallet/paid-matches.ts`). Ce qui suit reste comme histoire du
+> projet : la devise `JET` ne sert plus qu’à relire les anciennes lignes.
+
 # Mises en jeu sur le portefeuille — architecture & intégration
 
 > Statut : **proposition à valider**. Ce document décrit comment relier le

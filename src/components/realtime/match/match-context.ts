@@ -27,6 +27,8 @@ export interface Match {
   gameId: string;
   viewerUserId: string;
   lobby: LobbySnapshot;
+  /** The price was accepted on the list: the request leaves by itself. */
+  askedOnList: boolean;
   role: MatchRole;
   voice: RoomVoiceController;
   /** Arrivals, departures, new host. */
@@ -40,6 +42,8 @@ export interface Match {
   request: {
     status: RequestStatus;
     error: string | null;
+    /** Why the server refused, in its own word. */
+    reason: string | null;
     /** Undefined when the server would refuse. */
     submit?: () => void;
     /** Came to play, not to watch. */

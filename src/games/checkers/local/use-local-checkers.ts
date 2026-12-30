@@ -14,6 +14,8 @@ interface LocalCheckers {
   lastMove: readonly number[];
   /** Number of plies played, shown in the status panel. */
   plies: number;
+  /** Time played, frozen at the end. */
+  durationMs: number;
   play: (move: Move) => void;
   reset: () => void;
 }
@@ -26,6 +28,8 @@ interface CheckersSave {
   state: GameState;
   lastMove: readonly number[];
   plies: number;
+  /** Time played so far; absent from the older saves. */
+  playedMs?: number;
 }
 
 /**
@@ -56,16 +60,25 @@ export function useLocalCheckers(): LocalCheckers {
   const [lastMove, setLastMove] = useState<readonly number[]>(boot.lastMove);
   const [plies, setPlies] = useState(boot.plies);
 
+  // A game taken up again goes on from the time already played.
+  const [startedAt, setStartedAt] = useState(
+    () => Date.now() - (boot.playedMs ?? 0),
+  );
+  const [playedMs, setPlayedMs] = useState(boot.playedMs ?? 0);
+
   const play = useCallback((move: Move) => {
     setState((current) => applyMove(current, move));
     setLastMove([move.from, ...move.path]);
     setPlies((count) => count + 1);
-  }, []);
+    setPlayedMs(Date.now() - startedAt);
+  }, [startedAt]);
 
   const reset = useCallback(() => {
     setState(createInitialState());
     setLastMove([]);
     setPlies(0);
+    setStartedAt(Date.now());
+    setPlayedMs(0);
   }, []);
 
   // Sauvegarde à chaque coup ; un plateau terminé ou intact est effacé, pour
@@ -75,8 +88,8 @@ export function useLocalCheckers(): LocalCheckers {
       clearGameState(SAVE_KEY);
       return;
     }
-    saveGameState<CheckersSave>(SAVE_KEY, SAVE_VERSION, { state, lastMove, plies });
-  }, [state, lastMove, plies]);
+    saveGameState<CheckersSave>(SAVE_KEY, SAVE_VERSION, { state, lastMove, plies, playedMs });
+  }, [state, lastMove, plies, playedMs]);
 
-  return { state, lastMove, plies, play, reset };
+  return { state, lastMove, plies, play, reset, durationMs: playedMs };
 }

@@ -12,6 +12,7 @@ import { ChevronLeft, ChevronRight, Search, X } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { BoxFace, BOX_SIZE } from "@/components/game-box";
+import { GameLiveLink } from "@/components/parties/live-preview";
 import {
   availableFilters,
   buildShelves,
@@ -100,14 +101,17 @@ function Plank({ children }: { children?: ReactNode }) {
 
 function Shelf({
   title,
-  count,
+  games,
   children,
 }: {
   title: string;
-  count: number;
+  games: GameEntry[];
   children: ReactNode;
 }) {
+  const count = games.length;
   const trackRef = useRef<HTMLUListElement | null>(null);
+  /** The number of matches under each box, sliding with the boxes. */
+  const labelsRef = useRef<HTMLUListElement | null>(null);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(true);
 
@@ -119,6 +123,7 @@ function Shelf({
       const overflow = track.scrollWidth - track.clientWidth;
       setAtStart(track.scrollLeft <= 2);
       setAtEnd(track.scrollLeft >= overflow - 2);
+      if (labelsRef.current) labelsRef.current.scrollLeft = track.scrollLeft;
     };
 
     sync();
@@ -148,7 +153,8 @@ function Shelf({
   );
 
   return (
-    // The heading comes first for screen readers, below the boxes on screen.
+    <div>
+    {/* The heading comes first for screen readers, below the boxes on screen. */}
     <section className="flex flex-col-reverse">
       <Plank>
         <h2 className={cn(LILITA, "text-lg md:text-xl")}>{title}</h2>
@@ -188,6 +194,22 @@ function Shelf({
         {children}
       </ul>
     </section>
+    <ul
+      ref={labelsRef}
+      aria-label={`${title} : parties en direct`}
+      // A label reached with the keyboard brings its box along.
+      onScroll={(event) => {
+        if (trackRef.current) trackRef.current.scrollLeft = event.currentTarget.scrollLeft;
+      }}
+      className="flex gap-2.5 overflow-x-hidden px-4 md:gap-[min(1.2vw,20px)] md:px-7"
+    >
+      {games.map((game) => (
+        <li key={game.id} className="flex w-(--box) shrink-0 justify-center has-[a]:pt-3 has-[a]:pb-1.5">
+          <GameLiveLink slug={game.slug} name={gameName(game)} />
+        </li>
+      ))}
+    </ul>
+    </div>
   );
 }
 
@@ -383,7 +405,7 @@ export function GamesBrowser({ games }: { games: GameEntry[] }) {
             <Shelf
               key={shelf.title}
               title={shelf.title}
-              count={shelf.games.length}
+              games={shelf.games}
             >
               {shelf.games.map((game) => (
                 <GameBox

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -68,6 +69,19 @@ export const walletSettings = pgTable(
     /** Free-form instructions shown on the "buy points" screen. */
     contactInstructions: text("contact_instructions").notNull().default(""),
 
+    /**
+     * Paid matches. Closed until an administrator opens them; null means
+     * « not chosen yet », and the site cannot open while one is missing.
+     */
+    paidOpen: boolean("paid_open").notNull().default(false),
+    paidCurrencies: text("paid_currencies", {
+      enum: ["points", "points_tokens"],
+    }),
+    paidRakeBps: integer("paid_rake_bps"),
+    paidReturnSeconds: integer("paid_return_seconds"),
+    /** The ready-made prices offered to whoever opens a table. */
+    paidQuickPrices: bigint("paid_quick_prices", { mode: "number" }).array(),
+
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -100,6 +114,14 @@ export const walletSettings = pgTable(
     check(
       "wallet_settings_max_stake_valid",
       sql`${table.maxStakePoints} >= ${table.minStakePoints}`,
+    ),
+    check(
+      "wallet_settings_paid_valid",
+      sql`${table.paidCurrencies} in ('points', 'points_tokens') and ${table.paidRakeBps} >= 0 and ${table.paidRakeBps} < 10000 and ${table.paidReturnSeconds} in (30, 120)`,
+    ),
+    check(
+      "wallet_settings_paid_open_complete",
+      sql`not ${table.paidOpen} or (${table.paidCurrencies} is not null and ${table.paidRakeBps} is not null and ${table.paidReturnSeconds} is not null)`,
     ),
   ],
 );

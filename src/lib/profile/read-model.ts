@@ -13,8 +13,10 @@ import {
     getAchievementGridForUser,
     getRecentMatchesForUser,
 } from "./queries";
-import { listGames } from "@/lib/games/registry";
+import { gameName, getGameById } from "@/lib/games/registry";
 import { XP_PER_LEVEL } from "@/lib/db/schema/profiles";
+import { countryName, languageName } from "./places";
+import { ratingChange } from "./progression";
 
 export interface PublicGameStatsView {
     gameId: string;
@@ -41,6 +43,7 @@ export interface PublicAchievementView {
 export interface PublicActivityView {
     id: string;
     gameId: string;
+    title: string;
     outcome: "win" | "loss" | "draw";
     playerCount: number;
     durationSeconds: number;
@@ -51,7 +54,8 @@ export interface PublicActivityView {
 
 export interface PublicPresenceView {
     state: "online" | "in-match" | "spectating" | "offline";
-    gameId?: string;
+    /** Name of the game, for the two states inside a table. */
+    game?: string;
 }
 
 export interface PublicGamerProfileView {
@@ -61,7 +65,10 @@ export interface PublicGamerProfileView {
     avatarUrl: string | null;
     coverUrl: string | null;
     country: string | null;
+    /** In French, written on the server: browsers do not all agree. */
+    countryName: string | null;
     languages: string[];
+    languageNames: string[];
     gamerSince: Date;
     level: number;
     xp: number;
@@ -84,6 +91,13 @@ export interface PublicGamerProfileView {
     isPublic: boolean;
     isOwner: boolean;
     presence?: PublicPresenceView;
+    /** When this was read: « il y a 5 min » is counted from here on both sides. */
+    readAt: Date;
+}
+
+function titleOf(gameId: string): string {
+    const game = getGameById(gameId);
+    return game ? gameName(game) : gameId;
 }
 
 /** Percentage helper — 0 games ⇒ 0 %, never NaN. */
@@ -107,12 +121,9 @@ export async function readPublicGamerProfile(
         throw new Error("readPublicGamerProfile requires an existing profile");
     }
 
-    const registry = listGames();
-    const titleByGame = new Map(registry.map((game) => [game.id, game.title]));
-
     const games: PublicGameStatsView[] = stats.map((row) => ({
         gameId: row.gameId,
-        title: titleByGame.get(row.gameId) ?? row.gameId,
+        title: titleOf(row.gameId),
         gamesPlayed: row.gamesPlayed,
         wins: row.wins,
         losses: row.losses,
@@ -123,26 +134,37 @@ export async function readPublicGamerProfile(
         lastPlayedAt: row.lastPlayedAt,
     }));
 
-    const activity: PublicActivityView[] = recentMatches.map((row) => ({
-        id: row.id,
-        gameId: row.gameId,
-        outcome:
-            row.outcome === "win" || row.outcome === "loss" ? row.outcome : "draw",
-        playerCount: row.playerCount,
-        durationSeconds: row.durationSeconds,
-        opponentTags: row.opponentTags,
-        playedAt: row.playedAt,
-        ratingDelta: row.ratingAfter - row.ratingBefore,
-    }));
+    const activity: PublicActivityView[] = recentMatches.map((row) => {
+        const outcome =
+            row.outcome === "win" || row.outcome === "loss" ? row.outcome : "draw";
+        return {
+            id: row.id,
+            gameId: row.gameId,
+            title: titleOf(row.gameId),
+            outcome,
+            playerCount: row.playerCount,
+            durationSeconds: row.durationSeconds,
+            opponentTags: row.opponentTags,
+            playedAt: row.playedAt,
+            ratingDelta: ratingChange({ ...row, outcome }),
+        };
+    });
+
+    const languages: string[] = Array.isArray(profile.languages)
+        ? profile.languages
+        : [];
 
     return {
+        readAt: new Date(),
         gamerTag: profile.username,
         displayName: profile.displayName || profile.username,
         bio: profile.bio,
         avatarUrl: profile.avatarUrl,
         coverUrl: profile.coverUrl,
         country: profile.countryCode,
-        languages: Array.isArray(profile.languages) ? profile.languages : [],
+        countryName: profile.countryCode && countryName(profile.countryCode),
+        languages,
+        languageNames: languages.map(languageName),
         gamerSince: profile.createdAt,
         level: profile.level,
         xp: profile.xp,
@@ -189,8 +211,8 @@ async function resolvePresence(
             return { state: "offline" };
         }
         return presence.state === "in-match"
-            ? { state: "in-match", gameId: presence.gameId }
-            : { state: "spectating", gameId: presence.gameId };
+            ? { state: "in-match", game: titleOf(presence.gameId) }
+            : { state: "spectating", game: titleOf(presence.gameId) };
     } catch {
         return undefined; // realtime unavailable — show nothing
     }

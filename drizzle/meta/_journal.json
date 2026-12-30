@@ -141,6 +141,20 @@
       "when": 1798470880045,
       "tag": "0019_point_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798477796648,
+      "tag": "0020_referrals",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798487686114,
+      "tag": "0021_paid_matches",
+      "breakpoints": true
     }
   ]
 }

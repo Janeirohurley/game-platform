@@ -15,7 +15,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@/lib/db/schema/wallet";
 import { withdrawalRequests } from "@/lib/db/schema/points";
 import { user } from "@/lib/db/schema/auth";
+import { profiles } from "@/lib/db/schema/profiles";
 import { manualCreditPosting, manualDebitPosting, toAmount } from "./ledger";
 import { postInternalMovementInTx, type DbTx } from "./engine";
 import { estimateWithdrawalMinor, getWalletSettings } from "./settings";
@@ -327,45 +328,68 @@ export async function listWithdrawalRequestsForUser(
     .limit(Math.min(Math.max(limit, 1), 200));
 }
 
-export interface AdminWithdrawalQueueRow extends WithdrawalRequestRow {
-  userEmail: string;
-  userName: string;
-}
+/** What an administrator still has to answer, or to pay. */
+const TO_HANDLE = ["pending", "approved"];
+export const WITHDRAWAL_FILTERS = {
+  handle: TO_HANDLE,
+  pending: ["pending"],
+  approved: ["approved"],
+  paid: ["paid"],
+  rejected: ["rejected"],
+};
+export type WithdrawalFilter = "all" | keyof typeof WITHDRAWAL_FILTERS;
 
-/** Admin queue, newest first, optionally filtered by status. */
-export async function listWithdrawalRequestsAdmin(options?: {
-  status?: string;
-  limit?: number;
-}): Promise<AdminWithdrawalQueueRow[]> {
-  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
-  const rows = await db
+/**
+ * One page of the queue. First what waits for an answer or a payment, the
+ * oldest first; then the others, the newest first.
+ */
+export async function listWithdrawalRequestsAdmin(options: {
+  filter: WithdrawalFilter;
+  page: number;
+  pageSize: number;
+}) {
+  const waiting = inArray(withdrawalRequests.status, TO_HANDLE);
+  return db
     .select({
       request: withdrawalRequests,
-      userEmail: user.email,
       userName: user.name,
+      userImage: user.image,
+      gamerTag: profiles.username,
     })
     .from(withdrawalRequests)
     .innerJoin(user, eq(user.id, withdrawalRequests.userId))
+    .leftJoin(profiles, eq(profiles.userId, withdrawalRequests.userId))
     .where(
-      options?.status
-        ? eq(withdrawalRequests.status, options.status)
-        : sql`true`,
+      options.filter === "all"
+        ? undefined
+        : inArray(withdrawalRequests.status, WITHDRAWAL_FILTERS[options.filter]),
     )
-    .orderBy(desc(withdrawalRequests.createdAt))
-    .limit(limit);
-
-  return rows.map((row) => ({
-    ...row.request,
-    userEmail: row.userEmail,
-    userName: row.userName,
-  }));
+    .orderBy(
+      sql`case when ${waiting} then 0 else 1 end`,
+      sql`case when ${waiting} then ${withdrawalRequests.createdAt} end`,
+      desc(withdrawalRequests.createdAt),
+    )
+    .limit(options.pageSize)
+    .offset((options.page - 1) * options.pageSize);
 }
 
-/** How many requests are still waiting for an admin decision. */
-export async function countPendingWithdrawals(): Promise<number> {
-  const rows = await db
-    .select({ count: sql<string>`count(*)::bigint` })
+/** For each status: how many requests, their points, and what is fixed or not to pay. */
+export async function sumWithdrawals() {
+  return db
+    .select({
+      status: withdrawalRequests.status,
+      payoutCurrency: withdrawalRequests.payoutCurrency,
+      count: sql<number>`count(*)::int`,
+      amountMinor: sql<number>`sum(${withdrawalRequests.amountMinor})::float8`,
+      /** Null for the requests older than the fixed amounts. */
+      payoutMinor: sql<number | null>`sum(${withdrawalRequests.payoutMinor})::float8`,
+      oldest: sql<Date>`min(${withdrawalRequests.createdAt})`.mapWith(withdrawalRequests.createdAt),
+    })
     .from(withdrawalRequests)
-    .where(and(eq(withdrawalRequests.status, "pending")));
-  return toAmount(rows[0]?.count ?? 0);
+    .groupBy(withdrawalRequests.status, withdrawalRequests.payoutCurrency);
+}
+
+/** How many requests an administrator still has to answer or to pay. */
+export async function countWithdrawalsToHandle(): Promise<number> {
+  return db.$count(withdrawalRequests, inArray(withdrawalRequests.status, TO_HANDLE));
 }

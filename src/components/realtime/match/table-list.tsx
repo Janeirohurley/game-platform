@@ -2,13 +2,18 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Eye, Zap } from "lucide-react";
+import { ChevronLeft, Eye, Zap } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
-import { Pawn } from "@/components/pawn";
+import { Coin } from "@/components/coins";
+import { BoxFace, BOX_SIZE } from "@/components/game-box";
+import { PayCard } from "@/components/paid/pay-card";
+import { Face } from "@/components/profile/profile-shared";
+import { gainsOf, ofName, whole } from "@/lib/games/paid";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { entryOf } from "@/lib/parties/parties";
 import { freeSeats, seatsToTakeOver } from "@/lib/realtime/quick-play";
-import { NO_STAKE, splitText, tokens } from "@/lib/games/stake";
+import { termsOf } from "@/lib/games/stake";
 import type { RoomListing } from "@/lib/realtime/types";
 import { cn } from "cn";
 
@@ -25,11 +30,22 @@ const PHASE_ORDER: Record<string, number> = {
 };
 
 const PHASE_TEXT: Record<string, string> = {
-  playing: "La partie est en cours",
-  finished: "La partie est finie",
+  playing: "En cours",
+  finished: "Finie",
 };
 
 const phaseOf = (room: RoomListing) => room.metadata?.phase ?? "waiting";
+
+type PriceFilter = "all" | "free" | "paid";
+
+const FILTERS: { id: PriceFilter; label: string }[] = [
+  { id: "all", label: "Toutes" },
+  { id: "free", label: "Gratuites" },
+  { id: "paid", label: "Payantes" },
+];
+
+const CARD =
+  "rounded-[20px] bg-[#fffdf7] text-[#14102b] shadow-[0_10px_22px_#0b05248c]";
 
 /** « Tables ouvertes » of one game. */
 export function TableList({
@@ -38,6 +54,8 @@ export function TableList({
   loading,
   listError,
   error,
+  paidOpen,
+  signedIn,
   onQuickPlay,
   onAsk,
   onWatch,
@@ -48,13 +66,21 @@ export function TableList({
   listError: string | null;
   /** What went wrong with the last try. */
   error: string | null;
+  /** The paid matches are open: prices show. */
+  paidOpen: boolean;
+  signedIn: boolean;
   onQuickPlay: () => void;
-  onAsk: (roomId: string) => void;
+  /** `terms`: the price the player just said yes to. */
+  onAsk: (roomId: string, terms?: string) => void;
   onWatch: (roomId: string) => void;
 }) {
   const game = getGameBySlug(gameId);
+  const title = game ? gameName(game) : gameId;
   /** The running match whose free seat the viewer wants. */
   const [takeOver, setTakeOver] = useState<string | null>(null);
+  /** The paid table whose price is being read. */
+  const [paying, setPaying] = useState<RoomListing | null>(null);
+  const [filter, setFilter] = useState<PriceFilter>("all");
   // The server keeps a deserted table for a while: nobody is left there to
   // accept a request.
   const tables = rooms
@@ -64,105 +90,165 @@ export function TableList({
         (PHASE_ORDER[phaseOf(a)] ?? 3) - (PHASE_ORDER[phaseOf(b)] ?? 3) ||
         a.roomId.localeCompare(b.roomId),
     );
-  const open = tables.filter((room) => freeSeats(room) !== null).length;
+  const shown =
+    filter === "all" || !paidOpen
+      ? tables
+      : tables.filter((room) => (entryOf(room) !== null) === (filter === "paid"));
+  const open = tables.filter(
+    (room) => freeSeats(room) !== null && !room.metadata?.stake,
+  ).length;
+  const payingEntry = paying && entryOf(paying);
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col gap-5 px-4 pt-4 pb-10 lg:pt-8">
-      <div className="text-center">
-        <h1 className={cn(LILITA, "text-[36px] leading-none lg:text-[52px]")}>
-          Tables ouvertes
-        </h1>
-        <p className="mt-2 text-lg text-[#d9d0ff]">
-          {game ? gameName(game) : gameId}
-          {" · "}
-          <Link
-            href="/games"
-            className={cn(FOCUS, "rounded underline underline-offset-4")}
-          >
-            Changer de jeu
-          </Link>
-        </p>
-      </div>
+    <div className="mx-auto w-full max-w-[1440px] flex-1 px-3.5 pb-10 md:px-8 xl:px-24">
+      <Link
+        href="/games"
+        className={cn(
+          FOCUS,
+          "mb-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg font-semibold text-[#ffd54a] md:text-[17px]",
+        )}
+      >
+        <ChevronLeft aria-hidden strokeWidth={2.4} className="size-5" />
+        Changer de jeu
+      </Link>
 
       {error && (
         <p
           role="alert"
-          className="rounded-2xl bg-[#fde8e6] px-4 py-3 text-center font-semibold text-[#a51d12]"
+          className="mb-4 rounded-2xl bg-[#fde8e6] px-4 py-3 text-center font-semibold text-[#a51d12]"
         >
           {error}
         </p>
       )}
 
-      <div className="flex flex-col items-center gap-3">
-        <button
-          type="button"
-          onClick={onQuickPlay}
-          className={cn(
-            BUTTON,
-            BUTTON_YELLOW,
-            "h-[64px] w-full max-w-[420px] cursor-pointer gap-2 text-[26px]",
+      <div className="xl:grid xl:grid-cols-[340px_minmax(0,1fr)] xl:gap-x-16">
+        <div>
+          {game && (
+            <div aria-hidden className="mb-4 [--box:172px] max-xl:hidden">
+              <div className={BOX_SIZE}>
+                <BoxFace game={game} />
+              </div>
+            </div>
           )}
-        >
-          <Zap aria-hidden strokeWidth={2.6} className="size-7" />
-          Partie rapide
-        </button>
-        <p className="text-center text-[#d9d0ff]">
-          {open > 0
-            ? "On te place à la table la plus remplie. L’hôte doit t’accepter."
-            : "On t’ouvre une table, et les autres peuvent te rejoindre."}
-        </p>
+          <h1 className={cn(LILITA, "text-[34px] leading-[1.1] md:text-[42px]")}>
+            Tables ouvertes
+          </h1>
+          <p className="mt-0.5 text-[#d6cff0]">
+            {title}
+            <span className="max-md:hidden">. La liste se met à jour toute seule.</span>
+          </p>
+          <section className={cn(CARD, "mt-3 rounded-[24px] p-4 md:rounded-[28px] md:px-6 md:pt-5 md:pb-6 xl:mt-[22px]")}>
+            <h2 className={cn(LILITA, "flex items-center gap-1.5 text-[22px] md:text-[26px]")}>
+              <Zap aria-hidden strokeWidth={2.2} className="size-6 text-[#b87c00]" />
+              Partie rapide
+            </h2>
+            <p className="mt-0.5 mb-3 text-sm text-[#6b6380] md:text-[15.5px]">
+              {paidOpen && "Toujours une partie gratuite. "}
+              {open > 0
+                ? "On te place à la table la plus remplie. L’hôte doit t’accepter."
+                : "On t’ouvre une table, et les autres peuvent te rejoindre."}
+            </p>
+            <button
+              type="button"
+              onClick={onQuickPlay}
+              className={cn(
+                BUTTON,
+                BUTTON_YELLOW,
+                "min-h-[46px] w-full cursor-pointer rounded-[15px] text-xl shadow-[0_5px_0_#b87c00] focus-visible:outline-[#5b3fd0]",
+              )}
+            >
+              Jouer maintenant
+            </button>
+          </section>
+        </div>
+
+        <div className="mt-4 xl:mt-0">
+          {paidOpen && (
+            <div
+              role="group"
+              aria-label="Prix des tables"
+              className="mb-3 flex h-11 rounded-full bg-[#14102b] p-1 md:h-12 md:w-[380px]"
+            >
+              {FILTERS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={filter === id}
+                  onClick={() => setFilter(id)}
+                  className={cn(
+                    FOCUS,
+                    "flex-1 cursor-pointer rounded-full px-2 text-[14.5px] font-semibold transition-colors not-aria-pressed:hover:bg-white/10 aria-pressed:bg-[#ffd54a] aria-pressed:font-bold aria-pressed:text-[#14102b] md:text-base motion-reduce:transition-none",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <section aria-label="Tables">
+            {listError ? (
+              <p role="alert" className={cn(CARD, "px-4 py-8 text-center")}>
+                La liste des tables ne répond pas. On réessaie tout seul.
+              </p>
+            ) : loading && tables.length === 0 ? (
+              <p role="status" className={cn(CARD, "px-4 py-8 text-center")}>
+                On cherche les tables…
+              </p>
+            ) : shown.length === 0 ? (
+              <p className={cn(CARD, "px-4 py-8 text-center")}>
+                {tables.length === 0
+                  ? "Aucune table pour l’instant. Ouvre la première\u00a0!"
+                  : filter === "paid"
+                    ? "Aucune table payante pour l’instant."
+                    : "Aucune table gratuite pour l’instant."}
+              </p>
+            ) : (
+              <ul className="grid gap-3 md:gap-3.5">
+                {shown.map((room) => (
+                  <Table
+                    key={room.roomId}
+                    room={room}
+                    paidOpen={paidOpen}
+                    onAsk={() => {
+                      if (!entryOf(room)) onAsk(room.roomId);
+                      else if (signedIn) setPaying(room);
+                      // The sign-in card comes before any price.
+                      else onAsk(room.roomId, "");
+                    }}
+                    onTakeOver={() =>
+                      // With a stake, the table itself asks before the seat.
+                      room.metadata?.stake
+                        ? onAsk(room.roomId)
+                        : setTakeOver(room.roomId)
+                    }
+                    onWatch={() => onWatch(room.roomId)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="mt-[18px] text-center md:rounded-[26px] md:border-2 md:border-dashed md:border-[#ffd54a] md:px-5 md:pt-4 md:pb-[22px]">
+            <h2 className={cn(LILITA, "text-[23px] max-md:hidden")}>
+              Tu préfères la tienne ?
+            </h2>
+            <Link
+              href={`/games/${gameId}/prepare?mode=online`}
+              className={cn(
+                BUTTON,
+                BUTTON_YELLOW,
+                "min-h-14 rounded-[15px] text-[23px] shadow-[0_5px_0_#b87c00] md:mx-auto md:mt-3 md:w-[270px]",
+              )}
+            >
+              Ouvrir ma table
+            </Link>
+          </section>
+        </div>
       </div>
-
-      <section
-        aria-label="Tables"
-        className="flex flex-col gap-3 rounded-[24px] bg-[#fffdf7] p-4 text-[#14102b] shadow-[0_18px_44px_#14102b80] lg:rounded-[30px] lg:p-6"
-      >
-        {listError ? (
-          <p role="alert" className="py-8 text-center">
-            La liste des tables ne répond pas. On réessaie tout seul.
-          </p>
-        ) : loading && tables.length === 0 ? (
-          <p role="status" className="py-8 text-center">
-            On cherche les tables…
-          </p>
-        ) : tables.length === 0 ? (
-          <p className="py-8 text-center">
-            Aucune table pour l’instant. Ouvre la première&nbsp;!
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {tables.map((room) => (
-              <Table
-                key={room.roomId}
-                room={room}
-                onAsk={() => onAsk(room.roomId)}
-                onTakeOver={() =>
-                  // With a stake, the table itself asks before the seat.
-                  room.metadata?.stake
-                    ? onAsk(room.roomId)
-                    : setTakeOver(room.roomId)
-                }
-                onWatch={() => onWatch(room.roomId)}
-              />
-            ))}
-          </ul>
-        )}
-
-        <Link
-          href={`/games/${gameId}/prepare?mode=online`}
-          className={cn(
-            BUTTON,
-            "h-14 border-2 border-[#d8d2e6] bg-white text-[22px] hover:border-[#a79fc9] focus-visible:outline-[#5b3fd0]",
-          )}
-        >
-          Ouvrir ma table
-        </Link>
-      </section>
 
       {takeOver && (
         <AskCard
-          running
-          stake={NO_STAKE}
           onAsk={() => {
             setTakeOver(null);
             onAsk(takeOver);
@@ -170,20 +256,44 @@ export function TableList({
           onClose={() => setTakeOver(null)}
         />
       )}
+      {paying && payingEntry && (
+        <PayCard
+          gameTitle={title}
+          hostName={paying.metadata?.hostName || "L’hôte"}
+          players={paying.metadata?.targetPlayers ?? 2}
+          stake={payingEntry}
+          rakeBps={paying.metadata?.rakeBps ?? 0}
+          onPay={() => {
+            setPaying(null);
+            onAsk(paying.roomId, termsOf(payingEntry));
+          }}
+          onClose={() => setPaying(null)}
+          onFree={() => {
+            setPaying(null);
+            setFilter("free");
+          }}
+        />
+      )}
     </div>
   );
 }
 
-const ACTION =
-  "min-h-12 flex-1 cursor-pointer rounded-xl px-4 font-bold whitespace-nowrap outline-[#5b3fd0] focus-visible:outline-3 focus-visible:outline-offset-2 sm:flex-none";
+const ACTION = cn(
+  "flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-[13px] px-3 whitespace-nowrap",
+  "outline-[#5b3fd0] transition-transform focus-visible:outline-3 focus-visible:outline-offset-2 active:translate-y-0.5 motion-reduce:transition-none",
+);
+const MAUVE = "bg-[#ece7f7] text-[15px] font-bold shadow-[0_4px_0_#c9c0e0]";
+const YELLOW = cn(BUTTON_YELLOW, LILITA, "text-[17px] shadow-[0_4px_0_#b87c00]");
 
 function Table({
   room,
+  paidOpen,
   onAsk,
   onTakeOver,
   onWatch,
 }: {
   room: RoomListing;
+  paidOpen: boolean;
   onAsk: () => void;
   onTakeOver: () => void;
   onWatch: () => void;
@@ -196,92 +306,88 @@ function Table({
   const left = metadata ? seatsToTakeOver(metadata) : 0;
   const host = metadata?.hostName;
   const name = host
-    ? `Table ${/^[aeiouàâéèêëîïôûœ]/i.test(host) ? "d’" : "de "}${host}`
+    ? `Table ${ofName(host)}`
     : `Table ${room.roomId.slice(0, 4).toUpperCase()}`;
+  const entry = paidOpen ? entryOf(room) : null;
+  const waiting = free !== null;
 
   return (
     <li
       aria-label={name}
-      className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-[#efeaf8] p-3 lg:p-4"
+      className={cn(
+        CARD,
+        "flex flex-wrap items-center gap-x-3 p-3.5 md:min-h-[88px] md:flex-nowrap md:gap-x-4 md:py-3 md:pr-5 md:pl-4",
+      )}
     >
-      <div className="min-w-[200px] flex-1">
-        <h2 className="flex flex-wrap items-baseline gap-x-2">
-          <span className={cn(LILITA, "text-xl break-all")}>{name}</span>
-          <span className="text-[15px] text-[#5d5679]">
-            {free !== null
-              ? free > 1
-                ? `${free} places libres`
-                : "1 place libre"
-              : left > 0
-                ? `Partie en cours, ${left > 1 ? `${left} places à reprendre` : "1 place à reprendre"}`
-                : (PHASE_TEXT[phaseOf(room)] ?? "La table est pleine")}
-          </span>
+      <Face src={metadata?.hostAvatar || null} className="size-11 shrink-0 md:size-[52px]" />
+      <div className="min-w-32 flex-1 md:min-w-0">
+        <h2 className="line-clamp-2 text-base leading-tight font-bold wrap-anywhere md:text-lg">
+          {name}
         </h2>
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span
-            role="img"
-            aria-label={`${seated} joueurs sur ${seats}`}
-            className="flex gap-1"
-          >
-            {Array.from({ length: seats }, (_, seat) =>
-              seat < seated ? (
-                <Pawn key={seat} color="#5b3fd0" className="h-6" />
-              ) : (
-                <span
-                  key={seat}
-                  className="my-0.5 size-5 rounded-full border-2 border-dashed border-[#a79fc9]"
-                />
-              ),
-            )}
-          </span>
-          {metadata?.stake ? (
-            <span className="text-[15px] font-semibold">
-              Mise : {tokens(metadata.stake)}.{" "}
-              <span className="font-normal">
-                {splitText(metadata.split ?? [100])}
+        <p className="text-[13.5px] text-[#6b6380] md:text-[14.5px]">
+          {seated} {seated > 1 ? "joueurs" : "joueur"} sur {seats}
+          {left > 0 && `, ${left > 1 ? `${left} places à reprendre` : "1 place à reprendre"}`}
+          {spectators > 0 && (
+            <span className="ml-2 inline-flex items-center gap-1 align-middle">
+              <Eye aria-hidden strokeWidth={2.4} className="size-4" />
+              {spectators}
+              <span className="sr-only">
+                {spectators > 1 ? " personnes regardent" : " personne regarde"}
               </span>
             </span>
-          ) : null}
-          {spectators > 0 && (
-            <span className="flex items-center gap-1 text-[15px]">
-              <Eye aria-hidden strokeWidth={2.4} className="size-4" />
-              {spectators > 1
-                ? `${spectators} regardent`
-                : "1 personne regarde"}
-            </span>
           )}
-        </div>
+        </p>
       </div>
 
-      <div className="flex w-full gap-2 sm:w-auto">
-        <button
-          type="button"
-          onClick={onWatch}
-          className={cn(
-            ACTION,
-            "border-2 border-[#d8d2e6] bg-white hover:border-[#a79fc9]",
-          )}
-        >
-          Regarder
-        </button>
-        {free !== null && (
+      {entry ? (
+        <p className="ml-auto text-right max-md:mt-1.5">
+          <span className="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-[#fff0bf] py-0.5 pr-2.5 pl-2 text-sm font-bold whitespace-nowrap text-[#6e4a00] md:min-h-8 md:text-[15px]">
+            <Coin className="w-[17px]" />
+            Entrée {whole(entry.amount)}
+          </span>
+          <small className="mt-0.5 block text-[13px] font-bold text-[#0a7540] md:text-sm">
+            {gainsOf(entry, seats, metadata?.rakeBps ?? 0).map(whole).join(" / ")} à gagner
+          </small>
+        </p>
+      ) : (
+        paidOpen && (
+          <p className="rounded-full bg-[#dff5e8] px-3 py-1 text-sm font-bold text-[#0a7540] md:text-[15px]">
+            Gratuite
+          </p>
+        )
+      )}
+
+      <div className="mt-3 mb-1 flex w-full items-center gap-3 md:my-0 md:w-auto md:shrink-0 md:pb-1">
+        {!waiting && (
+          <span className="text-sm font-bold text-[#a92318]">
+            {PHASE_TEXT[phaseOf(room)] ?? "Complète"}
+          </span>
+        )}
+        {waiting && (
           <button
             type="button"
             onClick={onAsk}
-            className={cn(ACTION, "bg-[#ffd54a] hover:bg-[#ffe07a]")}
+            className={cn(ACTION, YELLOW, "md:order-2 md:min-w-[172px]")}
           >
-            Demander à jouer
+            {entry ? `Jouer pour ${whole(entry.amount)}` : "Demander à jouer"}
           </button>
         )}
         {left > 0 && (
           <button
             type="button"
             onClick={onTakeOver}
-            className={cn(ACTION, "bg-[#ffd54a] hover:bg-[#ffe07a]")}
+            className={cn(ACTION, YELLOW, "md:order-2")}
           >
             Reprendre une place
           </button>
         )}
+        <button
+          type="button"
+          onClick={onWatch}
+          className={cn(ACTION, MAUVE, (waiting || left > 0) && "flex-none", "md:min-w-[104px]")}
+        >
+          Regarder
+        </button>
       </div>
     </li>
   );
