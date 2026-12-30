@@ -151,6 +151,36 @@ export const controllerViewerConfig: ComponentProps<
           rimIntensity: 0.9,
         },
       },
+
+      // 5 — Ikibuguzo
+      {
+        gradient: [
+          [6.6, "#030604"],
+          [4.4, "#06140c"],
+          [3.4, "#0a3a20"],
+          [2.6, "#0f6a38"],
+          [1.6, "#169a50"],
+          [0.4, "#25c46b"],
+          [-1.5, "#5be394"],
+          [-6.6, "#a5f5c6"],
+        ],
+
+        colors: {
+          buttons: "#040b07",
+          sticks: "#25c46b",
+          decals: "#b0f7cd",
+          lightBar: "#3fe088",
+          logo: "#0f5a31",
+          speaker: "#030a06",
+          triggers: "#040b07",
+          touchpad: "#030504",
+        },
+
+        environment: {
+          rimColor: "#6ff0a8",
+          rimIntensity: 0.9,
+        },
+      },
     ],
   },
 

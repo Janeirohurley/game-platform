@@ -16,17 +16,21 @@ export interface HomeGame {
   players: string;
 }
 
-/** At most five: the controller is a shortcut, `/games` shows everything. */
+/** At most six: the controller is a shortcut, `/games` shows everything. */
 const LABELS: ReadonlyArray<{ id: GameId; playLabel: string }> = [
   { id: "ludo", playLabel: "Jouer au Ludo" },
   { id: "checkers", playLabel: "Jouer aux Dames" },
   { id: "rally", playLabel: "Jouer à Rally" },
   { id: "chess", playLabel: "Jouer aux Échecs" },
   { id: "tetris", playLabel: "Jouer à Tetris" },
+  { id: "ikibuguzo", playLabel: "Jouer à l’Ikibuguzo" },
 ];
 
 /** The drawing of the box, everywhere the game shows. */
-const RALLY_ART = "/boxes/rally.svg";
+const BOX_ART: Partial<Record<GameId, string>> = {
+  rally: "/boxes/rally.svg",
+  ikibuguzo: "/boxes/ikibuguzo.svg",
+};
 
 /** Order shared with the palettes of `lib/controller-config.ts`. */
 export const HOME_GAMES: readonly HomeGame[] = LABELS.map(
@@ -36,7 +40,7 @@ export const HOME_GAMES: readonly HomeGame[] = LABELS.map(
 
     return {
       slug: game.slug,
-      image: id === "rally" ? RALLY_ART : `/home/${game.slug}.svg`,
+      image: BOX_ART[id] ?? `/home/${game.slug}.svg`,
       name: gameName(game),
       playLabel,
       players: playersLabel(game),
@@ -224,19 +228,28 @@ function checkers(c: Context, w: number, h: number) {
   }
 }
 
-const rallyArt = typeof Image === "undefined" ? null : new Image();
-if (rallyArt) rallyArt.src = RALLY_ART;
+type Board = ((c: Context, w: number, h: number) => void) & {
+  art?: HTMLImageElement | null;
+};
 
-function rally(c: Context, w: number, h: number) {
-  c.fillStyle = "#d95f14";
-  c.fillRect(0, 0, w, h);
+/** Same drawing as the box. `ratio`: its width for a height of 1. */
+function box(src: string | undefined, ratio: number, color: string): Board {
+  const art = typeof Image === "undefined" ? null : new Image();
+  if (art && src) art.src = src;
 
-  // Same drawing as the box, which is 200 by 160.
-  if (!rallyArt?.naturalWidth) return;
-  const height = h * 1.2;
-  const width = height * 1.25;
-  c.drawImage(rallyArt, (w - width) / 2, (h - height) / 2, width, height);
+  const board: Board = (c, w, h) => {
+    c.fillStyle = color;
+    c.fillRect(0, 0, w, h);
+    if (!art?.naturalWidth) return;
+    const height = h * 1.2;
+    const width = height * ratio;
+    c.drawImage(art, (w - width) / 2, (h - height) / 2, width, height);
+  };
+  board.art = art;
+  return board;
 }
+const rally = box(BOX_ART.rally, 200 / 160, "#d95f14");
+const ikibuguzo = box(BOX_ART.ikibuguzo, 200 / 176, "#0e6673");
 
 function chess(c: Context, w: number, h: number) {
   const cell = h / 4;
@@ -334,7 +347,7 @@ function pill(
   c.fillText(text, x, y + size * 0.04);
 }
 
-const BOARDS = [ludo, checkers, rally, chess, tetris];
+const BOARDS: Board[] = [ludo, checkers, rally, chess, tetris, ikibuguzo];
 
 export const HOME_SCREENS: readonly ScreenPainter[] = HOME_GAMES.map(
   ({ name, players }, index): ScreenPainter => {
@@ -350,8 +363,9 @@ export const HOME_SCREENS: readonly ScreenPainter[] = HOME_GAMES.map(
       pill(c, players, h * 0.74, 38, style.fontFamily);
 
       // The picture may arrive after the first drawing.
-      if (BOARDS[index] === rally && rallyArt && !rallyArt.complete) {
-        rallyArt.addEventListener("load", () => paint(c, w, h, style), {
+      const { art } = BOARDS[index];
+      if (art && !art.complete) {
+        art.addEventListener("load", () => paint(c, w, h, style), {
           once: true,
         });
       }

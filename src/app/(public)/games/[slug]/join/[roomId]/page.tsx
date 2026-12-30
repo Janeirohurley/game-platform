@@ -14,7 +14,7 @@ import {
 } from "@/lib/games/registry";
 import { matchOf } from "@/lib/leaderboard/texts";
 import { atGame, gamePreview, preview } from "@/lib/previews/preview";
-import { hostWaiting } from "@/lib/previews/table";
+import { hostWaiting, tableClosed } from "@/lib/previews/table";
 
 interface JoinPageProps {
   params: Promise<{ slug: string; roomId: string }>;
@@ -58,11 +58,15 @@ export default async function JoinPage({ params }: JoinPageProps) {
     );
   }
 
-  const session = await auth.api.getSession({ headers: await headers() });
+  const [session, closed] = await Promise.all([
+    auth.api.getSession({ headers: await headers() }),
+    tableClosed(slug, roomId),
+  ]);
   return (
     <JoinTable
       gameId={game.slug}
       roomId={roomId}
+      closed={closed}
       viewerUserId={session?.user.id ?? ""}
     />
   );

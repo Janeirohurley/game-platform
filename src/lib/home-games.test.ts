@@ -8,7 +8,7 @@ import { getGameBySlug } from "@/lib/games/registry";
 test("every home game has its screen, its palette and a playable page", () => {
   const palettes = controllerViewerConfig.colorAnimation?.palettes ?? [];
 
-  expect(HOME_GAMES.length).toBeLessThanOrEqual(5);
+  expect(HOME_GAMES.length).toBeLessThanOrEqual(6);
   expect(HOME_SCREENS).toHaveLength(HOME_GAMES.length);
   // Index 0 is the base shell, not a palette.
   expect(palettes).toHaveLength(HOME_GAMES.length - 1);
@@ -25,5 +25,6 @@ test("player counts read naturally in French", () => {
     "1 ou 2 joueurs",
     "2 joueurs",
     "2 à 10 joueurs",
+    "2 joueurs",
   ]);
 });

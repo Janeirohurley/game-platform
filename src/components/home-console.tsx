@@ -63,7 +63,8 @@ export default function HomeConsole() {
   useEffect(() => {
     if (
       !autoplay ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      // A finger does not hover: the button would change under it.
+      window.matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse)").matches
     ) {
       return;
     }
@@ -164,7 +165,7 @@ export default function HomeConsole() {
         <div
           role="group"
           aria-label="Choisir un jeu"
-          className="flex w-full max-w-[390px] justify-between px-6 md:max-w-[560px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
+          className="flex w-full max-w-[390px] justify-between px-3 md:max-w-[640px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
         >
           {HOME_GAMES.map(({ slug, name, image }, index) => (
             <button
@@ -176,14 +177,14 @@ export default function HomeConsole() {
                 setSelected(index);
               }}
               className={cn(
-                "group flex cursor-pointer flex-col items-center gap-2.5 rounded-2xl text-sm font-medium transition-colors lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
+                "group flex w-1/6 cursor-pointer flex-col items-center gap-2.5 whitespace-nowrap rounded-2xl text-xs font-medium transition-colors md:text-sm lg:w-auto lg:gap-1.5 lg:leading-none lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
                 index === selected ? "text-[#ffd54a]" : "text-[#d9d0ff]",
                 FOCUS,
               )}
             >
               <span
                 className={cn(
-                  "relative block size-[54px] rounded-[10px] outline-3 outline-offset-8 lg:outline-4 transition-[outline-color] md:size-[72px] lg:size-[min(82px,9.5svh)]",
+                  "relative block size-10 rounded-[10px] outline-3 outline-offset-4 transition-[outline-color] md:size-[72px] md:outline-offset-8 lg:size-[min(76px,6.2svh)] lg:outline-offset-2",
                   index === selected
                     ? "outline-[#ffd54a]"
                     : "outline-transparent group-hover:outline-white/40",
