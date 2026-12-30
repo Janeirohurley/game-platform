@@ -1,0 +1,401 @@
+/* What draughts and Ludo share: the violet table, the bar at the top, the
+   voice, the face of a player with the ring of the time, the windows. The
+   sizes of a face are set by each game, in the variables of `.visage`. */
+
+.jeu {
+  --encre: #14102b;
+  --doux: #d6cff0;
+  --jaune: #ffd54a;
+  --vert: #12a35a;
+  --rouge: #a92318;
+  --rouge-vif: #e23a2b;
+  position: fixed;
+  inset: 0;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  overscroll-behavior: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: #2a1a66 radial-gradient(80% 62% at 50% 48%, #6447c6, #2a1a66 80%, #1d1150);
+  color: #fff;
+  line-height: 1.35;
+}
+/* The big circle behind the board: the table */
+.jeu::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 660px;
+  height: 660px;
+  margin: -330px 0 0 -330px;
+  border: 3px solid #ffd54a40;
+  border-radius: 50%;
+  background: #ffffff0d;
+}
+
+.haut {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px 0;
+}
+.haut .titre {
+  flex: 1;
+  min-width: 0;
+  font: 400 22px/1 var(--font-lilita), sans-serif;
+}
+.haut button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  border: 1.5px solid #ffffff33;
+  border-radius: 22px;
+  background: #14102bb8;
+  box-shadow: none;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+.haut button:hover {
+  background: var(--encre);
+}
+/* « Fermer la table » */
+.alerte {
+  display: contents;
+}
+.alerte button {
+  color: #ff9d92;
+}
+.quitter span {
+  display: none;
+}
+/* The pot, in the place of the title */
+.pot {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+.pot p {
+  min-height: 44px;
+  gap: 0 5px;
+  padding: 2px 10px;
+  border-radius: 22px;
+  font-size: 12.5px;
+  line-height: 1.1;
+}
+.pot p strong {
+  font-size: 20px;
+}
+
+/* --- The table, between the bars and the side panels ---------------------- */
+
+.milieu {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+}
+@media (min-width: 768px) {
+  .milieu {
+    flex-direction: row;
+  }
+  .milieu:has(> section) {
+    padding: 8px 12px 12px;
+  }
+}
+.milieu > section {
+  z-index: 4;
+}
+.zone {
+  container-type: size;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+/* --- The face of a player --- */
+
+.visage {
+  position: relative;
+  flex: none;
+  width: var(--visage);
+  height: var(--visage);
+}
+.rond {
+  position: absolute;
+  inset: var(--rond);
+  overflow: hidden;
+  border-radius: 50%;
+  background: #33207a;
+}
+.rond > * {
+  width: 100%;
+  height: 100%;
+}
+.parle .rond {
+  box-shadow: 0 0 0 3px #23a55a;
+}
+/* The time left is also a ring around the face */
+.anneau {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.anneau circle {
+  fill: none;
+  stroke: #ffffff2e;
+  stroke-width: var(--trait, 8);
+}
+.tour .anneau circle {
+  stroke: #14102b2e;
+}
+.anneau .reste {
+  stroke: transparent;
+  transition: stroke-dasharray 1s linear;
+}
+.tour .anneau .reste {
+  stroke: var(--vert);
+}
+.presse .anneau .reste {
+  stroke: var(--rouge-vif);
+}
+.non .anneau .reste {
+  stroke: #fff;
+}
+/* The colour of each one: a small piece on the face */
+.camp {
+  position: absolute;
+  right: var(--camp-x);
+  bottom: var(--camp-y);
+  width: var(--camp);
+  max-width: none;
+}
+.seul .camp {
+  right: auto;
+  bottom: auto;
+  top: var(--seul-y);
+  left: var(--seul-x);
+  width: var(--seul);
+}
+.hote,
+.muet {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--marque, 18px);
+  height: var(--marque, 18px);
+  border-radius: 50%;
+}
+.hote {
+  top: var(--hote-y, -2px);
+  left: var(--hote-x, -2px);
+  background: var(--jaune);
+  color: var(--encre);
+}
+.tour .hote {
+  box-shadow: 0 0 0 2px var(--encre);
+}
+.muet {
+  top: var(--muet-y, -2px);
+  right: var(--muet-x, -4px);
+  background: #d92d20;
+  color: #fff;
+}
+/* --- Bottom: choices, then micro, camera and chat ---------------------------- */
+
+.bas {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0 12px 10px;
+  text-align: center;
+}
+.voix {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  max-width: calc(100% - 8px);
+  margin-bottom: var(--voix-bas, 12px);
+  padding: var(--voix-bord, 7px 9px);
+  border: 1.5px solid #ffffff24;
+  border-radius: 32px;
+  background: #14102be0;
+}
+.voix > div {
+  gap: 10px;
+}
+.voix > div > button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff1f;
+  box-shadow: none;
+  color: #fff;
+}
+.voix > div > button:hover {
+  background: #ffffff3d;
+}
+.voix > div > button[aria-pressed="true"] {
+  background: var(--vert);
+}
+.voix > div > p:not([role]) {
+  background: none;
+  padding: 0 4px;
+}
+@media (max-width: 379px) {
+  .voix > div {
+    gap: 5px;
+  }
+  .voix > div > button {
+    width: 40px;
+    height: 40px;
+  }
+  .haut {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .haut .titre {
+    font-size: 17px;
+  }
+}
+
+/* --- The cards --------------------------------------------------------------- */
+
+.fenetre {
+  max-width: 358px;
+}
+.fenetre h2 {
+  font-size: 30px;
+}
+.finImage {
+  width: 132px;
+}
+.regles {
+  color: #14102b;
+  text-align: left;
+}
+.regles li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 15px;
+  line-height: 1.3;
+}
+.regles li + li {
+  border-top: 1px solid #efeaf7;
+}
+.regles img {
+  flex: none;
+  width: 48px;
+  margin: -6px 0;
+}
+.regles b {
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anneau .reste {
+    transition: none;
+  }
+}
+
+@media (min-width: 1024px), (min-width: 640px) and (max-height: 500px) {
+  .jeu::before {
+    width: 1180px;
+    height: 1180px;
+    margin: -590px 0 0 -590px;
+  }
+  .haut {
+    gap: 10px;
+    padding: 16px 24px 0;
+  }
+  .haut button {
+    min-width: 46px;
+    height: 46px;
+    border-radius: 23px;
+  }
+  .haut .quitter {
+    margin-right: auto;
+    padding: 0 20px 0 14px;
+  }
+  .quitter span {
+    display: inline;
+  }
+  .haut .titre {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .pot {
+    flex: none;
+    order: 9;
+    width: 100%;
+  }
+  .pot p {
+    padding: 2px 18px;
+    font-size: 16px;
+  }
+  .pot p strong {
+    font-size: 24px;
+  }
+  .haut:has(.pot) {
+    flex-wrap: wrap;
+  }
+  .voix {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    margin: 0;
+    transform: translateX(-50%);
+  }
+  .voix [popover] {
+    top: 76px;
+    bottom: auto;
+  }
+  .fenetre {
+    max-width: 460px;
+    padding-inline: 36px;
+  }
+  .fenetre h2 {
+    font-size: 36px;
+  }
+  .finImage {
+    width: 160px;
+  }
+}
+@media (min-width: 640px) and (max-height: 500px) {
+  .haut {
+    padding: 6px 12px 0;
+  }
+  .voix {
+    top: 0;
+    padding: 4px 8px;
+  }
+}
+

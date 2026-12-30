@@ -1,0 +1,1227 @@
+/* The Ludo screen. Its measures come from the drawings: the board pictures are
+   computed with the same numbers, so none of them may be rounded.
+   --u is the width of a cell; it is .8988 high. --l and --h: the size of the
+   board. --cx and --cy: its centre. */
+
+/* --- The table ---------------------------------------------------------------
+   Everyone is next to their base. Phone: two or three cards above the board, as
+   many under it, then the die. Computer: on the left and on the right.
+   --reste is the height of all that is not the board.                         */
+
+.table {
+  --l: 16.2;
+  --h: 14.9331;
+  --cx: 8.1;
+  --cy: 7.2301;
+  --pion: 1.62;
+  --reste: 291px;
+  --u: min(calc((100cqw - 10px) / var(--l)), calc((100cqh - var(--reste)) / var(--h)), 37px);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "hg hd" "p p" "bg bd" "a a";
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 620px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 8px 5px;
+}
+.grande {
+  --l: 23.0522;
+  --h: 18.3159;
+  --cx: 11.5261;
+  --cy: 8.9219;
+  --pion: 1.86;
+  --reste: 267px;
+  --u: min(calc((100cqw - 8px) / var(--l)), calc((100cqh - var(--reste)) / var(--h)), 26px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas: "g hg hd" "p p p" "bg bd d" "a a a";
+  gap: 8px 6px;
+}
+/* Before the match there is no die */
+.attente {
+  --reste: 157px;
+}
+.grande.attente {
+  --reste: 133px;
+}
+.centre {
+  grid-area: p;
+  position: relative;
+  z-index: 1;
+  justify-self: center;
+  margin: 2px 0;
+}
+
+/* --- The players -------------------------------------------------------------- */
+
+.joueur {
+  --visage: 44px;
+  --rond: 5px;
+  --camp: 24px;
+  --camp-x: -8px;
+  --camp-y: -5px;
+  --seul: 32px;
+  --seul-x: 6px;
+  --seul-y: 1px;
+  grid-area: var(--place);
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  padding: 6px 8px 6px 6px;
+  border-radius: 28px;
+  background: #14102b8c;
+  line-height: 1.15;
+}
+.tour {
+  background: var(--jaune);
+  color: var(--encre);
+}
+.parti {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.libre {
+  display: grid;
+  place-items: center;
+  min-height: 56px;
+  border: 2px dashed #ffffff80;
+  font-weight: 600;
+  text-align: center;
+}
+.qui {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.nom {
+  flex: 1;
+  min-width: 0;
+}
+.nom b {
+  display: block;
+  overflow: hidden;
+  font: 400 17.5px/1.15 var(--font-lilita), sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nom small {
+  display: block;
+  overflow: hidden;
+  color: var(--doux);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tour .nom small {
+  color: #5a4300;
+}
+.chrono {
+  flex: none;
+  min-width: 34px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--encre);
+  color: #fff;
+  font: 400 17px/1.1 var(--font-lilita), sans-serif;
+  text-align: center;
+}
+.presse .chrono {
+  background: var(--rouge-vif);
+}
+/* The way made, and a place for each pawn arrived: beside the board only */
+.suivi {
+  display: none;
+}
+
+.grande .joueur {
+  --visage: 34px;
+  --rond: 4px;
+  --camp: 20px;
+  --camp-x: -7px;
+  --seul: 26px;
+  --seul-x: 4px;
+  --seul-y: 0px;
+  padding: 5px 6px 5px 5px;
+  border-radius: 22px;
+}
+.grande .libre {
+  min-height: 44px;
+  font-size: 13.5px;
+}
+.grande .qui {
+  gap: 7px;
+}
+.grande .nom b {
+  font-size: 15.5px;
+}
+.grande .nom small {
+  font-size: 12px;
+}
+/* No room for the level of the computers: it is in the title of the name */
+.grande .niveau {
+  display: none;
+}
+.grande .chrono {
+  position: absolute;
+  top: -9px;
+  right: -2px;
+  min-width: 28px;
+  padding: 3px 4px;
+  font-size: 14px;
+}
+
+/* Requests and news lie over the cards, never on the board */
+.annonces {
+  grid-area: 1 / 1 / 2 / -1;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  pointer-events: none;
+}
+.annonces > p {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 56px;
+  border-radius: 28px;
+  background: #14102bf2;
+  text-align: center;
+}
+
+/* --- The die, the message and what can be done --------------------------------- */
+
+.action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.sous {
+  grid-area: a;
+  align-content: flex-start;
+  min-height: 134px;
+  padding: 6px 7px 0;
+}
+.joueur .action {
+  display: none;
+}
+.de {
+  flex: none;
+  display: block;
+  width: 66px;
+  height: 66px;
+}
+.de img {
+  width: 100%;
+  max-width: none;
+}
+.roule img {
+  animation: roule 0.3s linear infinite;
+}
+.mot {
+  flex: 1 1 0;
+  min-width: 0;
+  line-height: 1.15;
+}
+/* A long name gives way, what they do stays */
+.mot strong {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  font: 400 21px/1.12 var(--font-lilita), sans-serif;
+  text-wrap: balance;
+}
+.mot strong span[title] {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mot small {
+  display: block;
+  margin-top: 2px;
+  color: var(--doux);
+  font-size: 14px;
+  font-weight: 600;
+}
+.joueur .mot small {
+  color: #5a4300;
+}
+.lancer {
+  flex: 1 0 100%;
+  min-height: 54px;
+  padding: 0 20px;
+  border-radius: 15px;
+  background: linear-gradient(var(--jaune), #f6b71c);
+  box-shadow: 0 5px 0 #b87c00;
+  color: var(--encre);
+  font: 400 20px/1.1 var(--font-lilita), sans-serif;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s, box-shadow 0.12s, filter 0.12s;
+}
+.lancer:hover {
+  filter: brightness(1.05);
+}
+.lancer:active {
+  transform: translateY(4px);
+  box-shadow: none;
+}
+.lancer:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.choix {
+  flex: 1 0 100%;
+  display: flex;
+  min-width: 0;
+  gap: 6px;
+}
+.choix button {
+  flex: 1 1 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  gap: 1px 4px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 3px 5px;
+  border-radius: 14px;
+  background: #fffdf7;
+  box-shadow: 0 3px 0 #cfc4e6;
+  color: var(--encre);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.choix button:hover {
+  background: #fff3c4;
+}
+.choix button:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.choix img {
+  width: 24px;
+  margin: -5px 0 -3px;
+}
+.choix b {
+  font: 400 17px/1 var(--font-lilita), sans-serif;
+}
+.choix span {
+  flex: 1 0 100%;
+  text-align: center;
+  white-space: nowrap;
+}
+.choix em {
+  display: none;
+  font-style: normal;
+}
+.choix .rose {
+  background: #ffe1dc;
+  color: #7c170e;
+}
+.lancer:focus-visible,
+.choix button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.joueur .lancer:focus-visible,
+.joueur .choix button:focus-visible {
+  outline-color: #5b3fd0;
+  outline-offset: 2px;
+}
+
+/* --- The board ------------------------------------------------------------------ */
+
+.plateau {
+  position: relative;
+  isolation: isolate;
+  width: calc(var(--l) * var(--u));
+  height: calc(var(--h) * var(--u));
+  user-select: none;
+}
+.bois {
+  position: absolute;
+  top: calc(-1.2 * var(--u));
+  left: calc(-1.2 * var(--u));
+  width: calc((var(--l) + 2.4) * var(--u));
+  max-width: none;
+  height: calc((var(--h) + 2.4) * var(--u));
+  pointer-events: none;
+}
+/* Turned for the reader. The picture is flattened: it is made round, turned, then
+   flattened again. --ox and --oy: the centre of the board in the picture. */
+.tapis,
+.medaille {
+  --ox: calc((var(--cx) + 1.2) * var(--u));
+  --oy: calc((var(--cy) + 1.2) * var(--u));
+}
+.tapis {
+  transform: scaleY(0.8988) rotate(var(--angle)) scaleY(calc(1 / 0.8988));
+  transform-origin: var(--ox) var(--oy);
+}
+.medaille {
+  clip-path: ellipse(
+    calc(var(--medaille) * var(--u)) calc(var(--medaille) * 0.8988 * var(--u)) at var(--ox) var(--oy)
+  );
+}
+/* --x and --z: the place on the board, in cells from its centre */
+.pion,
+.cible {
+  position: absolute;
+  top: calc((var(--cy) + var(--z) * 0.8988) * var(--u));
+  left: calc((var(--cx) + var(--x)) * var(--u));
+  width: 0;
+  height: 0;
+}
+.pion {
+  padding: 0;
+  cursor: default;
+  touch-action: manipulation;
+  transition: left 0.16s linear, top 0.16s linear;
+}
+.pion img {
+  position: absolute;
+  top: calc(var(--pion) * -0.65 * var(--u));
+  left: calc(var(--pion) * -0.5 * var(--u));
+  width: calc(var(--pion) * var(--u));
+  max-width: none;
+}
+.pion .corps {
+  transition: opacity 0.2s;
+}
+/* Several on one cell: a little smaller, side by side */
+.pile {
+  --pion: 1.3;
+}
+.arrive {
+  opacity: 0;
+  pointer-events: none;
+}
+/* A pawn that cannot move never hides, for the finger, the one behind it */
+.pion:disabled {
+  pointer-events: none;
+}
+.jouable {
+  cursor: pointer;
+}
+.jouable::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(-0.56 * var(--u));
+  left: calc(-0.62 * var(--u));
+  width: calc(1.24 * var(--u));
+  height: calc(1.12 * var(--u));
+  border: calc(0.13 * var(--u)) solid #fff;
+  border-radius: 50%;
+  background: var(--jaune);
+  box-shadow: 0 0 0 calc(0.09 * var(--u)) #1f1250;
+  animation: appel 0.8s ease-in-out infinite alternate;
+}
+/* Wider than the pawn: easier to touch */
+.jouable::after {
+  content: "";
+  position: absolute;
+  top: calc(-1.15 * var(--u));
+  left: calc(-0.75 * var(--u));
+  width: calc(1.5 * var(--u));
+  height: calc(1.75 * var(--u));
+}
+.pion:focus-visible {
+  outline: none;
+}
+.pion:focus-visible::after {
+  border-radius: 8px;
+  outline: 3px solid #fff;
+  box-shadow: 0 0 0 6px #1f1250;
+}
+.numero {
+  position: absolute;
+  top: calc(-1.28 * var(--u));
+  left: calc(0.16 * var(--u));
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #1f1250;
+  color: #fff;
+  font: 400 12.5px/18px var(--font-lilita), sans-serif;
+  text-align: center;
+}
+
+/* Where the pawn would arrive */
+.cible::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(-0.25 * var(--u));
+  left: calc(-0.27 * var(--u));
+  width: calc(0.54 * var(--u));
+  height: calc(0.5 * var(--u));
+  border: calc(0.09 * var(--u)) solid #1f1250;
+  border-radius: 50%;
+  background: var(--jaune);
+}
+.prise::before,
+.occupe::before {
+  top: calc(-0.6 * var(--u));
+  left: calc(-0.66 * var(--u));
+  width: calc(1.32 * var(--u));
+  height: calc(1.2 * var(--u));
+  border: calc(0.14 * var(--u)) solid var(--jaune);
+  background: #1f1250;
+}
+.prise::before {
+  border-color: var(--rouge-vif);
+  background: #fff;
+}
+.fin::before {
+  top: calc(-0.65 * var(--u));
+  left: calc(-0.72 * var(--u));
+  width: calc(1.44 * var(--u));
+  height: calc(1.3 * var(--u));
+  border: calc(0.14 * var(--u)) solid var(--jaune);
+  background: none;
+}
+
+/* --- The standings, in a window --------------------------------------------------- */
+
+.classement {
+  margin-top: 14px;
+  color: #14102b;
+  font-size: 16px;
+  text-align: left;
+}
+.classement li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 14px;
+}
+.classement .moi {
+  background: #fff0bf;
+}
+.classement b {
+  width: 18px;
+  font: 400 19px/1 var(--font-lilita), sans-serif;
+}
+.classement img {
+  width: 30px;
+  margin: -5px 0;
+}
+.classement span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.classement strong {
+  font: 400 18px/1 var(--font-lilita), sans-serif;
+}
+
+@keyframes appel {
+  from { transform: scale(0.9); }
+  to { transform: scale(1.12); }
+}
+@keyframes roule {
+  from { transform: rotate(0) scale(0.94); }
+  50% { transform: rotate(180deg) scale(1.06); }
+  to { transform: rotate(360deg) scale(0.94); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pion,
+  .pion .corps,
+  .lancer {
+    transition: none;
+  }
+  .jouable::before,
+  .roule img {
+    animation: none;
+  }
+}
+
+/* --- Small phones ------------------------------------------------------------------- */
+
+@media (max-width: 1023px) and (max-height: 700px) {
+  .jeu {
+    --voix-bas: 6px;
+    --voix-bord: 4px 8px;
+  }
+}
+@container (max-width: 359px) {
+  .chrono {
+    position: absolute;
+    top: -9px;
+    right: -2px;
+    min-width: 28px;
+    padding: 3px 4px;
+    font-size: 14px;
+  }
+}
+@container (max-height: 640px) and (max-width: 999px) {
+  .table,
+  .grande {
+    --reste: 236px;
+    gap: 5px;
+    padding: 5px;
+  }
+  .attente,
+  .grande.attente {
+    --reste: 118px;
+  }
+  .joueur {
+    --visage: 36px;
+    --rond: 4px;
+    --seul: 26px;
+    --seul-x: 5px;
+    padding: 4px 8px 4px 5px;
+    border-radius: 22px;
+  }
+  .libre {
+    min-height: 44px;
+  }
+  .nom b {
+    font-size: 16px;
+  }
+  .annonces > p {
+    min-height: 44px;
+  }
+  .sous {
+    min-height: 113px;
+    padding: 2px 5px 0;
+  }
+  .de {
+    width: 52px;
+    height: 52px;
+  }
+  .lancer {
+    min-height: 48px;
+    font-size: 18px;
+  }
+  .choix button {
+    min-height: 44px;
+  }
+}
+
+/* A phone with the chat open: the die and what can be done on one line */
+@container (max-width: 639px) and (max-height: 440px) {
+  .table,
+  .grande {
+    --reste: 168px;
+  }
+  .sous {
+    flex-wrap: nowrap;
+    min-height: 50px;
+    padding: 0 5px;
+  }
+  .sous .de {
+    width: 44px;
+    height: 44px;
+  }
+  .sous .mot:not(:last-child) {
+    display: none;
+  }
+  .sous .lancer,
+  .sous .choix {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+  }
+  .sous .choix {
+    gap: 4px;
+  }
+  .sous .choix img {
+    display: none;
+  }
+}
+
+/* --- Computer, or a phone lying down: the cards beside the board, the die in the card
+   of who plays. With a side panel open it may be too narrow: then as on a phone. ----- */
+
+@container (min-width: 1000px) or ((min-width: 640px) and (max-height: 440px)) {
+  .table {
+    --carte: 204px;
+    --u: min(calc((100cqw - 456px) / var(--l)), calc((100cqh - 48px) / var(--h)));
+    grid-template-columns: var(--carte) auto var(--carte);
+    grid-template-rows: 1fr 1fr;
+    grid-template-areas: "hg p hd" "bg p bd";
+    gap: 0 12px;
+    max-width: none;
+    padding: 6px 12px 12px;
+  }
+  .grande {
+    --carte: 176px;
+    --u: min(calc((100cqw - 388px) / var(--l)), calc((100cqh - 48px) / var(--h)));
+    grid-template-rows: 1fr 1fr 1fr;
+    grid-template-areas: "hg p hd" "g p d" "bg p bd";
+    gap: 0 6px;
+  }
+  /* A little above the middle, for the shadow under the wood */
+  .centre {
+    align-self: center;
+    margin: 0 0 30px;
+  }
+  .sous {
+    display: none;
+  }
+  .annonces {
+    grid-area: var(--place);
+  }
+  .annonces > p {
+    min-height: 110px;
+    padding: 12px;
+    border-radius: 26px;
+  }
+  .annonces li {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 12px 8px;
+  }
+  .annonces li > p {
+    flex: 1 0 100%;
+    text-align: center;
+  }
+  .annonces li > button {
+    flex: 1 1 100%;
+  }
+
+  .joueur {
+    --visage: 56px;
+    --rond: 6px;
+    --trait: 7;
+    --camp: 32px;
+    --camp-x: -10px;
+    --camp-y: -8px;
+    --seul: 42px;
+    --seul-x: 7px;
+    --seul-y: 1px;
+    padding: 11px;
+    border-radius: 26px;
+  }
+  .libre {
+    min-height: 120px;
+  }
+  .qui {
+    gap: 12px;
+  }
+  .nom b {
+    font-size: 21px;
+  }
+  .nom small {
+    font-size: 14.5px;
+  }
+  .chrono,
+  .grande .chrono {
+    position: absolute;
+    top: -10px;
+    right: 10px;
+    min-width: 40px;
+    padding: 6px 7px;
+    border-radius: 14px;
+    font-size: 20px;
+  }
+  .suivi {
+    display: block;
+    margin-top: 14px;
+  }
+  .avance {
+    display: block;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #ffffff2e;
+  }
+  .avance i {
+    display: block;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--jaune);
+  }
+  .tour .avance {
+    background: #14102b2e;
+  }
+  .tour .avance i {
+    background: var(--encre);
+  }
+  .arrives {
+    display: flex;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .arrives i {
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 2px dashed #ffffff4d;
+    border-radius: 50%;
+  }
+  .tour .arrives i {
+    border-color: #14102b59;
+  }
+  .arrives .plein,
+  .tour .arrives .plein {
+    border-color: transparent;
+  }
+  .arrives img {
+    position: absolute;
+    top: -13px;
+    left: -7px;
+    width: 45px;
+    max-width: none;
+  }
+  .joueur .action {
+    display: flex;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 9px;
+    border-radius: 18px;
+    background: #ffffff80;
+  }
+  /* The winner's card is not yellow any more */
+  .joueur:not(.tour) .action {
+    background: #ffffff26;
+  }
+  .joueur:not(.tour) .mot small {
+    color: var(--doux);
+  }
+  .de {
+    width: 62px;
+    height: 62px;
+    margin: -2px 0;
+  }
+  .mot strong {
+    font-size: 19px;
+  }
+  .lancer {
+    min-height: 56px;
+    margin: 2px 0 5px;
+    background: var(--encre);
+    box-shadow: 0 5px 0 #000;
+    color: #fff;
+    font-size: 23px;
+  }
+  .choix {
+    flex-direction: column;
+    gap: 7px;
+    padding-bottom: 3px;
+  }
+  .choix button {
+    flex: none;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 8px;
+    min-height: 42px;
+    padding: 3px 12px 3px 8px;
+    font-size: 16px;
+  }
+  .choix img {
+    width: 32px;
+    margin: -4px 0;
+  }
+  .choix span {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    line-height: 1.35;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+  .choix em {
+    display: inline;
+  }
+  .choix b {
+    font-size: 20px;
+  }
+  .numero {
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+
+  .grande .joueur {
+    --visage: 52px;
+    --rond: 6px;
+    --camp: 30px;
+    --camp-y: -5px;
+    --seul: 40px;
+    --seul-x: 6px;
+    padding: 10px;
+    border-radius: 22px;
+  }
+  .grande .libre {
+    min-height: 90px;
+  }
+  .grande .qui {
+    gap: 12px;
+  }
+  .grande .nom b {
+    font-size: 20px;
+  }
+  .grande .nom small {
+    font-size: 13.5px;
+  }
+  .grande .niveau {
+    display: inline;
+  }
+  .grande .suivi {
+    margin-top: 10px;
+  }
+  .grande .arrives {
+    display: none;
+  }
+  .grande .joueur .action {
+    gap: 6px 8px;
+    margin-top: 10px;
+    padding: 8px;
+  }
+  .grande .de {
+    width: 58px;
+    height: 58px;
+  }
+  .grande .mot strong {
+    font-size: 18px;
+  }
+  .grande .mot small {
+    font-size: 13px;
+  }
+  .grande .lancer {
+    min-height: 46px;
+    font-size: 20px;
+  }
+  .grande .choix {
+    gap: 5px;
+  }
+  .grande .choix button {
+    min-height: 34px;
+    font-size: 14.5px;
+  }
+  .grande .choix img {
+    width: 26px;
+  }
+  .grande .choix .rose img {
+    display: none;
+  }
+
+  /* Top cards at the top, and so on: `--pose` comes with the place */
+  .joueur,
+  .annonces {
+    align-self: var(--pose);
+  }
+}
+@container (min-width: 1280px) {
+  .table {
+    --carte: 250px;
+    --u: min(calc((100cqw - 568px) / var(--l)), calc((100cqh - 52px) / var(--h)));
+    gap: 0 18px;
+    padding: 6px 16px 16px;
+  }
+  .grande {
+    --carte: 200px;
+    --u: min(calc((100cqw - 452px) / var(--l)), calc((100cqh - 52px) / var(--h)));
+    gap: 0 10px;
+  }
+  .table:not(.grande) .joueur {
+    --visage: 72px;
+    --rond: 7px;
+    --camp: 38px;
+    --seul: 56px;
+    --seul-x: 8px;
+    --seul-y: 0px;
+    padding: 14px;
+  }
+  .table:not(.grande) .qui {
+    gap: 14px;
+  }
+  .table:not(.grande) .nom b {
+    font-size: 25px;
+  }
+  .table:not(.grande) .arrives {
+    gap: 8px;
+  }
+  .table:not(.grande) .action {
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .table:not(.grande) .de {
+    width: 68px;
+    height: 68px;
+  }
+  .table:not(.grande) .mot strong {
+    font-size: 20px;
+  }
+}
+@container (min-width: 1700px) {
+  .table {
+    --carte: 300px;
+    --u: min(calc((100cqw - 700px) / var(--l)), calc((100cqh - 52px) / var(--h)));
+    gap: 0 28px;
+  }
+  .grande {
+    --carte: 250px;
+    --u: min(calc((100cqw - 600px) / var(--l)), calc((100cqh - 52px) / var(--h)));
+  }
+}
+/* Wide but low: the cards draw in */
+@container (min-width: 640px) and (max-height: 700px) and (min-aspect-ratio: 3 / 2) {
+  .arrives {
+    display: none;
+  }
+  .suivi,
+  .grande .suivi,
+  .joueur .action,
+  .grande .joueur .action {
+    margin-top: 8px;
+  }
+  .choix button {
+    min-height: 36px;
+  }
+  .grande .joueur {
+    --visage: 42px;
+    --rond: 5px;
+    --seul: 32px;
+    --seul-x: 5px;
+  }
+  .grande .de {
+    width: 44px;
+    height: 44px;
+  }
+  .grande .choix {
+    gap: 4px;
+  }
+  .grande .choix button {
+    min-height: 26px;
+    padding: 1px 8px;
+  }
+}
+/* A phone lying down */
+@container (min-width: 640px) and (max-height: 440px) {
+  .table,
+  .grande {
+    --carte: 190px;
+    --u: min(calc((100cqw - 420px) / var(--l)), calc((100cqh - 24px) / var(--h)));
+    gap: 0 14px;
+    padding: 4px 6px 8px;
+  }
+  .centre {
+    margin: 0;
+  }
+  .joueur,
+  .grande .joueur {
+    --visage: 34px;
+    --rond: 4px;
+    --camp: 20px;
+    --camp-x: -7px;
+    --camp-y: -5px;
+    --seul: 26px;
+    --seul-x: 4px;
+    --seul-y: 0px;
+    padding: 5px 8px;
+    border-radius: 18px;
+  }
+  .nom b,
+  .grande .nom b {
+    font-size: 16px;
+  }
+  .nom small,
+  .grande .nom small {
+    font-size: 12px;
+  }
+  .suivi,
+  .grande .suivi {
+    display: none;
+  }
+  .chrono,
+  .grande .chrono {
+    top: 6px;
+    min-width: 28px;
+    padding: 3px 4px;
+    font-size: 15px;
+  }
+  .joueur .action,
+  .grande .joueur .action {
+    gap: 4px 8px;
+    margin-top: 5px;
+    padding: 5px 7px;
+  }
+  .de,
+  .grande .de {
+    width: 40px;
+    height: 40px;
+  }
+  .mot strong,
+  .grande .mot strong {
+    font-size: 16px;
+  }
+  .mot small,
+  .grande .mot small {
+    margin-top: 0;
+    font-size: 12px;
+  }
+  .lancer,
+  .grande .lancer {
+    min-height: 40px;
+    margin-bottom: 3px;
+    font-size: 18px;
+  }
+  .choix,
+  .grande .choix {
+    flex-flow: row wrap;
+    gap: 5px;
+  }
+  .choix button,
+  .grande .choix button {
+    flex: 1 0 40%;
+    gap: 4px;
+    min-height: 40px;
+    padding: 1px 6px;
+    font-size: 13px;
+  }
+  .choix img,
+  .choix em {
+    display: none;
+  }
+  .libre,
+  .grande .libre {
+    min-height: 48px;
+  }
+  .annonces > p {
+    min-height: 60px;
+    font-size: 13px;
+  }
+}
+
+/* --- Seven and eight players ----------------------------------------------------------
+   The table of five and six with an eight-armed board and one row more: d1, d2 go down
+   on the right, g1, g2 go up on the left.                                             */
+
+.huit {
+  --l: 22.64;
+  --h: 20.7213;
+  --cx: 11.32;
+  --cy: 10.1244;
+}
+@container not ((min-width: 1000px) or ((min-width: 640px) and (max-height: 440px))) {
+  .huit {
+    --reste: 343px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "g2 hg hd d1" "p p p p" "g1 bg bd d2" "a a a a";
+  }
+  .huit.attente {
+    --reste: 209px;
+  }
+  /* Four cards on a row: the face above the name */
+  .huit .joueur {
+    --visage: 36px;
+    --camp: 22px;
+    --camp-x: -9px;
+    --seul: 28px;
+    padding: 5px 4px 6px;
+    border-radius: 18px;
+  }
+  .huit .qui {
+    flex-direction: column;
+    gap: 3px;
+    text-align: center;
+  }
+  .huit .nom {
+    flex: none;
+    width: 100%;
+  }
+  .huit .nom b {
+    font-size: 15px;
+  }
+  .huit .chrono {
+    top: -7px;
+    right: 0;
+  }
+  .huit .annonces > p {
+    min-height: 80px;
+    border-radius: 18px;
+  }
+}
+@container (max-height: 640px) and (max-width: 999px) and (min-height: 441px) {
+  .huit {
+    --reste: 254px;
+  }
+  .huit.attente {
+    --reste: 136px;
+  }
+}
+@container (max-width: 639px) and (max-height: 440px) {
+  .huit {
+    --reste: 186px;
+  }
+  .huit.attente {
+    --reste: 136px;
+  }
+}
+@container ((max-height: 640px) and (max-width: 999px) and (min-height: 441px)) or ((max-width: 639px) and (max-height: 440px)) {
+  .huit .joueur {
+    --visage: 30px;
+    --rond: 3px;
+    --seul: 24px;
+    --seul-x: 3px;
+    padding: 3px 3px 4px;
+    border-radius: 14px;
+  }
+  .huit .qui {
+    gap: 1px;
+  }
+  .huit .nom b {
+    font-size: 13px;
+  }
+  .huit .nom small {
+    display: none;
+  }
+  .huit .annonces > p {
+    min-height: 54px;
+  }
+}
+@container (min-width: 1000px) or ((min-width: 640px) and (max-height: 440px)) {
+  .huit {
+    grid-template-rows: repeat(4, auto);
+    grid-template-areas: "hg p hd" "g2 p d1" "g1 p d2" "bg p bd";
+    align-content: stretch;
+  }
+}
+@container (min-width: 640px) and (max-height: 700px) and (min-aspect-ratio: 3 / 2) {
+  .huit .joueur {
+    padding: 7px 8px;
+  }
+  .huit .suivi {
+    display: none;
+  }
+}
+@container (min-width: 640px) and (max-height: 440px) {
+  .huit .joueur {
+    padding: 3px 6px;
+  }
+}
+/* The cards are too narrow for the level: it is in the title of the name */
+@container (min-width: 1000px) and (max-width: 1279px) {
+  .huit .niveau {
+    display: none;
+  }
+}

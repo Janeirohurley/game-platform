@@ -13,6 +13,7 @@ import {
   type FrameComponent,
   type FramePlayer,
 } from "./game-frame";
+import { CARD_SIZE } from "./wooden-frame";
 
 type Question = "restart" | "settings" | "quit";
 
@@ -32,6 +33,7 @@ export function LocalFrame({
   end,
   actions = [],
   card,
+  pauseCard,
   frame: Frame,
   ...rest
 }: {
@@ -46,6 +48,13 @@ export function LocalFrame({
   actions?: FrameAction[];
   /** A choice asked by the game itself (chess promotion). */
   card?: ReactNode;
+  /** More in the pause, less at the top: only « Pause » stays there. */
+  pauseCard?: {
+    content: ReactNode;
+    action: { label: string; onClick: () => void };
+  };
+  /** The size of the table. */
+  seats?: number;
   /** The frame of the game, when it has its own. */
   frame?: FrameComponent;
   players: FramePlayer[];
@@ -81,28 +90,34 @@ export function LocalFrame({
     onPause(false);
   };
 
+  const pause = {
+    label: "Pause",
+    icon: Pause,
+    onClick: () => onPause(true),
+  };
+
   return (
       <Shell
         {...rest}
         title={game ? gameName(game) : slug}
-        actions={[
-          {
-            label: "Pause",
-            icon: Pause,
-            onClick: () => onPause(true),
-          },
-          {
-            label: "Recommencer",
-            icon: RotateCcw,
-            onClick: () => ask("restart"),
-          },
-          ...actions,
-          {
-            label: "Changer les réglages",
-            icon: Settings2,
-            onClick: () => ask("settings"),
-          },
-        ]}
+        actions={
+          pauseCard
+            ? [...actions, pause]
+            : [
+                pause,
+                {
+                  label: "Recommencer",
+                  icon: RotateCcw,
+                  onClick: () => ask("restart"),
+                },
+                ...actions,
+                {
+                  label: "Changer les réglages",
+                  icon: Settings2,
+                  onClick: () => ask("settings"),
+                },
+              ]
+        }
         onQuit={() => ask("quit")}
       >
         {rest.children}
@@ -141,6 +156,33 @@ export function LocalFrame({
             {question !== "restart" && keepsGame
               ? "Ta partie est gardée : tu pourras la reprendre."
               : "La partie en cours sera perdue."}
+          </FrameCard>
+        ) : paused && pauseCard ? (
+          <FrameCard
+            key="pause"
+            className={CARD_SIZE}
+            title="Pause"
+            onClose={stay}
+            actions={
+              <>
+                <CardButton main onClick={stay}>
+                  Continuer
+                </CardButton>
+                <div className="flex gap-2.5 [&>button]:flex-1 [&>button]:px-2 [&>button]:text-[15.5px]">
+                  <CardButton tone="mauve" onClick={() => ask("restart")}>
+                    Recommencer
+                  </CardButton>
+                  <CardButton tone="mauve" onClick={pauseCard.action.onClick}>
+                    {pauseCard.action.label}
+                  </CardButton>
+                </div>
+                <CardButton tone="link" onClick={() => ask("settings")}>
+                  Réglages
+                </CardButton>
+              </>
+            }
+          >
+            {pauseCard.content}
           </FrameCard>
         ) : paused ? (
           <FrameCard

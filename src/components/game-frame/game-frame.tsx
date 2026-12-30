@@ -104,6 +104,8 @@ export interface GameFrameProps {
   title: string;
   players: FramePlayer[];
   freeSeats?: number;
+  /** The size of the table, empty seats included. */
+  seats?: number;
   actions: FrameAction[];
   /** The pot of a paid match. */
   pot?: ReactNode;

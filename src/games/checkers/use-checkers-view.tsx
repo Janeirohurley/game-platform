@@ -3,9 +3,9 @@
 import { useState } from "react";
 
 import type { FrameAction } from "@/components/game-frame/game-frame";
+import { RulesCard, RulesIcon } from "@/components/game-frame/wooden-frame";
 
-import { RulesCard } from "./components/cards";
-import { RulesIcon } from "./components/checkers-frame";
+import { RULES } from "./components/cards";
 import { WoodenBoard } from "./components/wooden-board";
 import { DRAW_IDLE_PLIES } from "./engine/rules";
 import type { Color, GameState, Move } from "./engine/types";
@@ -89,7 +89,7 @@ export function useCheckersView({
       icon: RulesIcon,
       onClick: () => setRules(true),
     } satisfies FrameAction,
-    card: rules && <RulesCard onClose={() => setRules(false)} />,
+    card: rules && <RulesCard rules={RULES} onClose={() => setRules(false)} />,
     board: (
       <WoodenBoard
         board={state.board}

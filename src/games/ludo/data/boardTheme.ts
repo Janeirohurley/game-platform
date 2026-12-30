@@ -7,7 +7,7 @@
 //  - hexagonal (5 et 6 joueurs) : les six couleurs vives de
 //    `ludo-6-joueurs.html` posées sur des cases blanches.
 //
-// `ColorTheme.players` reste typé sur les six couleurs de la palette (et
+// `ColorTheme.players` reste typé sur les huit couleurs de la palette (et
 // `LUDO_PALETTE` reste l'ordre des sièges côté serveur) : seule la MANIÈRE
 // de les peindre change selon le plateau. L'ordre site→bras n'est pas
 // modifiable — c'est un contrat de partie — la palette vives ne fait donc
@@ -29,6 +29,8 @@ export const CLASSIC_THEME: ColorTheme = {
     green: "#0aa39f",
     orange: "#fb9c1d",
     purple: "#d526d0",
+    pink: "#ff74b4",
+    turquoise: "#12bfc4",
   },
 };
 
@@ -46,6 +48,8 @@ export const HEX_THEME: ColorTheme = {
     green: "#08c75a",
     orange: "#fb9c1d",
     purple: "#d526d0",
+    pink: "#ff74b4",
+    turquoise: "#12bfc4",
   },
 };
 
@@ -69,6 +73,8 @@ export const BASE_FRAME: Record<LudoColor, string> = {
   green: "#04969a",
   orange: "#b97e14",
   purple: "#a3348f",
+  pink: "#c94f88",
+  turquoise: "#0d8f93",
 };
 
 /**
@@ -81,6 +87,8 @@ export const STAR_LIGHT: Record<LudoColor, string> = {
   green: "#c8fffb",
   orange: "#ffe0a3",
   purple: "#f0c6ff",
+  pink: "#ffd6ea",
+  turquoise: "#c4f6f8",
 };
 
 /**
@@ -99,6 +107,8 @@ export const HEX_STAR_FILL: Record<LudoColor, string> = {
   green: "#2b9bf0", // bleu
   orange: "#f7dc2a", // jaune
   purple: "#e8321f", // rouge
+  pink: "#d526d0", // magenta
+  turquoise: "#ff74b4", // rose
 };
 
 /**
@@ -116,6 +126,8 @@ export const CENTER_TONE: Record<"classic" | "hex", Record<LudoColor, string>> =
     green: "#08a09f",
     orange: "#c28516",
     purple: "#9c3388",
+    pink: "#d95c98",
+    turquoise: "#0fa3a8",
   },
   hex: { ...HEX_THEME.players },
 };
@@ -132,6 +144,8 @@ export const COLOR_LABELS: Record<LudoColor, string> = {
   green: "Vert",
   orange: "Orange",
   purple: "Violet",
+  pink: "Rose",
+  turquoise: "Turquoise",
 };
 
 /** Repli quand un siège n'a pas encore de joueur nommé. */

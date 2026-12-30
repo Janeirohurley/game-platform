@@ -30,3 +30,11 @@ describe("paid matches on the screens", () => {
     expect(money(1)).toBe("1\u00a0point");
   });
 });
+
+test("fewer players: an automatic split is worked out again", () => {
+  const entry = { amount: 100, unit: "points", split: [44, 33, 23] };
+  expect(cleanEntry(entry, 4)?.split).toEqual([44, 33, 23]);
+  expect(cleanEntry(entry, 3)?.split).toEqual([55, 45]);
+  expect(cleanEntry(entry, 2)?.split).toEqual([100]);
+  expect(cleanEntry({ ...entry, split: [60, 25, 15] }, 3)?.split).toEqual([100]);
+});

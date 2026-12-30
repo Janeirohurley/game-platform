@@ -1,8 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef } from "react";
-import { Canvas } from "@react-three/fiber";
-import { Camera, ListOrdered, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 
 import type {
@@ -10,36 +8,32 @@ import type {
   GameState,
   Player as BoardPlayer,
 } from "@/games/ludo/types/game";
-import { FrameCamera } from "@/components/game-frame/frame-camera";
-import {
-  Announcement,
-  BigButton,
-  TurnMessage,
-} from "@/components/game-frame/game-frame";
+import { Announcement } from "@/components/game-frame/game-frame";
 import { useAnnouncement } from "@/components/game-frame/use-announcement";
 import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
 import { useTurnSeconds } from "@/lib/realtime/use-turn-countdown";
+import { isPaid, ofName } from "@/lib/games/paid";
 import { ordinal } from "@/lib/games/stake";
 import { playSound } from "@/lib/sounds";
 import { useSoundMute } from "@/lib/use-sound-mute";
 import type { LudoPlayerView } from "@/lib/realtime/types";
 
+import { LudoFrame } from "../components/ludo-frame";
 import { finishedPositionFor } from "../data/boardPositions";
 import {
   DEFAULT_PLAYER_COUNT,
   isLudoColor,
+  MAX_PLAYER_COUNT,
   type LudoColor,
 } from "../data/track";
+import { COLOR_LABELS } from "../data/boardTheme";
+import { useLudoShow } from "../use-ludo-show";
+import { useLudoView, type LudoCard } from "../use-ludo-view";
 import { getTrack } from "../utils/positionUtils";
-import { COLOR_LABELS, themeFor } from "../data/boardTheme";
-import LudoBoard from "../components/board/LudoBoard";
-import LudoScene, {
-  LUDO_CANVAS_PROPS,
-  ludoFraming,
-} from "../components/board/LudoScene";
-import MoveSelector from "../components/ui/MoveSelector";
-import { Ranking } from "../components/ui/ranking";
-import { useLudoCamera } from "../components/camera/use-ludo-camera";
+
+/** An intent without an answer may be sent again after this. */
+const ANSWER_MS = 2_500;
 
 export interface ServerLudoSnapshot {
   gameId: string;
@@ -67,8 +61,8 @@ export interface OnlineLudoPlayProps {
  * Server-driven Ludo view.
  *
  * The authoritative state lives on the Colyseus server. This component:
- *   - mirrors `snapshot` into the `GameState` shape the existing 3D
- *     board already consumes (no visual rewrite),
+ *   - mirrors `snapshot` into the `GameState` shape the board
+ *     already consumes,
  *   - sends *intents* only (`rollDice`, `movePiece`),
  *   - never computes rules locally — the server decides everything.
  */
@@ -79,15 +73,14 @@ export function OnlineLudoPlay({
 }: OnlineLudoPlayProps) {
   const [news, say] = useAnnouncement();
 
-  const { rig, panel } = useLudoCamera({ pan: false });
-
+  const { connection, lobby } = useMatch();
   const { muted, toggleMuted } = useSoundMute();
 
-  const boardRef = useRef<{
-    throwDice: () => void;
-    throwDiceWithValue: (value?: number) => void;
-    isDiceAnimating: boolean;
-  }>(null);
+  const [card, setCard] = useState<LudoCard>(null);
+  /** The player whose only move the server just played. */
+  const [forced, setForced] = useState<string | null>(null);
+  /** The state of the game when the last intent left. */
+  const [sent, setSent] = useState<string | null>(null);
 
   // Latest roster, so a notice can name who did what without making the
   // subscription below re-run on every state patch.
@@ -95,90 +88,6 @@ export function OnlineLudoPlay({
   useEffect(() => {
     snapshotRef.current = snapshot;
   }, [snapshot]);
-
-  // Everything the room tells about the game. Arrivals and departures
-  // belong to the table: see `MatchScreen`.
-  useEffect(() => {
-    const nameOf = (userId: string) =>
-      snapshotRef.current.players.find((player) => player.userId === userId)
-        ?.name ?? "Quelqu’un";
-
-    /*
-     * The roll arrives as an event, not as a state change.
-     *
-     * State reaches clients as periodic patches, so a roll that leaves
-     * nothing to play — cleared in the same server tick — never shows up
-     * in one. Animating from the event instead means every player sees
-     * the dice turn, and sees the same number.
-     */
-    const offDice = room.onMessage(
-      "diceRolled",
-      (message: {
-        userId: string;
-        name?: string;
-        value: number;
-        playable?: number;
-      }) => {
-        playSound("diceRoll");
-        boardRef.current?.throwDiceWithValue(message.value);
-
-        const mine = message.userId === viewerUserId;
-        const who = mine ? "Tu as fait" : `${message.name ?? nameOf(message.userId)} a fait`;
-        say(
-          message.playable === 0
-            ? `${who} ${message.value}, rien à jouer.`
-            : `${who} ${message.value}.`,
-        );
-      },
-    );
-
-    const offAuto = room.onMessage(
-      "autoMoved",
-      (message: { userId: string }) => {
-        say(
-          message.userId === viewerUserId
-            ? "Un seul coup possible, il est joué pour toi."
-            : `${nameOf(message.userId)} n’avait qu’un coup.`,
-        );
-      },
-    );
-
-    const offCaptured = room.onMessage(
-      "pieceCaptured",
-      (message: { userId: string; byUserId: string }) => {
-        playSound("capture");
-        if (message.byUserId === viewerUserId) {
-          say("Capture ! Tu rejoues.");
-        } else if (message.userId === viewerUserId) {
-          say("Un de tes pions est capturé !");
-        } else {
-          say(`${nameOf(message.byUserId)} a capturé un pion.`);
-        }
-      },
-    );
-
-    const offArrived = room.onMessage(
-      "playerArrived",
-      (message: { userId: string; name: string; place: number }) => {
-        playSound("win");
-        say(
-          `${message.userId === viewerUserId ? "Tu es" : `${message.name} est`} ${ordinal(message.place)} ! On joue pour la place suivante.`,
-        );
-      },
-    );
-
-    const offFinished = room.onMessage("gameFinished", () =>
-      playSound("win"),
-    );
-
-    return () => {
-      offDice();
-      offAuto();
-      offCaptured();
-      offArrived();
-      offFinished();
-    };
-  }, [room, viewerUserId, say]);
 
   const isMyTurn = snapshot.currentTurn === viewerUserId;
   const dice = snapshot.diceValue;
@@ -207,7 +116,7 @@ export function OnlineLudoPlay({
    * no seats.
    */
   const playerCount = Math.min(
-    6,
+    MAX_PLAYER_COUNT,
     Math.max(2, Math.trunc(snapshot.targetPlayers) || DEFAULT_PLAYER_COUNT),
   );
   const finishedPosition = finishedPositionFor(playerCount);
@@ -290,33 +199,92 @@ export function OnlineLudoPlay({
     };
   }, [snapshot, movablePieceIndexes, viewerUserId, dice, playerCount]);
 
-  const handleRollDice = useCallback(() => {
-    if (!isMyTurn || dice !== 0) return;
-    playSound("diceRoll");
-    room.send("rollDice", {});
-  }, [room, isMyTurn, dice]);
+  const show = useLudoShow(
+    gameState.players,
+    finishedPosition,
+    gameState.diceValue,
+  );
+  const { throwDice } = show;
 
-  /**
-   * The board reports the value its own animation settled on. Ignored:
-   * the server already decided, and the spin was started from its
-   * `diceRolled` event.
-   */
-  const handleDiceResult = useCallback(() => {}, []);
+  // Everything the room tells about the game. Arrivals and departures
+  // belong to the table: see `MatchScreen`.
+  useEffect(() => {
+    /*
+     * The roll arrives as an event, not as a state change.
+     *
+     * State reaches clients as periodic patches, so a roll that leaves
+     * nothing to play — cleared in the same server tick — never shows up
+     * in one. Animating from the event instead means every player sees
+     * the dice turn, and sees the same number.
+     */
+    const offDice = room.onMessage(
+      "diceRolled",
+      (message: {
+        userId: string;
+        name?: string;
+        value: number;
+        playable?: number;
+      }) => {
+        setSent(null);
+        setForced(null);
+        throwDice({
+          player: message.userId,
+          value: message.value,
+          nothing: message.playable === 0,
+        });
+      },
+    );
+
+    const offAuto = room.onMessage(
+      "autoMoved",
+      (message: { userId: string }) => setForced(message.userId),
+    );
+
+    const offArrived = room.onMessage(
+      "playerArrived",
+      (message: { userId: string; name: string; place: number }) => {
+        playSound("win");
+        say(
+          `${message.userId === viewerUserId ? "Tu es" : `${message.name} est`} ${ordinal(message.place)} ! On joue pour la place suivante.`,
+        );
+      },
+    );
+
+    const offFinished = room.onMessage("gameFinished", () =>
+      playSound("win"),
+    );
+
+    return () => {
+      offDice();
+      offAuto();
+      offArrived();
+      offFinished();
+    };
+  }, [room, viewerUserId, say, throwDice]);
+
+  // Twice the same intent on the same state is one too many.
+  const position = `${snapshot.currentTurn}|${dice}|${Object.values(show.seen).join()}`;
+  const waitingAnswer = sent === position;
+  useEffect(() => {
+    if (sent === null) return;
+    const timer = window.setTimeout(() => setSent(null), ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
+
+  const handleRollDice = useCallback(() => {
+    if (!isMyTurn || dice !== 0 || waitingAnswer) return;
+    setSent(position);
+    room.send("rollDice", {});
+  }, [room, isMyTurn, dice, waitingAnswer, position]);
 
   const handlePieceIndexSelect = useCallback(
     (pieceIndex: number) => {
       if (!isMyTurn) return;
-      if (!movablePieceIndexes.has(pieceIndex)) return;
+      if (!movablePieceIndexes.has(pieceIndex) || waitingAnswer) return;
+      setSent(position);
       room.send("movePiece", { pieceIndex });
     },
-    [room, isMyTurn, movablePieceIndexes],
-  );
-
-  const handlePieceClick = useCallback(
-    (piece: GamePiece) => {
-      handlePieceIndexSelect(Number(piece.id.split(":")[1]));
-    },
-    [handlePieceIndexSelect],
+    [room, isMyTurn, movablePieceIndexes, waitingAnswer, position],
   );
 
   const winner = snapshot.players.find(
@@ -326,49 +294,64 @@ export function OnlineLudoPlay({
   const myPlace =
     snapshot.players.find(({ userId }) => userId === viewerUserId)?.place ?? 0;
 
-  const palette = themeFor(getTrack(playerCount).shape).players;
   const secondsLeft = useTurnSeconds(
     snapshot.turnDurationMs,
     `${snapshot.currentTurn}-${snapshot.turnDeadline}`,
   );
-  const current = gameState.players[gameState.currentPlayerIndex];
+  const viewer = snapshot.players.find(({ userId }) => userId === viewerUserId);
+  // Cut off, an intent would be lost: nothing can be pressed until the return.
+  const linked =
+    connection.status === "connected" || connection.status === "degraded";
+
+  const view = useLudoView({
+    players: gameState.players,
+    current: gameState.players.find(({ id }) => id === snapshot.currentTurn),
+    dice: gameState.diceValue,
+    playerCount,
+    phase: gameState.gamePhase,
+    show,
+    who: ({ id }) => (id === viewerUserId ? "mine" : "theirs"),
+    isMe: ({ id }) => id === viewerUserId,
+    byName: true,
+    watching: !viewer || myPlace > 0,
+    forced,
+    canAct: isMyTurn && linked && !waitingAnswer,
+    card,
+    onCard: setCard,
+    places: Object.fromEntries(
+      snapshot.players.map(({ userId, place }) => [userId, place ?? 0]),
+    ),
+    secondsLeft,
+    secondsTotal: snapshot.turnDurationMs / 1_000 || undefined,
+    more: {
+      label: muted ? "Remettre le son" : "Couper le son",
+      onClick: toggleMuted,
+    },
+    onRoll: handleRollDice,
+    onMove: handlePieceIndexSelect,
+  });
+
+  const winnerView = gameState.players.find(
+    ({ id }) => id === snapshot.winnerUserId,
+  );
 
   return (
     <OnlineFrame
+      frame={LudoFrame}
       playerDetails={(player, seat) => {
-        const color =
-          gameState.players.find(({ id }) => id === player.userId)?.color ??
-          gameState.players[seat]?.color ??
-          "yellow";
+        const found =
+          gameState.players.find(({ id }) => id === player.userId) ??
+          gameState.players[seat];
+        if (!found) return { color: "#ffd54a" };
         return {
-          color: palette[color],
-          info: player.place
-            ? `${COLOR_LABELS[color]} · ${ordinal(player.place)}`
-            : COLOR_LABELS[color],
-          active: player.userId === snapshot.currentTurn,
-          secondsLeft,
+          ...view.seat(found),
+          info:
+            gameState.gamePhase === "setup" ? COLOR_LABELS[found.color] : undefined,
         };
       }}
-      actions={[
-        { label: "Caméra", icon: Camera, panel },
-        {
-          label: muted ? "Remettre le son" : "Couper le son",
-          icon: muted ? VolumeX : Volume2,
-          onClick: toggleMuted,
-        },
-        {
-          label: "Classement",
-          icon: ListOrdered,
-          panel: <Ranking gameState={gameState} />,
-        },
-      ]}
-      announcement={
-        news ? (
-          <Announcement>{news}</Announcement>
-        ) : (
-          dice >= 1 && <Announcement>Dé : {dice}</Announcement>
-        )
-      }
+      actions={view.actions}
+      announcement={news && <Announcement>{news}</Announcement>}
+      card={view.card}
       end={
         snapshot.phase === "finished"
           ? {
@@ -378,50 +361,28 @@ export function OnlineLudoPlay({
                   ? "Bien joué !"
                   : myPlace > 0
                     ? `Tu es ${ordinal(myPlace)}`
-                  : `${winner.name} gagne`,
-              text:
-                winner &&
-                (winner.pieces.every(
-                  ({ position }) => position === finishedPosition,
-                )
-                  ? winner.userId === viewerUserId
-                    ? "Tes quatre pions sont arrivés."
-                    : "Ses quatre pions sont arrivés."
-                  : "Les autres joueurs sont partis."),
+                    : `${winner.name} gagne`,
+              image: winnerView && view.winnerImage(winnerView),
+              text: (
+                <>
+                  {winner &&
+                    (winner.pieces.every(
+                      ({ position }) => position === finishedPosition,
+                    )
+                      ? winner.userId === viewerUserId
+                        ? "Tes 4 pions sont arrivés."
+                        : `Les 4 pions ${ofName(winner.name)} sont arrivés.`
+                      : "Les autres joueurs sont partis.")}
+                  {/* The window of a paid match has its own list. */}
+                  {!isPaid(lobby.stake) && view.standings}
+                </>
+              ),
+              wait: show.busy,
             }
           : null
       }
-      bottom={
-        !isMyTurn ? (
-          <TurnMessage>{current?.name ?? "L’adversaire"} joue…</TurnMessage>
-        ) : dice === 0 ? (
-          <BigButton onClick={handleRollDice}>Lancer le dé</BigButton>
-        ) : movablePieceIndexes.size > 0 ? (
-          <MoveSelector
-            gameState={gameState}
-            onSelectPiece={handlePieceIndexSelect}
-          />
-        ) : (
-          <TurnMessage>Aucun coup possible…</TurnMessage>
-        )
-      }
     >
-      <Canvas {...LUDO_CANVAS_PROPS}>
-        <LudoScene playerCount={gameState.playerCount} />
-        {/* The dice and the texts load later: without this the whole canvas
-            would be unmounted, then lost. */}
-        <Suspense fallback={null}>
-          <LudoBoard
-            ref={boardRef}
-            gameState={gameState}
-            onPieceClick={handlePieceClick}
-            onDiceResult={handleDiceResult}
-            onDiceClick={handleRollDice}
-          />
-        </Suspense>
-        <FrameCamera {...ludoFraming(gameState.playerCount)} />
-        {rig}
-      </Canvas>
+      {view.board}
     </OnlineFrame>
   );
 }

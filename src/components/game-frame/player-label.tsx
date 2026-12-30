@@ -31,6 +31,13 @@ export interface FramePlayer {
   /** Draughts: the colour they play, and whether they sit at the bottom. */
   side?: "white" | "black";
   near?: boolean;
+  /** Ludo: their base on the board, and how far their pawns are. */
+  seat?: number;
+  score?: { rank: number; percent: number; home: number };
+  /** The whole time of a turn, when it is not the usual one. */
+  secondsTotal?: number;
+  /** Everything to play the turn, for a frame that puts it in their card. */
+  turn?: ReactNode;
   /** What is asked of them now, written in their own label. */
   message?: { name?: string; title: string; text: string; refused?: boolean };
 }

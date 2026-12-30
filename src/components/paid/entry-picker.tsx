@@ -120,6 +120,7 @@ export function EntryPicker({
           split={entry.split}
           players={players}
           oneLoser
+          gains={allowed ? gainsOf({ ...entry, amount }, players, rules.rakeBps) : undefined}
           onChange={(split) => onChange({ ...entry, split })}
         />
       )}

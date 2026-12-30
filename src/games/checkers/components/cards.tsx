@@ -2,69 +2,37 @@
 
 import type { ReactNode } from "react";
 
-import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
+import { END_IMAGE } from "@/components/game-frame/wooden-frame";
 
 import { countPieces, opponentOf } from "../engine/board";
-import type { Board, Color, PieceKind } from "../engine/types";
+import type { Board, Color } from "../engine/types";
 import { endText, SIDES, type CheckersEnd } from "../labels";
 import styles from "./checkers.module.css";
 import { PieceImage } from "./wooden-board";
 
-const RULES: { color: Color; kind: PieceKind; title: string; text: string }[] = [
+/** What the engine does, no more: it changes with the engine. */
+export const RULES = [
   {
-    color: "white",
-    kind: "man",
+    image: <PieceImage color="white" />,
     title: "Avance",
     text: "Un pion avance d’une case, en diagonale.",
   },
   {
-    color: "black",
-    kind: "man",
+    image: <PieceImage color="black" />,
     title: "Prends",
     text: "Saute par-dessus un pion adverse, devant ou derrière.",
   },
   {
-    color: "black",
-    kind: "man",
+    image: <PieceImage color="black" />,
     title: "Tu dois prendre",
     text: "C’est obligatoire. Et si tu as le choix, prends le plus de pions possible.",
   },
   {
-    color: "white",
-    kind: "king",
+    image: <PieceImage color="white" kind="king" />,
     title: "Deviens dame",
     text: "Au bout du damier. Une dame avance et recule d’une case.",
   },
 ];
-
-/** What the engine does, no more: it changes with the engine. */
-export function RulesCard({ onClose }: { onClose: () => void }) {
-  return (
-    <FrameCard
-      key="rules"
-      className={styles.fenetre}
-      title="Les règles"
-      onClose={onClose}
-      actions={
-        <CardButton main onClick={onClose}>
-          J’ai compris
-        </CardButton>
-      }
-    >
-      <ul className={styles.regles}>
-        {RULES.map(({ color, kind, title, text }) => (
-          <li key={title}>
-            <PieceImage color={color} kind={kind} />
-            <span>
-              <b>{title}</b>
-              {text}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </FrameCard>
-  );
-}
 
 const clock = (ms: number) => {
   const seconds = Math.max(0, Math.round(ms / 1_000));
@@ -103,7 +71,7 @@ export function endCard(
   return {
     title,
     image: end.winner && (
-      <PieceImage color={end.winner} kind="king" className={styles.finImage} />
+      <PieceImage color={end.winner} kind="king" className={END_IMAGE} />
     ),
     text: (
       <>

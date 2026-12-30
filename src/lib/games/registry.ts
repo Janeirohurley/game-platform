@@ -153,16 +153,16 @@ export const GAMES: readonly GameEntry[] = [
     slug: "ludo",
     title: "Ludo",
     description:
-      "The classic race-to-home board game — play locally or in realtime online rooms with 2 to 6 players.",
+      "The classic race-to-home board game — play locally or in realtime online rooms with 2 to 8 players.",
     category: "Board",
     minPlayers: 2,
-    // Six is the size of the client colour palette in
+    // Eight is the size of the client colour palette in
     // `games/ludo/data/track.ts` (LUDO_PALETTE). Must stay equal to
     // the server's `maxPlayers` for the Ludo entry — the two registries
     // are hand-duplicated across separate repositories, so a table the
     // client offers but the server refuses would only fail at creation.
-    maxPlayers: 6,
-    allowedPlayerCounts: [2, 3, 4, 5, 6],
+    maxPlayers: 8,
+    allowedPlayerCounts: [2, 3, 4, 5, 6, 7, 8],
     // The only game with a brain today (bots/brain/ludo-bot-driver.ts).
     supportsBots: true,
     status: "live",
@@ -180,6 +180,8 @@ export const GAMES: readonly GameEntry[] = [
         { name: "Vert", color: "#12a35a" },
         { name: "Orange", color: "#f07f13" },
         { name: "Violet", color: "#9a3fd0" },
+        { name: "Rose", color: "#ff74b4" },
+        { name: "Turquoise", color: "#12bfc4" },
       ],
       seatLevel: {
         id: "level",
@@ -204,7 +206,7 @@ export const GAMES: readonly GameEntry[] = [
           initial: 30_000,
         },
       ],
-      solo: { players: [2, 3, 4, 5, 6] },
+      solo: { players: [2, 3, 4, 5, 6, 7, 8] },
     },
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",

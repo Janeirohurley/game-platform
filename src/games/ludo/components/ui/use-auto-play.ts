@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const TURN_SECONDS = 30;
+export const AUTO_PLAY_SECONDS = 30;
 
 /**
  * Plays for a player who does nothing for 30 seconds. Returns the seconds
@@ -20,7 +20,7 @@ export function useAutoPlay({
   running: boolean;
   onAutoPlay: () => void;
 }): number | null {
-  const [secondsLeft, setSecondsLeft] = useState(TURN_SECONDS);
+  const [count, setCount] = useState({ startTime, left: AUTO_PLAY_SECONDS });
   const stoppedAt = useRef<number | null>(null);
   const stoppedMs = useRef(0);
 
@@ -48,8 +48,8 @@ export function useAutoPlay({
 
     const tick = () => {
       const elapsed = Date.now() - stoppedMs.current - startTime;
-      const left = Math.max(0, TURN_SECONDS - Math.floor(elapsed / 1000));
-      setSecondsLeft(left);
+      const left = Math.max(0, AUTO_PLAY_SECONDS - Math.floor(elapsed / 1000));
+      setCount({ startTime, left });
       if (left === 0) {
         window.clearInterval(timer);
         play.current();
@@ -59,5 +59,6 @@ export function useAutoPlay({
     return () => window.clearInterval(timer);
   }, [startTime, enabled, running]);
 
-  return enabled && startTime !== null ? secondsLeft : null;
+  if (!enabled || startTime === null) return null;
+  return count.startTime === startTime ? count.left : AUTO_PLAY_SECONDS;
 }

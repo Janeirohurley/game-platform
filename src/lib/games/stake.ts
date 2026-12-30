@@ -25,6 +25,40 @@ export function isSplit(value: unknown, players: number): value is number[] {
   );
 }
 
+/** The gaps offered between two winners who follow each other, in percent. */
+const GAPS = [0, 2, 5, 10, 20, 30];
+
+/** Those that leave something to the last of these winners. */
+export const gapsFor = (winners: number) =>
+  GAPS.filter((gap) => (gap * winners * (winners - 1)) / 2 + winners <= 100);
+
+/**
+ * The pot shared by itself: each winner gets `gap` more than the next one. The
+ * percents lost in rounding go to the first ones, one each.
+ */
+export function autoSplit(winners: number, gap: number): number[] {
+  const spare = 100 - (gap * winners * (winners - 1)) / 2;
+  return Array.from(
+    { length: winners },
+    (_, index) =>
+      Math.floor(spare / winners) +
+      gap * (winners - 1 - index) +
+      (index < spare % winners ? 1 : 0),
+  );
+}
+
+/** The gap a sharing was computed with, undefined when it was not. */
+export const gapOf = (split: readonly number[]) =>
+  split.length < 2
+    ? undefined
+    : gapsFor(split.length).find(
+        (gap) => autoSplit(split.length, gap).join() === split.join(),
+      );
+
+/** The same gap, or the widest one that this number of winners allows. */
+export const autoSplitNear = (winners: number, gap: number) =>
+  autoSplit(winners, gapsFor(winners).findLast((known) => known <= gap) ?? 0);
+
 /** What a player says yes to: the server refuses when it has changed since. */
 export const termsOf = ({ amount, split }: Stake) =>
   `${amount}:${split.join(",")}`;

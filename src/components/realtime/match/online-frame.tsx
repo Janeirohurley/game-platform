@@ -54,6 +54,10 @@ type GameDetails = Pick<
   | "side"
   | "near"
   | "message"
+  | "seat"
+  | "score"
+  | "secondsTotal"
+  | "turn"
 >;
 
 type Question = "quit" | "close" | "settings" | "ask";
@@ -232,6 +236,7 @@ export function OnlineFrame({
       freeSeats={
         waiting ? Math.max(0, lobby.targetPlayers - seated.length) : left
       }
+      seats={lobby.targetPlayers}
       actions={[
         ...actions,
         ...(waiting

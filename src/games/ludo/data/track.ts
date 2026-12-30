@@ -9,12 +9,15 @@
 // Le serveur reste seul juge de la partie : ce fichier ne fait que
 // dessiner la table pour que le joueur voie où sont ses pions.
 
-// DEUX PLATEAUX, choisis une fois par table d'après le nombre de joueurs :
+// TROIS PLATEAUX, choisis une fois par table d'après le nombre de joueurs :
 //   - classique (2 à 4 joueurs) : une CROIX de quatre bras, anneau de 52
 //     cases, maison 51-56, arrivée 57.
 //   - hexagonal (5 et 6 joueurs) : étoile à six bras de 3 cases de large,
 //     13 cases d'anneau par bras donc 78 en tout. Un pion parcourt 77 cases
 //     d'anneau (0-76), puis la colonne maison (77-82), puis l'arrivée (83).
+//   - à huit branches (7 et 8 joueurs) : la même étoile avec deux bras de
+//     plus, donc 104 cases, maison 103-108, arrivée 109. Sa `shape` est aussi
+//     "hex" : mêmes règles, mêmes cases, seul le nombre de bras change.
 // Les valeurs propres à une table se lisent sur `LudoTrack` (ringLength,
 // homeColumnStart, finishedPosition), jamais sur ces constantes : deux
 // tables de tailles différentes coexistent.
@@ -35,6 +38,15 @@ export const HEX_FINISHED_POSITION = HEX_HOME_COLUMN_START + 6; // 83
 export const HEX_STAR_OFFSET = 8;
 /** Première taille de table qui joue sur le plateau hexagonal. */
 export const HEX_MIN_PLAYER_COUNT = 5;
+/** Le plateau à huit branches : 7 et 8 joueurs. */
+export const OCTO_ARM_COUNT = 8;
+/** Première taille de table qui joue sur le plateau à huit branches. */
+export const OCTO_MIN_PLAYER_COUNT = 7;
+
+/** Nombre de bras de l'étoile d'une table de cinq joueurs ou plus. */
+export function starArmCountFor(playerCount: number): number {
+  return playerCount >= OCTO_MIN_PLAYER_COUNT ? OCTO_ARM_COUNT : HEX_ARM_COUNT;
+}
 export const PIECES_PER_PLAYER = 4;
 export const MIN_PLAYER_COUNT = 2;
 /**
@@ -45,7 +57,7 @@ export const MIN_PLAYER_COUNT = 2;
 export const DEFAULT_PLAYER_COUNT = 4;
 
 /**
- * Les six sièges, dans l'ordre de jeu. Une table de N joueurs utilise
+ * Les huit sièges, dans l'ordre de jeu. Une table de N joueurs utilise
  * les PREMIERS N : une table à quatre conserve donc exactement
  * yellow/red/blue/green, et une table à deux est jaune contre rouge.
  *
@@ -60,6 +72,8 @@ export const LUDO_PALETTE = [
   "green",
   "orange",
   "purple",
+  "pink",
+  "turquoise",
 ] as const;
 
 export type LudoColor = (typeof LUDO_PALETTE)[number];
@@ -114,29 +128,29 @@ export interface LudoArm {
 
 export interface LudoTrack {
   readonly playerCount: number;
-  /** Plateau de cette table. */
+  /** Plateau de cette table : la croix, ou l'étoile à six ou huit bras. */
   readonly shape: "classic" | "hex";
-  /** Cases d'anneau partagées : 52 (classique) ou 78 (hexagonal). */
+  /** Cases d'anneau partagées : 52 (classique), 78 ou 104 (étoile). */
   readonly ringLength: number;
-  /** Première case de la colonne maison : 51 ou 77. */
+  /** Première case de la colonne maison : 51, 77 ou 103. */
   readonly homeColumnStart: number;
-  /** Position du centre : 57 ou 83. */
+  /** Position du centre : 57, 83 ou 109. */
   readonly finishedPosition: number;
   readonly colors: readonly LudoColor[];
   readonly seats: readonly LudoSeat[];
   /**
-   * Tous les bras du plateau, occupés ou non : 4 en classique, 6 en
-   * hexagonal. C'est ce que le rendu parcourt — un plateau de Ludo physique
+   * Tous les bras du plateau, occupés ou non : 4 en classique, 6 ou 8
+   * en étoile. C'est ce que le rendu parcourt — un plateau de Ludo physique
    * garde ses quatre zones même quand deux joueurs seulement y jouent.
    */
   readonly arms: readonly LudoArm[];
-  /** Les cases de l'anneau (52 ou 78), indexées par indice d'anneau. */
+  /** Les cases de l'anneau (52, 78 ou 104), indexées par indice d'anneau. */
   readonly ring: readonly BoardPoint[];
   /** Cellules de l'anneau où l'on ne peut pas être capturé. */
   readonly safeCells: ReadonlySet<number>;
   /**
    * Chemin complet d'un siège : anneau puis colonne maison, dans l'ordre
-   * de parcours (57 entrées en classique, 83 en hexagonal). Indexé par la
+   * de parcours (57 entrées en classique, 83 ou 109 en étoile). Indexé par la
    * position logique du pion, donc directement exploitable par le rendu.
    */
   pathOf(color: LudoColor): readonly BoardPoint[];
@@ -265,6 +279,35 @@ export const HEX_BASE_SLOT_SPAN = (64 / HEX_PLAN_APOTHEM) * HEX_BOARD_APOTHEM;
  * haut-gauche. Les trous ne sont PAS alignés sur les axes du monde.
  */
 const HEX_HOLE_ROTATION_DEG = [30, 0, -30, 30, 0, -30] as const;
+
+/** Ce qui distingue les deux étoiles ; tout le reste se calcule pareil. */
+interface StarBoard {
+  readonly armCount: number;
+  /** Éloignement de l'origine d'un bras, en cases. */
+  readonly armRadius: number;
+  /** Distance du centre d'une base au centre du plateau. */
+  readonly baseRadius: number;
+  /** Distance d'un trou au centre de sa base. */
+  readonly slotSpan: number;
+  /** Rotation des quatre trous, bras par bras. */
+  readonly holeRotationDeg: readonly number[];
+}
+const HEX_BOARD: StarBoard = {
+  armCount: HEX_ARM_COUNT,
+  armRadius: HEX_ARM_RADIUS,
+  baseRadius: HEX_BASE_RADIUS,
+  slotSpan: HEX_BASE_SLOT_SPAN,
+  holeRotationDeg: HEX_HOLE_ROTATION_DEG,
+};
+/** Centre à 4,7 cases du bord : huit bras de 3 cases y tiennent côte à côte. */
+const OCTO_ARM_RADIUS = 4.7 - 0.5;
+const OCTO_BOARD: StarBoard = {
+  armCount: OCTO_ARM_COUNT,
+  armRadius: OCTO_ARM_RADIUS,
+  baseRadius: 0.87 * (OCTO_ARM_RADIUS + 6 + 0.5) * HOME_STEP,
+  slotSpan: 1.26 * HOME_STEP,
+  holeRotationDeg: [22.5, -22.5, 22.5, -22.5, 22.5, -22.5, 22.5, -22.5],
+};
 /** Distance des centres de base au centre du plateau croix. */
 const CLASSIC_BASE_RADIUS = (7.5 - 3) * HOME_STEP * Math.SQRT2;
 
@@ -272,7 +315,7 @@ const CLASSIC_BASE_RADIUS = (7.5 - 3) * HOME_STEP * Math.SQRT2;
  * Place une base dans le secteur entre deux bras voisins.
  *
  * Le demi-pas angulaire (`π / armCount`) est la règle commune aux plateaux :
- * 45° pour la croix, 30° pour l'hexagone. Les plaques restent alignées sur
+ * 45° pour la croix, 30° ou 22,5° pour l'étoile. Les plaques restent alignées sur
  * les axes du monde afin que les noms restent horizontaux et lisibles.
  */
 function sectorBase(
@@ -356,7 +399,7 @@ function polar(angleDeg: number, radius: number): BoardPoint {
  * Construit la géométrie d'une table de `playerCount` joueurs.
  *
  * Lève sur une taille non supportée plutôt que de borner : un appelant
- * qui passe 7 ou 0 a un bug, et l'accepter silencieusement afficherait un
+ * qui passe 9 ou 0 a un bug, et l'accepter silencieusement afficherait un
  * plateau presque correct qui masque l'erreur.
  */
 export function createTrack(playerCount: number): LudoTrack {
@@ -482,7 +525,7 @@ function createClassicTrack(playerCount: number): LudoTrack {
   };
 }
 
-// --- Plateau hexagonal (5 et 6 joueurs) ---------------------------------
+// --- L'étoile : six bras (5 et 6 joueurs) ou huit (7 et 8) ---------------
 //
 // Repère local d'un bras : `y` s'éloigne du centre, `x` traverse le bras.
 // Un bras fait 3 cases de large et 6 de profondeur :
@@ -503,66 +546,74 @@ export const HEX_RING_SHIFT = 8;
 /** Une case du plateau hexagonal : même pas que la colonne maison classique. */
 const HEX_SCALE = HOME_STEP;
 
-function hexArmAngleRad(arm: number): number {
-  return ((FIRST_SEAT_ANGLE_DEG + (arm * 360) / HEX_ARM_COUNT) * Math.PI) / 180;
+function starArmAngleRad({ armCount }: StarBoard, arm: number): number {
+  return ((FIRST_SEAT_ANGLE_DEG + (arm * 360) / armCount) * Math.PI) / 180;
 }
 
-function hexLocalToWorld(arm: number, localX: number, localY: number): BoardPoint {
-  const theta = hexArmAngleRad(arm);
+function starLocalToWorld(
+  board: StarBoard,
+  arm: number,
+  localX: number,
+  localY: number,
+): BoardPoint {
+  const theta = starArmAngleRad(board, arm);
   const ux = Math.cos(theta);
   const uz = Math.sin(theta);
-  const radial = HEX_ARM_RADIUS + localY;
+  const radial = board.armRadius + localY;
   return {
     x: (radial * ux - localX * uz) * HEX_SCALE,
     z: (radial * uz + localX * ux) * HEX_SCALE,
   };
 }
 
-/** Point d'une case d'anneau du plateau hexagonal, par indice global (0-77). */
-function hexRingPoint(globalCell: number): BoardPoint {
+/** Point d'une case d'anneau de l'étoile, par indice global (0-77 ou 0-103). */
+function starRingPoint(board: StarBoard, globalCell: number): BoardPoint {
   const shifted =
-    (((globalCell + HEX_RING_SHIFT) % HEX_RING_LENGTH) + HEX_RING_LENGTH) %
-    HEX_RING_LENGTH;
+    (globalCell + HEX_RING_SHIFT) % (board.armCount * HEX_ARM_LENGTH);
   const arm = Math.floor(shifted / HEX_ARM_LENGTH);
   const j = shifted % HEX_ARM_LENGTH;
-  if (j <= 5) return hexLocalToWorld(arm, -1, j + 1);
-  if (j === 6) return hexLocalToWorld(arm, 0, 6);
-  return hexLocalToWorld(arm, 1, HEX_ARM_LENGTH - j);
+  if (j <= 5) return starLocalToWorld(board, arm, -1, j + 1);
+  if (j === 6) return starLocalToWorld(board, arm, 0, 6);
+  return starLocalToWorld(board, arm, 1, HEX_ARM_LENGTH - j);
 }
 
-/** Plateau hexagonal : 5 et 6 joueurs. Six bras, un siège par bras. */
+/** L'étoile, 5 joueurs et plus : un siège par bras. */
 function createHexTrack(playerCount: number): LudoTrack {
-  const ring: BoardPoint[] = Array.from({ length: HEX_RING_LENGTH }, (_, i) =>
-    hexRingPoint(i),
+  const armCount = starArmCountFor(playerCount);
+  const board = armCount === OCTO_ARM_COUNT ? OCTO_BOARD : HEX_BOARD;
+  const ringLength = armCount * HEX_ARM_LENGTH;
+  const homeColumnStart = ringLength - 1;
+  const ring: BoardPoint[] = Array.from({ length: ringLength }, (_, i) =>
+    starRingPoint(board, i),
   );
 
   // Les cases sûres appartiennent au PLATEAU, pas aux joueurs assis : le
-  // bras vide d'une table à cinq garde son départ et son étoile.
+  // bras vide d'une table à cinq ou à sept garde son départ et son étoile.
   const safeCells = new Set<number>();
-  for (let arm = 0; arm < HEX_ARM_COUNT; arm += 1) {
+  for (let arm = 0; arm < armCount; arm += 1) {
     safeCells.add(arm * HEX_ARM_LENGTH);
     safeCells.add(arm * HEX_ARM_LENGTH + HEX_STAR_OFFSET);
   }
 
-  // Comme sur la croix classique, les six bras du plateau existent tous : une
-  // table à cinq joueurs garde un bras vide, départ et étoile compris.
+  // Comme sur la croix classique, les bras du plateau existent tous : une table
+  // à cinq ou sept joueurs garde un bras vide, départ et étoile compris.
   const arms: LudoArm[] = [];
   const seats: LudoSeat[] = [];
   const byColor = new Map<LudoColor, LudoSeat>();
-  for (let arm = 0; arm < HEX_ARM_COUNT; arm += 1) {
+  for (let arm = 0; arm < armCount; arm += 1) {
     const offset = arm * HEX_ARM_LENGTH;
-    const angleRad = hexArmAngleRad(arm);
+    const angleRad = starArmAngleRad(board, arm);
 
     // 6 cases : de y = 5 jusqu'à y = 1, puis y = 0, juste avant le centre.
     const homeColumn: BoardPoint[] = [5, 4, 3, 2, 1, 0].map((y) =>
-      hexLocalToWorld(arm, 0, y),
+      starLocalToWorld(board, arm, 0, y),
     );
     const base = sectorBase(
       angleRad,
-      HEX_ARM_COUNT,
-      HEX_BASE_RADIUS,
-      HEX_BASE_SLOT_SPAN,
-      HEX_HOLE_ROTATION_DEG[arm],
+      armCount,
+      board.baseRadius,
+      board.slotSpan,
+      board.holeRotationDeg[arm],
     );
 
     let seat: LudoSeat | null = null;
@@ -585,9 +636,9 @@ function createHexTrack(playerCount: number): LudoTrack {
   return {
     playerCount,
     shape: "hex",
-    ringLength: HEX_RING_LENGTH,
-    homeColumnStart: HEX_HOME_COLUMN_START,
-    finishedPosition: HEX_FINISHED_POSITION,
+    ringLength,
+    homeColumnStart,
+    finishedPosition: homeColumnStart + 6,
     colors: seats.map((s) => s.color),
     seats,
     arms,
@@ -597,17 +648,17 @@ function createHexTrack(playerCount: number): LudoTrack {
 
     pathOf(color: LudoColor): readonly BoardPoint[] {
       const entry = seatOf(color);
-      // 77 cases d'anneau puis 6 de colonne maison = 83 positions. Le centre
-      // (83) n'est PAS une case de chemin : on l'atteint par un lancer exact.
+      // 77 (ou 103) cases d'anneau puis 6 de colonne maison. Le centre
+      // n'est PAS une case de chemin : on l'atteint par un lancer exact.
       const path: BoardPoint[] = [];
-      for (let i = 0; i < HEX_HOME_COLUMN_START; i += 1) {
-        path.push(ring[(entry.offset + i) % HEX_RING_LENGTH]);
+      for (let i = 0; i < homeColumnStart; i += 1) {
+        path.push(ring[(entry.offset + i) % ringLength]);
       }
       return [...path, ...entry.homeColumn];
     },
 
     ringIndexOf(color: LudoColor, pathIndex: number): number {
-      return (seatOf(color).offset + pathIndex) % HEX_RING_LENGTH;
+      return (seatOf(color).offset + pathIndex) % ringLength;
     },
 
     isSafeCell(ringIndex: number): boolean {

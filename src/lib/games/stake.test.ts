@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { isSplit, sharePot, splitText } from "./stake";
+import { autoSplit, autoSplitNear, gapOf, gapsFor, isSplit, sharePot, splitText } from "./stake";
 
 test("the first takes everything, or the pot follows the percentages", () => {
   expect(sharePot(400, [100], [2, 1, 2, 2])).toEqual([0, 400, 0, 0]);
@@ -37,4 +37,23 @@ test("only whole percentages adding up to 100, no longer than the table", () => 
   }
   expect(isSplit([50, 30, 20], 2)).toBe(false);
   expect(splitText([60, 0, 40])).toBe("1er : 60 % · 3e : 40 %");
+});
+
+test("the site shares by itself, from the winners and their gap", () => {
+  expect(autoSplit(3, 5)).toEqual([39, 33, 28]);
+  expect(autoSplit(3, 10)).toEqual([44, 33, 23]);
+  expect(autoSplit(2, 10)).toEqual([55, 45]);
+  expect(autoSplitNear(7, 40)).toEqual(autoSplit(7, 2));
+  for (let winners = 2; winners <= 9; winners++) {
+    for (const gap of gapsFor(winners)) {
+      const split = autoSplit(winners, gap);
+      expect(isSplit(split, winners)).toBe(true);
+      expect(gapOf(split)).toBe(gap);
+      split.slice(1).forEach((part, index) => {
+        expect([gap, gap + 1]).toContain(split[index] - part);
+      });
+    }
+  }
+  expect(gapOf([50, 30, 20])).toBeUndefined();
+  expect(gapOf([100])).toBeUndefined();
 });

@@ -1,5 +1,5 @@
 import { sharePaidPot, siteShare, splitFits } from "./paid-share";
-import { isSplit, NO_STAKE, type Stake } from "./stake";
+import { autoSplitNear, gapOf, isSplit, NO_STAKE, type Stake } from "./stake";
 
 /** Paid matches, on the screens. The server sets every rule and every price. */
 
@@ -61,8 +61,14 @@ export function cleanEntry(raw: unknown, players: number): PaidStake | null {
   if (unit !== "points" || amount === undefined || !Number.isSafeInteger(amount) || amount <= 0) {
     return null;
   }
-  const fits = isSplit(split, players) && splitFits(split, players);
-  return { amount, unit, split: fits ? split : NO_STAKE.split };
+  if (isSplit(split, players) && splitFits(split, players)) return { amount, unit, split };
+  // Fewer players than before: a computed sharing is computed again.
+  const gap = players > 2 && Array.isArray(split) ? gapOf(split) : undefined;
+  return {
+    amount,
+    unit,
+    split: gap === undefined ? NO_STAKE.split : autoSplitNear(players - 1, gap),
+  };
 }
 
 /** « d’Aline », « d’Yves », « de Kevin ». */

@@ -3,7 +3,15 @@
 import { useEffect, useState } from "react";
 
 import { Choices } from "@/components/choices";
-import { isSplit, ordinal } from "@/lib/games/stake";
+import {
+  autoSplit,
+  autoSplitNear,
+  gapOf,
+  gapsFor,
+  isSplit,
+  ordinal,
+} from "@/lib/games/stake";
+import { money } from "@/lib/games/paid";
 import { cn } from "cn";
 
 export interface PointsWallet {
@@ -50,6 +58,7 @@ export function SplitPicker({
   split,
   players,
   oneLoser = false,
+  gains,
   onChange,
 }: {
   label: string;
@@ -57,13 +66,17 @@ export function SplitPicker({
   players: number;
   /** The last one never wins: a paid match needs it. */
   oneLoser?: boolean;
+  /** What each winner gets, once the price is known. */
+  gains?: number[];
   onChange: (split: number[]) => void;
 }) {
   const places = oneLoser ? players - 1 : players;
-  /** What is being typed, null when a ready-made answer is chosen. */
-  const [ownSplit, setOwnSplit] = useState(
-    SPLITS.some(({ value }) => value === split.join(",")) ? null : split,
-  );
+  const ready = SPLITS.some(({ value }) => value === split.join(","));
+  const gap = gapOf(split);
+  /** The site computes the parts, from the number of winners and their gap. */
+  const [auto, setAuto] = useState(!ready && gap !== undefined);
+  /** What is being typed, null when another answer is chosen. */
+  const [ownSplit, setOwnSplit] = useState(ready || auto ? null : split);
   const parts = Array.from({ length: places }, (_, i) => ownSplit?.[i] ?? 0);
   const total = parts.reduce((sum, part) => sum + part, 0);
   /** Without the zeros at the end, which mean « nothing for them ». */
@@ -84,18 +97,69 @@ export function SplitPicker({
             : SPLITS.filter((choice) => choice.places <= places)),
           ...(oneLoser && places < 2
             ? []
-            : [{ value: "own", label: "Autre partage" }]),
+            : [
+                { value: "auto", label: "Automatique" },
+                { value: "own", label: "Autre partage" },
+              ]),
         ]}
-        value={ownSplit === null ? split.join(",") : "own"}
+        value={auto ? "auto" : ownSplit === null ? split.join(",") : "own"}
         onChange={(value) => {
+          setAuto(value === "auto");
           if (value === "own") {
             setOwnSplit(split);
             return;
           }
           setOwnSplit(null);
+          if (value === "auto") {
+            onChange(autoSplitNear(Math.min(3, places), 10));
+            return;
+          }
           onChange(String(value).split(",").map(Number));
         }}
       />
+      {auto && gap !== undefined && (
+        <div className="mt-3 flex flex-col gap-3 rounded-2xl bg-[#efeaf8] p-3.5">
+          {places > 2 && (
+            <Choices
+              label="Combien de gagnants ?"
+              values={Array.from({ length: places - 1 }, (_, i) => ({ value: i + 2 }))}
+              value={split.length}
+              onChange={(value) => onChange(autoSplitNear(Number(value), gap))}
+            />
+          )}
+          <Choices
+            label="Écart entre deux gagnants"
+            tight
+            values={gapsFor(split.length).map((value) => ({
+              value,
+              label: value === 0 ? "Aucun" : `${value} %`,
+            }))}
+            value={gap}
+            onChange={(value) => onChange(autoSplit(split.length, Number(value)))}
+          />
+          <div aria-live="polite" className="text-sm">
+            <ul className="flex flex-col gap-0.5 text-base">
+              {split.map((part, index) => (
+                <li key={index}>
+                  {ordinal(index + 1)} <b>{part} %</b>
+                  {gains && ` (${money(gains[index])})`}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1.5">
+              {gap === 0
+                ? "Tous les gagnants reçoivent la même part"
+                : `Chaque gagnant reçoit ${gap} % de plus que le suivant`}
+              {split[0] - split[split.length - 1] !== gap * (split.length - 1) &&
+                ", à 1 % près"}
+              .{" "}
+              {players - split.length === 1
+                ? "Le dernier ne gagne rien."
+                : `Les ${players - split.length} derniers ne gagnent rien.`}
+            </p>
+          </div>
+        </div>
+      )}
       {ownSplit !== null && (
         <fieldset className="mt-3">
           <legend className="mb-1.5 text-sm">

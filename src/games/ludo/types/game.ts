@@ -42,7 +42,7 @@ export interface GameState {
   turnStartTime: number | null;
   autoPlayEnabled: boolean;
   /**
-   * Taille de la table (2 à 6). Doit correspondre à `players.length`
+   * Taille de la table (2 à 8). Doit correspondre à `players.length`
    * une fois la partie lancée : c'est ce qui décide de la géométrie
    * du plateau et de l'ordre des sièges.
    */
@@ -55,7 +55,7 @@ export interface ColorTheme {
   boardBase: string;
   trackTiles: string;
   /**
-   * Les six couleurs de siège, pas seulement les joueurs actuellement
+   * Les huit couleurs de siège, pas seulement les joueurs actuellement
    * assis : le rendu a besoin de la palette complète pour habiller les
    * cases neutres et le dégradé du centre.
    */

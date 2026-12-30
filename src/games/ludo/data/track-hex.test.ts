@@ -298,7 +298,7 @@ describe("constantes par taille de table", () => {
   });
 
   it("une taille invalide est refusée", () => {
-    expect(() => createTrack(7)).toThrow();
+    expect(() => createTrack(9)).toThrow();
     expect(() => createTrack(1)).toThrow();
   });
 });
