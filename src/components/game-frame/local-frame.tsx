@@ -13,6 +13,7 @@ import {
   type FrameComponent,
   type FramePlayer,
 } from "./game-frame";
+import { Celebration, MoodChoices, type EndMood } from "./mood";
 import { CARD_SIZE } from "./wooden-frame";
 
 type Question = "restart" | "settings" | "quit";
@@ -44,7 +45,7 @@ export function LocalFrame({
   /** True when the game can be resumed after leaving the page. */
   keepsGame: boolean;
   /** The result, once the game is over. */
-  end: { title: string; text?: ReactNode; image?: ReactNode } | null;
+  end: { title: string; text?: ReactNode; image?: ReactNode; mood?: EndMood } | null;
   actions?: FrameAction[];
   /** A choice asked by the game itself (chess promotion). */
   card?: ReactNode;
@@ -187,6 +188,7 @@ export function LocalFrame({
             }
           >
             {pauseCard.content}
+            <MoodChoices />
           </FrameCard>
         ) : paused ? (
           <FrameCard
@@ -212,10 +214,12 @@ export function LocalFrame({
             }
           >
             {pauseCard?.content}
+            <MoodChoices />
           </FrameCard>
         ) : (
           card
         )}
+        {end?.mood && <Celebration mood={end.mood} />}
       </Shell>
   );
 }

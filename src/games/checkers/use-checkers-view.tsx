@@ -40,10 +40,14 @@ export function useCheckersView({
   const [walking, setWalking] = useState(false);
   const selection = useCheckersSelection(state, canPlay && !walking, onMove);
   const shown = useCheckersPieces(state.board, lastMove, selection);
-  if (shown.walking !== walking) setWalking(shown.walking);
+  const moving = shown.walk !== null;
+  if (moving !== walking) setWalking(moving);
 
   /** Who carries the message: a new king is announced by who made it. */
-  const speaker = shown.crowned?.color ?? state.turn;
+  const speaker =
+    state.outcome.kind === "win"
+      ? state.outcome.winner
+      : (shown.crowned?.color ?? state.turn);
 
   const seat = (side: Color) => {
     const mine = state.board.filter((piece) => piece?.color === side);
@@ -53,11 +57,15 @@ export function useCheckersView({
       near: side === orientation,
       color: SIDES[side].color,
       info: piecesText(mine.length - kings, kings),
-      active: playing && side === speaker,
+      // Over: the last word stays until the window of the end.
+      active: side === speaker,
       secondsLeft: shown.crowned ? null : secondsLeft,
       message:
-        side === speaker
-          ? turnMessage({
+        side !== speaker || (!playing && moving)
+          ? undefined
+          : !playing
+            ? { title: "Partie finie", text: "Bravo à vous deux" }
+            : turnMessage({
               side,
               who:
                 viewer === "both"
@@ -76,14 +84,13 @@ export function useCheckersView({
               choices: selection.candidates.length,
               refused: selection.rejected !== null,
               pliesLeft: DRAW_IDLE_PLIES - state.idlePlies,
-            })
-          : undefined,
+            }),
     };
   };
 
   return {
     seat,
-    walking: shown.walking,
+    walking: moving,
     action: {
       label: "Les règles",
       icon: RulesIcon,

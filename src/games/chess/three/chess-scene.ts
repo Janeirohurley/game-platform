@@ -951,6 +951,27 @@ export class ChessScene {
     return hits.length > 0 ? hits[0].object : null;
   }
 
+  /** Where a square is on the window, and its width there. */
+  spotOf(square: string): { x: number; y: number; u: number } | null {
+    const mesh = this.squares.get(square);
+    if (!this.canvas || !this.camera || !this.ready || !mesh?.parent) return null;
+    const { parent } = mesh;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const centre = mesh.userData.MainPosition as THREE.Vector3;
+    const at = (shift: number) => {
+      const point = centre.clone();
+      point.x += shift;
+      parent.localToWorld(point).project(this.camera!);
+      return {
+        x: left + ((point.x + 1) / 2) * width,
+        y: top + ((1 - point.y) / 2) * height,
+      };
+    };
+    const half = this.squareSize / 2;
+    const [a, b] = [at(-half), at(half)];
+    return { ...at(0), u: Math.hypot(b.x - a.x, b.y - a.y) };
+  }
+
   private updateHover(): void {
     if (!this.canvas || !this.ready) return;
     const object = this.pick();

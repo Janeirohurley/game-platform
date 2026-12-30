@@ -64,18 +64,25 @@ export function useRallyLoop(prepared: Difficulty | null): RallyLoop {
       onEvent: (event: RallyEvent) => {
         // Starting here emits events while React renders: nothing to show yet.
         if (booting) return;
-        if (event.type === "hit") effects.hit(event.side === 0, event.powered);
+        if (event.type === "hit") effects.hit(event.side === 0, event.side, event.powered);
+        if (event.type === "net") effects.net();
         if (event.type === "bounce") effects.bounce({ ...event, y: TABLE.top });
         if (event.type === "point") {
           setLastPoint({ reason: event.reason, side: event.side });
           setSettled(false);
           // The engine has just kept a quarter of the speed.
           const { ball } = booted;
-          effects.point({ ...ball, vx: ball.vx * 4, vz: ball.vz * 4 }, event.side, event.reason);
+          effects.point(
+            { ...ball, vx: ball.vx * 4, vz: ball.vz * 4 },
+            event.side,
+            event.reason,
+            1,
+            event.matchOver,
+          );
         }
         if (event.type === "serve" || event.type === "start") {
           setLastPoint(null);
-          effects.serve();
+          effects.serve(event.type === "serve" ? event.side : undefined);
         }
       },
     };

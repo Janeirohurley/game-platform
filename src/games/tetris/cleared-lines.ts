@@ -26,7 +26,7 @@ export const sameBoard = (a: Board, b: Board) =>
   a === b || a.every((row, y) => row.every((cell, x) => cell === b[y][x]));
 
 /** Pose la pièce, et vérifie qu'on obtient bien le plateau d'après. */
-function tryPlace(before: Seen, after: Seen, piece: ActivePiece): ClearedLines | null {
+export function tryPlace(before: Seen, after: Seen, piece: ActivePiece): ClearedLines | null {
   if (collides(before.board, piece)) return null;
   const board = lockPiece(before.board, piece);
   const rows = board.flatMap((row, y) => (row.every((cell) => cell !== 0) ? [y] : []));

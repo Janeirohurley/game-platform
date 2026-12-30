@@ -63,6 +63,7 @@ export function LcdMatrix({
       <div
         role="img"
         aria-label={`Plateau de Tetris : ${game.lines} lignes, score ${game.score}`}
+        data-plateau
         className={`${styles.matrix} ${over ? styles.over : ""}`}
       >
         {matrix.map((row, y) => (
@@ -83,6 +84,11 @@ export function LcdMatrix({
           </div>
         ))}
       </div>
+
+      {/* Le trait d'une pièce lâchée, une par colonne : voir use-console-effects. */}
+      {[0, 1, 2, 3].map((index) => (
+        <i key={index} aria-hidden data-trait className={styles.trait} />
+      ))}
 
       {over && (
         <div role="status" className={styles.gameOver}>
@@ -120,7 +126,7 @@ export function LcdNext({ type }: { type: PieceType }) {
   );
 
   return (
-    <div role="img" aria-label={`Prochaine pièce : ${type}`} className={styles.nextGrid}>
+    <div role="img" aria-label={`Prochaine pièce : ${type}`} data-suivante className={styles.nextGrid}>
       {cells.map((row, y) => (
         <div key={y} className={styles.nextRow}>
           {row.map((on, x) => (

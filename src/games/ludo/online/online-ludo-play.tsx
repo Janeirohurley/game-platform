@@ -9,14 +9,14 @@ import type {
   Player as BoardPlayer,
 } from "@/games/ludo/types/game";
 import { Announcement } from "@/components/game-frame/game-frame";
+import { useEndSeen } from "@/components/game-frame/mood";
 import { useAnnouncement } from "@/components/game-frame/use-announcement";
 import { OnlineFrame } from "@/components/realtime/match";
 import { useMatch } from "@/components/realtime/match/match-context";
 import { useTurnSeconds } from "@/lib/realtime/use-turn-countdown";
 import { isPaid, ofName } from "@/lib/games/paid";
 import { ordinal } from "@/lib/games/stake";
-import { playSound } from "@/lib/sounds";
-import { useSoundMute } from "@/lib/use-sound-mute";
+import { playNow, SOUNDS } from "@/lib/game-sounds";
 import type { LudoPlayerView } from "@/lib/realtime/types";
 
 import { LudoFrame } from "../components/ludo-frame";
@@ -74,7 +74,6 @@ export function OnlineLudoPlay({
   const [news, say] = useAnnouncement();
 
   const { connection, lobby } = useMatch();
-  const { muted, toggleMuted } = useSoundMute();
 
   const [card, setCard] = useState<LudoCard>(null);
   /** The player whose only move the server just played. */
@@ -243,22 +242,17 @@ export function OnlineLudoPlay({
     const offArrived = room.onMessage(
       "playerArrived",
       (message: { userId: string; name: string; place: number }) => {
-        playSound("win");
+        playNow(message.userId === viewerUserId ? SOUNDS.match : SOUNDS.home(4));
         say(
           `${message.userId === viewerUserId ? "Tu es" : `${message.name} est`} ${ordinal(message.place)} ! On joue pour la place suivante.`,
         );
       },
     );
 
-    const offFinished = room.onMessage("gameFinished", () =>
-      playSound("win"),
-    );
-
     return () => {
       offDice();
       offAuto();
       offArrived();
-      offFinished();
     };
   }, [room, viewerUserId, say, throwDice]);
 
@@ -323,14 +317,11 @@ export function OnlineLudoPlay({
     ),
     secondsLeft,
     secondsTotal: snapshot.turnDurationMs / 1_000 || undefined,
-    more: {
-      label: muted ? "Remettre le son" : "Couper le son",
-      onClick: toggleMuted,
-    },
     onRoll: handleRollDice,
     onMove: handlePieceIndexSelect,
   });
 
+  const seen = useEndSeen(snapshot.phase === "finished" && !show.busy);
   const winnerView = gameState.players.find(
     ({ id }) => id === snapshot.winnerUserId,
   );
@@ -377,7 +368,10 @@ export function OnlineLudoPlay({
                   {!isPaid(lobby.stake) && view.standings}
                 </>
               ),
-              wait: show.busy,
+              wait: !seen,
+              mood: view.endMood(
+                !viewer || winner?.userId === viewerUserId ? "won" : "lost",
+              ),
             }
           : null
       }

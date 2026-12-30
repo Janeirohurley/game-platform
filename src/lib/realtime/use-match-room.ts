@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useRoom, type JoinMode, type RoomStatus } from "./use-room";
 import type { JoinRequestStatus, LobbySnapshot } from "./types";
+import { newId } from "@/lib/new-id";
 
 /**
  * The viewer's role in the room, as decided by the SERVER state.
@@ -301,8 +302,8 @@ export function useMatchRoom(options: UseMatchRoomOptions): MatchController {
       joinRequestStatus,
     );
     const requestId = terminal
-      ? crypto.randomUUID()
-      : requestIdRef.current ?? crypto.randomUUID();
+      ? newId()
+      : requestIdRef.current ?? newId();
     requestIdRef.current = requestId;
     if (typeof window !== "undefined" && joinedRoomId) {
       window.sessionStorage.setItem(

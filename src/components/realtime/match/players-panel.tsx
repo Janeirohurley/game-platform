@@ -24,6 +24,8 @@ export interface PanelPlayer extends FramePlayer {
   micText: string;
   /** Host only: cuts or gives back the micro of this player. */
   onMute?: () => void;
+  /** Another person, seen by someone with an account. */
+  onReport?: () => void;
 }
 
 /** Everyone at the table, with their micro. */
@@ -47,11 +49,11 @@ export function PlayersPanel({
           {players.map((player) => {
             const Icon = player.micMuted === false ? Mic : MicOff;
             return (
-              <li key={player.id} className="flex items-center gap-2.5">
+              <li key={player.id} className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[#33207a]">
                   <Pawn color={player.color} className="h-[78%]" />
                 </span>
-                <p className="min-w-0 flex-1 leading-tight">
+                <p className="min-w-0 flex-1 basis-24 leading-tight">
                   <span className="block truncate font-bold">
                     {player.name}
                     {player.host && (
@@ -62,21 +64,33 @@ export function PlayersPanel({
                     {player.micText}
                   </span>
                 </p>
-                {player.onMute && (
-                  <button
-                    type="button"
-                    onClick={player.onMute}
-                    aria-label={
-                      player.micMuted
-                        ? `Rendre son micro à ${player.name}`
-                        : `Couper le micro de ${player.name}`
-                    }
-                    className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-[#d8d2e6] bg-white px-2.5 text-sm font-semibold outline-[#5b3fd0] hover:border-[#a79fc9] focus-visible:outline-3"
-                  >
-                    <Icon aria-hidden strokeWidth={2.4} className="size-4" />
-                    {player.micMuted ? "Rendre" : "Couper"}
-                  </button>
-                )}
+                <span className="ml-auto flex shrink-0 gap-2 empty:hidden">
+                  {player.onMute && (
+                    <button
+                      type="button"
+                      onClick={player.onMute}
+                      aria-label={
+                        player.micMuted
+                          ? `Rendre son micro à ${player.name}`
+                          : `Couper le micro de ${player.name}`
+                      }
+                      className="flex min-h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-[#d8d2e6] bg-white px-2.5 text-sm font-semibold outline-[#5b3fd0] hover:border-[#a79fc9] focus-visible:outline-3"
+                    >
+                      <Icon aria-hidden strokeWidth={2.4} className="size-4" />
+                      {player.micMuted ? "Rendre" : "Couper"}
+                    </button>
+                  )}
+                  {player.onReport && (
+                    <button
+                      type="button"
+                      onClick={player.onReport}
+                      aria-label={`Signaler ${player.name}`}
+                      className="min-h-11 cursor-pointer rounded-xl px-1.5 text-sm font-semibold text-[#5b3fd0] outline-[#5b3fd0] hover:underline focus-visible:outline-3"
+                    >
+                      Signaler
+                    </button>
+                  )}
+                </span>
               </li>
             );
           })}

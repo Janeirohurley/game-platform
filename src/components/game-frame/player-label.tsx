@@ -7,6 +7,8 @@ import { cn } from "cn";
 export interface FramePlayer {
   id: string;
   name: string;
+  /** The person in front of this screen. */
+  me?: boolean;
   /** One short line under the name: colour, pieces, place… */
   info?: ReactNode;
   color: string;

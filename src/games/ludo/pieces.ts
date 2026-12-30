@@ -96,6 +96,8 @@ export const positionsOf = (players: readonly Player[]): Positions =>
 export interface Walk {
   player: string;
   piece: string;
+  /** -1: its base. */
+  from: number;
   /** The cells still to step on. */
   path: number[];
   /** Pawns that go back once it has arrived. */
@@ -128,6 +130,7 @@ export function walkBetween(
       walk = {
         player: player.id,
         piece: id,
+        from,
         path: Array.from({ length: steps }, (_, step) => from + step + 1),
         taken,
         six: from === -1 || steps === 6,

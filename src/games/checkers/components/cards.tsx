@@ -2,13 +2,14 @@
 
 import type { ReactNode } from "react";
 
+import type { EndMood } from "@/components/game-frame/mood";
 import { END_IMAGE } from "@/components/game-frame/wooden-frame";
 
 import { countPieces, opponentOf } from "../engine/board";
 import type { Board, Color } from "../engine/types";
 import { endText, SIDES, type CheckersEnd } from "../labels";
 import styles from "./checkers.module.css";
-import { PieceImage } from "./wooden-board";
+import { PieceImage, pieceImage } from "./wooden-board";
 
 /** What the engine does, no more: it changes with the engine. */
 export const RULES = [
@@ -54,7 +55,7 @@ export function endCard(
     /** The side of the reader; null for a spectator, or on one device. */
     viewer?: Color | null;
   },
-): { title: string; text: ReactNode; image?: ReactNode } {
+): { title: string; text: ReactNode; image?: ReactNode; mood: EndMood } {
   const { title, text } = endText(end, names, viewer);
   const lost = (side: Color) => 12 - countPieces(board, side);
   const figures: [string, string | number][] = viewer
@@ -70,6 +71,10 @@ export function endCard(
 
   return {
     title,
+    mood: {
+      result: !end.winner ? "draw" : !viewer || viewer === end.winner ? "won" : "lost",
+      images: end.winner ? [pieceImage(end.winner)] : [],
+    },
     image: end.winner && (
       <PieceImage color={end.winner} kind="king" className={END_IMAGE} />
     ),

@@ -86,6 +86,38 @@
 .quitter span {
   display: none;
 }
+/* The round, next to the title */
+.manche {
+  flex: none;
+  margin-right: auto;
+  padding: 5px 12px;
+  border-radius: 13px;
+  background: #ffffff1f;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.haut:has(.manche) .titre {
+  flex: 0 1 auto;
+}
+/* On a phone, the pot needs the whole line: the round goes under it. */
+@media (max-width: 639px), (max-width: 1023px) and (min-height: 501px) {
+  .haut:has(.pot):has(.manche) {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .haut:has(.pot) .manche {
+    order: 1;
+    margin: 0 auto;
+  }
+  /* A full line before the round, so it never sits next to a button. */
+  .haut:has(.pot):has(.manche)::after {
+    content: "";
+    flex-basis: 100%;
+    height: 0;
+    margin-top: -8px;
+  }
+}
 /* The pot, in the place of the title */
 .pot {
   display: flex;
@@ -350,6 +382,14 @@
   .quitter span {
     display: inline;
   }
+  .haut:has(.manche) .quitter {
+    margin-right: 0;
+  }
+  .manche {
+    padding: 8px 16px;
+    border-radius: 16px;
+    font-size: 15px;
+  }
   .haut .titre {
     position: absolute;
     width: 1px;
@@ -404,3 +444,23 @@
   }
 }
 
+/* The canvas of the effects: over everything, and it never takes a touch */
+.effets,
+.effets[popover] {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+.effets::backdrop {
+  display: none;
+}

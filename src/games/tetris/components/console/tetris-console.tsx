@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { cn } from "cn";
 
@@ -13,6 +13,7 @@ import { MusicIcon, PauseIcon } from "./lcd-icons";
 import { LcdMatrix, LcdNext } from "./lcd-matrix";
 import { LcdNumber } from "./lcd-number";
 import styles from "./tetris-console.module.css";
+import { useConsoleEffects } from "./use-console-effects";
 
 interface TetrisConsoleProps {
   game: TetrisState;
@@ -47,26 +48,29 @@ export function TetrisConsole({
 }: TetrisConsoleProps) {
   const { flash, gain } = useClearedLines(game, who);
 
+  const screen = useRef<HTMLDivElement>(null);
+  const { high, still } = useConsoleEffects(screen, { game, who, flash, audible: solo !== undefined });
+
   return (
     <div
       ref={fitConsole}
       className={cn(styles.app, dropped && styles.drop, leftHanded && styles.gaucher)}
     >
-      <div data-ecran className={styles.rect}>
+      <div ref={screen} data-ecran className={styles.rect}>
         <ConsoleDecor />
 
-        <div className={styles.screen}>
+        <div className={cn(styles.screen, high && styles.danger, still && styles.calme)}>
           <div className={styles.panel}>
             <LcdMatrix game={game} flash={flash} />
 
             <div className={styles.state}>
-              <Counter label={gain === null ? "Score" : <b>+{gain}</b>}>
+              <Counter label={gain === null ? "Score" : <b data-gain>+{gain}</b>}>
                 <LcdNumber value={game.score} label="Score" />
               </Counter>
               <Counter label="Lignes">
                 <LcdNumber value={game.lines} label="Lignes" />
               </Counter>
-              <Counter label="Niveau">
+              <Counter label="Niveau" mark>
                 <LcdNumber value={game.level} length={1} label="Niveau" />
               </Counter>
               <div>
@@ -102,17 +106,20 @@ export function TetrisConsole({
 
 function Counter({
   label,
+  mark,
   className,
   children,
 }: {
   label: ReactNode;
+  /** Il grossit quand on change de niveau. */
+  mark?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   return (
     <div className={className}>
       <p className={styles.stateLabel}>{label}</p>
-      <div className={styles.stateValue}>{children}</div>
+      <div data-niveau={mark || undefined} className={styles.stateValue}>{children}</div>
     </div>
   );
 }

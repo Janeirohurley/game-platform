@@ -75,6 +75,13 @@ export class ChessGame {
     return this.chess.isCheck();
   }
 
+  private attackers(): string[] {
+    if (!this.isCheck()) return [];
+    const turn = this.turn();
+    const [king] = this.chess.findPiece({ type: "k", color: turn });
+    return this.chess.attackers(king, turn === "w" ? "b" : "w");
+  }
+
   isCheckmate(): boolean {
     return this.chess.isCheckmate();
   }
@@ -204,6 +211,7 @@ export class ChessGame {
       fen: this.fen(),
       turn: this.turn(),
       inCheck: this.isCheck(),
+      attackers: this.attackers(),
       isGameOver: this.isGameOver(),
       isCheckmate: this.isCheckmate(),
       isDraw: this.isDraw(),

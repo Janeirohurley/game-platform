@@ -75,12 +75,9 @@ export function StandingsList({
 
 export function StandingsCard({
   children,
-  more,
   onClose,
 }: {
   children: ReactNode;
-  /** Another button, under the yellow one. */
-  more?: { label: string; onClick: () => void };
   onClose: () => void;
 }) {
   return (
@@ -90,16 +87,9 @@ export function StandingsCard({
       title="Classement"
       onClose={onClose}
       actions={
-        <>
-          <CardButton main onClick={onClose}>
-            Continuer
-          </CardButton>
-          {more && (
-            <CardButton tone="mauve" onClick={more.onClick}>
-              {more.label}
-            </CardButton>
-          )}
-        </>
+        <CardButton main onClick={onClose}>
+          Continuer
+        </CardButton>
       }
     >
       {children}

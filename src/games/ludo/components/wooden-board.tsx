@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 
 import { giveKeysBack } from "@/components/game-frame/game-frame";
 import { ofName } from "@/lib/games/paid";
@@ -16,10 +16,11 @@ import {
   spotOf,
   turned,
   turnsFor,
-  type Positions,
   type Spot,
 } from "../pieces";
 import type { Player } from "../types/game";
+import { useLudoEffects } from "../use-ludo-effects";
+import type { LudoShow } from "../use-ludo-show";
 import { getTrack } from "../utils/positionUtils";
 import styles from "./ludo.module.css";
 
@@ -65,8 +66,7 @@ export function WoodenBoard({
   players,
   playerCount,
   ownSeat,
-  seen,
-  walking,
+  show,
   current,
   choices,
   isMe,
@@ -76,10 +76,8 @@ export function WoodenBoard({
   playerCount: number;
   /** The seat of the reader, when there is one. */
   ownSeat: number | undefined;
-  /** Where the pawns are seen, by id. */
-  seen: Positions;
-  /** The pawn on its way. */
-  walking: string | undefined;
+  /** Where the pawns are seen, and the one on its way. */
+  show: LudoShow;
   current: Player | undefined;
   choices: readonly Choice[];
   isMe: (player: Player) => boolean;
@@ -89,6 +87,10 @@ export function WoodenBoard({
   const turns = turnsFor(ownSeat, playerCount);
   const angle = angleOf(turns, playerCount);
   const arms = cornersOf(playerCount).length;
+  const { seen } = show;
+  const walking = show.walk?.piece;
+  const root = useRef<HTMLDivElement>(null);
+  useLudoEffects(root, { show, players, playerCount, angle });
   const cellOf = ({ x, z }: Spot) => `${x.toFixed(2)},${z.toFixed(2)}`;
 
   const pawns = players.flatMap((player) =>
@@ -122,7 +124,7 @@ export function WoodenBoard({
   const picture = `/ludo/plateau-${playerCount}.webp`;
 
   return (
-    <div role="group" aria-label="Plateau de Ludo" className={styles.plateau}>
+    <div ref={root} role="group" aria-label="Plateau de Ludo" className={styles.plateau}>
       {/* eslint-disable-next-line @next/next/no-img-element -- already at its size */}
       <img
         src={picture}
@@ -163,6 +165,7 @@ export function WoodenBoard({
           <button
             key={id}
             type="button"
+            data-pion={id}
             disabled={!choice}
             style={place(spot, shift)}
             onClick={(event) => {

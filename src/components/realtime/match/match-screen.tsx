@@ -23,6 +23,7 @@ import { isPaid, money, refusalText } from "@/lib/games/paid";
 import { termsOf } from "@/lib/games/stake";
 import type { MatchRole } from "@/lib/realtime/use-match-room";
 import { playSound } from "@/lib/sounds";
+import { newId } from "@/lib/new-id";
 
 import {
   MatchContext,
@@ -633,8 +634,8 @@ export function MatchScreen({
       joinRequestStatus,
     );
     const requestId = terminal
-      ? crypto.randomUUID()
-      : joinRequestId.current ?? crypto.randomUUID();
+      ? newId()
+      : joinRequestId.current ?? newId();
     joinRequestId.current = requestId;
     window.sessionStorage.setItem(
       `game-arena:join-request:${room.roomId}:${viewerUserId}`,

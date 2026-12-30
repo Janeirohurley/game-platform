@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import { playSound } from "@/lib/sounds";
-
 import { encodeBoard } from "./engine/board";
 import type { Board, Color } from "./engine/types";
 import { follow, track, type TrackedPiece, type Walk } from "./pieces";
@@ -67,7 +65,6 @@ export function useCheckersPieces(
 
   useEffect(() => {
     if (!walk) return;
-    playSound(walk.taken.length > 0 ? "capture" : "pieceMove");
     const timer = window.setTimeout(
       () =>
         setShown((old) => {
@@ -120,7 +117,7 @@ export function useCheckersPieces(
     // Always in the same order: a moved element would jump, not glide.
     pieces: [...pieces, ...(walk?.taken ?? [])].sort((a, b) => a.id - b.id),
     lifted: from === null ? null : (shown.pieces.find(({ square }) => square === from)?.id ?? null),
-    walking: walk !== null,
+    walk,
     crowned,
   };
 }

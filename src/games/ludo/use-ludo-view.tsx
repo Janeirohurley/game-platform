@@ -4,6 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 
 import type { FrameAction } from "@/components/game-frame/game-frame";
 import { isPageKey } from "@/components/game-frame/keys";
+import type { EndMood } from "@/components/game-frame/mood";
 import { END_IMAGE, RulesCard, RulesIcon } from "@/components/game-frame/wooden-frame";
 
 import { RULES, StandingsCard, StandingsIcon, StandingsList } from "./components/cards";
@@ -11,10 +12,11 @@ import { TurnPanel } from "./components/turn-panel";
 import { PawnImage, WoodenBoard } from "./components/wooden-board";
 import { themeFor } from "./data/boardTheme";
 import { LUDO_PALETTE } from "./data/track";
-import { turnMessage, type Who } from "./labels";
+import { pawnImage, turnMessage, type Who } from "./labels";
 import { choicesOf } from "./moves";
 import { standingsOf } from "./standings";
 import type { Player } from "./types/game";
+import { PAWN_LIGHTS } from "./use-ludo-effects";
 import type { LudoShow } from "./use-ludo-show";
 import { getTrack } from "./utils/positionUtils";
 
@@ -41,7 +43,6 @@ export function useLudoView({
   places,
   secondsLeft,
   secondsTotal,
-  more,
   onRoll,
   onMove,
   onDigit,
@@ -69,8 +70,6 @@ export function useLudoView({
   places?: Record<string, number>;
   secondsLeft: number | null;
   secondsTotal?: number;
-  /** Another button in the window of the standings. */
-  more?: { label: string; onClick: () => void };
   onRoll: () => void;
   onMove: (pieceIndex: number) => void;
   /** A digit while no roll waits (local game). */
@@ -121,6 +120,8 @@ export function useLudoView({
           nothing: roll?.nothing ?? false,
           forced: walk !== null && forced === walk.player,
           moving: walk !== null,
+          // Its first cell, before the step and after it.
+          leaving: walk !== null && (walk.path[0] ?? show.seen[walk.piece]) === 0,
           news:
             last && last.player === speaker.id
               ? {
@@ -221,7 +222,7 @@ export function useLudoView({
           onClose={close}
         />
       ) : card === "standings" ? (
-        <StandingsCard more={more} onClose={close}>
+        <StandingsCard onClose={close}>
           {list}
         </StandingsCard>
       ) : null,
@@ -233,13 +234,17 @@ export function useLudoView({
       { label: "Classement", icon: StandingsIcon, onClick: () => onCard("standings") },
       { label: "Les règles", icon: RulesIcon, onClick: () => onCard("rules") },
     ] satisfies FrameAction[],
+    endMood: (result: EndMood["result"]): EndMood => ({
+      result,
+      images: LUDO_PALETTE.map(pawnImage),
+      colors: Object.values(PAWN_LIGHTS),
+    }),
     board: (
       <WoodenBoard
         players={phase === "setup" ? [] : players}
         playerCount={playerCount}
         ownSeat={own && LUDO_PALETTE.indexOf(own.color)}
-        seen={show.seen}
-        walking={walk?.piece}
+        show={show}
         current={current}
         choices={choices}
         isMe={isMe}

@@ -1,10 +1,12 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 
 import { FreeAreaContext, useMeasuredArea } from "@/components/game-frame/free-area";
 import type { FramePlayer, GameFrameProps } from "@/components/game-frame/game-frame";
 import { Portrait, VOICE, WoodenFrame } from "@/components/game-frame/wooden-frame";
+import { pop } from "@/lib/game-effects";
+import { playNow, SOUNDS } from "@/lib/game-sounds";
 import { cn } from "cn";
 
 import { paddleImage } from "../labels";
@@ -13,11 +15,13 @@ import styles from "./rally.module.css";
 /** What the game adds to its frame: the points of the near and far sides… */
 export const RallyBoard = createContext<{
   scores: readonly [number, number];
-  /** …the rally, or the longest one… */
-  line: string | null;
+  /** …the hits of the rally under way… */
+  rally: number;
+  /** …the longest one, once the match has begun… */
+  best: number | null;
   /** …and the round button on the left. */
   leftHanded: boolean;
-}>({ scores: [0, 0], line: null, leftHanded: false });
+}>({ scores: [0, 0], rally: 0, best: null, leftHanded: false });
 
 /**
  * The screen around the ping-pong hall, given to `LocalFrame` and
@@ -33,10 +37,25 @@ export function RallyFrame({
   children,
   ...frame
 }: GameFrameProps) {
-  const { scores, line, leftHanded } = useContext(RallyBoard);
+  const { scores, rally, best, leftHanded } = useContext(RallyBoard);
+  const line = useRef<HTMLParagraphElement>(null);
   const [area, measure] = useMeasuredArea();
   const me = players.find(({ near }) => near);
   const other = players.find(({ near }) => !near);
+
+  // Ten, twenty, thirty hits: the line grows.
+  useEffect(() => {
+    if (rally === 0 || rally % 10 !== 0) return;
+    pop(line.current, 1.25, 320);
+    playNow(SOUNDS.streak(Math.min(6, rally / 10)), 60);
+  }, [rally]);
+
+  const record = useRef(best ?? 0);
+  useEffect(() => {
+    if (rally > 0 || best === null) return;
+    if (best > record.current) pop(line.current, 1.2, 360, 260);
+    record.current = best;
+  }, [rally, best]);
 
   return (
     <WoodenFrame {...frame} className={cn(styles.jeu, leftHanded && styles.gaucher)}>
@@ -47,7 +66,11 @@ export function RallyFrame({
       </div>
       <div className={styles.ligne}>
         {pot && <div className={styles.pot}>{pot}</div>}
-        {line && <p className={styles.echange}>{line}</p>}
+        {best !== null && (
+          <p ref={line} className={styles.echange}>
+            {rally > 0 ? `Échange ${rally}` : `Record ${best}`}
+          </p>
+        )}
       </div>
       {bar && <div className={cn(VOICE, styles.voix)}>{bar}</div>}
       <div ref={measure} className={styles.libre}>
@@ -83,7 +106,7 @@ function Side({
         <b title={player?.name}>{player ? player.name : free ? "Place libre" : "Place vide"}</b>
         {player && <small>{player.away ? "Sa place est gardée" : player.info}</small>}
       </span>
-      <span className={styles.points}>{points}</span>
+      <span data-points={which} className={styles.points}>{points}</span>
     </div>
   );
 }

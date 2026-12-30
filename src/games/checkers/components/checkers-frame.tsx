@@ -1,6 +1,7 @@
 "use client";
 
 import type { FramePlayer, GameFrameProps } from "@/components/game-frame/game-frame";
+import { TurnClock } from "@/components/game-frame/mood";
 import { Portrait, spoken, WoodenFrame } from "@/components/game-frame/wooden-frame";
 import { cn } from "cn";
 
@@ -103,13 +104,7 @@ function PlayerCard({ player }: { player: FramePlayer }) {
         <small>{message?.text}</small>
       </span>
       {timed && (
-        <span
-          role="timer"
-          aria-label={`${secondsLeft} secondes`}
-          className={styles.chrono}
-        >
-          {secondsLeft}
-        </span>
+        <TurnClock seconds={secondsLeft} mine={player.me} className={styles.chrono} />
       )}
     </section>
   );

@@ -10,6 +10,7 @@ import { useLocalLaunch } from "@/lib/games/launch";
 
 import { ChessFrame } from "../components/chess-frame";
 import {
+  endMood,
   FlipIcon,
   HowToPlay,
   PromotionCard,
@@ -74,6 +75,7 @@ function ChessTable({ mode, level }: { mode: ChessMode; level: ChessLevel }) {
                       : "L’ordinateur gagne",
                 text: END_REASONS[snapshot.endReason ?? "draw"],
                 image: winnerImage(snapshot.winner),
+                mood: endMood(snapshot.winner, mine),
               }
             : null
         }

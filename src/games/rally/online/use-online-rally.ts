@@ -148,7 +148,9 @@ export function useOnlineRally(
       own = me ? (me.side === 1 ? 1 : 0) : null;
       if (matchState === "playing" && view.current.state !== "playing") {
         places = [];
-        effects.serve();
+        // Come back in the middle of a rally: nobody has just served.
+        const served = view.current.state === "ready";
+        effects.serve(served ? (state.server === 1 ? 1 : 0) : undefined);
         setLastPoint(null);
       }
       view.current.state = matchState;
@@ -175,7 +177,7 @@ export function useOnlineRally(
     room.onStateChange(read);
 
     const stops = [
-      room.onMessage("rallyPoint", (message: { side?: number; reason?: string }) => {
+      room.onMessage("rallyPoint", (message: { side?: number; reason?: string; matchOver?: boolean }) => {
         if (typeof message?.side !== "number") return;
         const side = message.side === 1 ? 1 : 0;
         const reason = message.reason ?? "";
@@ -187,11 +189,17 @@ export function useOnlineRally(
           side,
           reason,
           own === 1 ? -1 : 1,
+          message.matchOver === true,
         );
       }),
       room.onMessage("rallyHit", (message: { side?: number; powered?: boolean }) =>
-        effects.hit(own !== null && message?.side === own, message?.powered === true),
+        effects.hit(
+          own !== null && message?.side === own,
+          message?.side === 1 ? 1 : 0,
+          message?.powered === true,
+        ),
       ),
+      room.onMessage("rallyNet", () => effects.net()),
       room.onMessage("rallyBounce", (message: { x?: number; z?: number }) => {
         if (typeof message?.x !== "number" || typeof message.z !== "number") return;
         effects.bounce({ x: message.x, y: TABLE.top, z: message.z });

@@ -44,6 +44,8 @@ export interface ChessSnapshot {
   fen: string;
   turn: ChessColor;
   inCheck: boolean;
+  /** The pieces that attack the king in check. */
+  attackers: string[];
   isGameOver: boolean;
   isCheckmate: boolean;
   isDraw: boolean;

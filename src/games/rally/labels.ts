@@ -22,3 +22,6 @@ export function pointReason(reason: string): string {
   const text = POINT_REASONS[reason] ?? reason;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** It falls with the confetti. */
+export const BALL = ["/rally/balle.webp"];

@@ -1,12 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 import { useFreeArea } from "@/components/game-frame/free-area";
+import {
+  animate,
+  CREAM,
+  Effects as Lights,
+  effects as screen,
+  effectsOn,
+  GOLD,
+  pop,
+  spotOn,
+} from "@/lib/game-effects";
+import { playNow, SOUNDS } from "@/lib/game-sounds";
 import { cn } from "cn";
 
 import { frameCourt, project, tableOutline } from "../court";
-import type { Effects } from "../effects";
+import type { Effects, Moment } from "../effects";
 import { PADDLE_RANGE, TABLE, clamp } from "../engine/constants";
 import type { MatchState } from "../engine/types";
 import { fallOpacity, layerOf, type Spot } from "../fall";
@@ -37,6 +48,8 @@ const PADDLE = { width: 1.275, height: 1.7, drop: 0.26 };
 const BALL_SCALE = { haut: 1.7, large: 1.45 };
 const BALL_MIN_PX = 15;
 const SHADOW_MIN_PX = 9;
+/** How much a paddle grows when it hits, and for how long. */
+const GROWTH = { soft: { size: 0.05, ms: 120 }, hard: { size: 0.1, ms: 150 } };
 const TRAIL = [0, 1, 2, 3, 4];
 
 interface Size {
@@ -94,6 +107,11 @@ export function RallyCourt({
     };
   }, [view]);
 
+  const lights = useRef<HTMLCanvasElement>(null);
+  // Under the ball: during a rally nothing is ever drawn over it.
+  const [under] = useState(() => new Lights(90));
+  useEffect(() => (lights.current ? under.start(lights.current) : undefined), [under]);
+
   const hall = useRef<HTMLImageElement>(null);
   const table = useRef<HTMLImageElement>(null);
   const net = useRef<HTMLImageElement>(null);
@@ -116,6 +134,13 @@ export function RallyCourt({
     let frame = 0;
     let previous = performance.now();
     let rise = 0;
+    // The paddles are placed by `transform`: they grow there too.
+    const grown = { near: { from: 0, ...GROWTH.soft }, far: { from: 0, ...GROWTH.soft } };
+    const growth = ({ from, size, ms }: (typeof grown)["near"], now: number) => {
+      const k = (now - from) / ms;
+      if (k >= 1) return 1;
+      return 1 + size * Math.max(0, k < 0.35 ? k / 0.35 : (1 - k) / 0.65);
+    };
 
     const at = ({ x, y, z }: Spot) => {
       const p = project(camera, x, y, z);
@@ -160,11 +185,12 @@ export function RallyCourt({
         if (current) current.style.transform = rise ? `translateY(${rise.toFixed(1)}px)` : "";
       }
 
-      for (const [ref, paddle, z, base] of [
-        [near, mine, TABLE.paddleZ, sizes.near],
-        [far, theirs, -TABLE.paddleZ, sizes.far],
+      for (const [ref, paddle, z, base, grow] of [
+        [near, mine, TABLE.paddleZ, sizes.near, grown.near],
+        [far, theirs, -TABLE.paddleZ, sizes.far, grown.far],
       ] as const) {
         if (!ref.current) continue;
+        const factor = growth(grow, now);
         place(
           ref.current,
           base,
@@ -173,8 +199,8 @@ export function RallyCourt({
             y: paddle.y - PADDLE.drop * camera.cos,
             z: z + PADDLE.drop * camera.sin,
           },
-          PADDLE.width,
-          PADDLE.height,
+          PADDLE.width * factor,
+          PADDLE.height * factor,
           { turn: clamp(paddle.vx * flip * 0.06, -0.5, 0.5) },
         );
       }
@@ -260,9 +286,61 @@ export function RallyCourt({
       }
     };
 
+    const isNear = (side: number) => (side === 0) === (flip === 1);
+
+    const hit = ({ side, powered }: Extract<Moment, { type: "hit" }>) => {
+      const which = isNear(side) ? "near" : "far";
+      playNow(SOUNDS.paddle(powered, which === "near"));
+      if (!lights.current || !effectsOn()) return;
+      const { left, top } = lights.current.getBoundingClientRect();
+      const p = at(mirrored(read().ball));
+      const x = left + p.x;
+      const y = top + p.y;
+      const r = p.k * 0.42;
+      grown[which] = { from: performance.now(), ...(powered ? GROWTH.hard : GROWTH.soft) };
+      if (!powered) return under.ring(x, y, r, r, "#ffffff", 220);
+      under.ring(x, y, r * 1.25, r * 1.25, "#ff4a2e", 300);
+      under.burst(x, y, r * 1.15, 8, ["#ff6a4f", "#ffb03a"]);
+    };
+
+    const stop = effects.listen((moment) => {
+      switch (moment.type) {
+        case "hit":
+          return hit(moment);
+        case "bounce":
+          return playNow(SOUNDS.table(moment.z * flip > 0));
+        case "net":
+          playNow(SOUNDS.net);
+          return animate(
+            net.current,
+            ["0 0", "0 3px", "0 -2px", "0 1px", "0 0"].map((translate) => ({ translate })),
+            300,
+          );
+        case "point": {
+          const won = isNear(moment.side);
+          const points = document.querySelector(`[data-points="${won ? "near" : "far"}"]`);
+          pop(points, 1.5, 420);
+          if (!moment.matchOver) playNow(won ? SOUNDS.point : SOUNDS.pointLost, 160);
+          if (won && points) {
+            const { x, y } = spotOn(points);
+            screen.sparks(x, y, 30, 12, [GOLD, CREAM, "#ff6a4f"]);
+            screen.ring(x, y, 24, 24);
+          }
+          return;
+        }
+        case "fallen": {
+          const strength = Math.max(0.15, 0.9 - moment.count * 0.22);
+          playNow(moment.table ? SOUNDS.table(true, strength) : SOUNDS.floor(strength));
+        }
+      }
+    });
+
     draw(previous);
-    return () => cancelAnimationFrame(frame);
-  }, [view, sizes, effects, read, flip, cursor]);
+    return () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
+  }, [view, sizes, effects, read, flip, cursor, under]);
 
   const picture = (): CSSProperties | undefined =>
     view
@@ -282,6 +360,7 @@ export function RallyCourt({
   return (
     <>
       <div ref={court} aria-hidden className={styles.salle}>
+        <canvas ref={lights} />
         {view && sizes && (
           // Already at their size, and moved by hand.
           /* eslint-disable @next/next/no-img-element */

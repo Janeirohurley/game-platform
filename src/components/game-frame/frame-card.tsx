@@ -10,6 +10,8 @@ const CARD =
   "rounded-[24px] bg-[#fffdf7] p-6 shadow-[0_18px_44px_#14102b80]";
 
 /**
+ * `data-end` marks the card and its picture: the confetti fall behind them.
+ *
  * The white card shown above a game: pause, end, questions. The browser keeps
  * the focus inside. Escape calls `onClose`, or does nothing without it.
  */
@@ -46,7 +48,9 @@ export function FrameCard({
   const content = (
     <>
       {image && (
-        <div className="mx-auto -mt-[92px] mb-3 w-fit lg:-mt-[112px]">{image}</div>
+        <div data-end className="mx-auto -mt-[92px] mb-3 w-fit lg:-mt-[112px]">
+          {image}
+        </div>
       )}
       <h2
         id={titleId}
@@ -64,6 +68,7 @@ export function FrameCard({
   return (
     <dialog
       ref={dialog}
+      data-end={image ? undefined : true}
       tabIndex={-1}
       aria-labelledby={titleId}
       onCancel={(event) => event.preventDefault()}
@@ -83,7 +88,9 @@ export function FrameCard({
         image && "p-0 pt-[72px] lg:p-0 lg:pt-[88px]",
       )}
     >
-      {image ? <div className={cn(CARD, "shadow-none lg:px-9")}>{content}</div> : content}
+      {image ? <div data-end className={cn(CARD, "shadow-none lg:px-9")}>
+          {content}
+        </div> : content}
     </dialog>
   );
 }

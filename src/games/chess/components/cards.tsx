@@ -1,10 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { createLucideIcon } from "lucide-react";
 
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
-import { CARD_SIZE, END_IMAGE, RulesCard } from "@/components/game-frame/wooden-frame";
+import type { EndMood } from "@/components/game-frame/mood";
+import { END_IMAGE, RulesCard } from "@/components/game-frame/wooden-frame";
 
 import {
   otherSide,
@@ -94,27 +94,14 @@ export function PromotionCard({
   );
 }
 
-/** Online there is no pause: the view is chosen here. */
-export function ViewCard({ children, onClose }: { children: ReactNode; onClose: () => void }) {
-  return (
-    <FrameCard
-      key="view"
-      className={CARD_SIZE}
-      title="Réglages"
-      onClose={onClose}
-      actions={
-        <CardButton main onClick={onClose}>
-          Revenir au jeu
-        </CardButton>
-      }
-    >
-      {children}
-    </FrameCard>
-  );
-}
-
 export const winnerImage = (winner: ChessColor | null) =>
   winner && <PieceImage color={winner} type="k" className={END_IMAGE} />;
+
+/** `reader`: the side of who reads; null when nobody can lose here. */
+export const endMood = (winner: ChessColor | null, reader: ChessColor | null): EndMood => ({
+  result: !winner ? "draw" : reader === null || winner === reader ? "won" : "lost",
+  images: winner ? [..."qnpk"].map((type) => smallImage(winner, type)) : [],
+});
 
 /** The pieces a side has taken, next to its card. */
 export function Taken({ side, snapshot }: { side: ChessColor; snapshot: ChessSnapshot }) {
@@ -127,6 +114,7 @@ export function Taken({ side, snapshot }: { side: ChessColor; snapshot: ChessSna
           ? `${SIDES[side].name} : a pris ${names}`
           : "Aucune pièce prise"
       }
+      data-pris={side}
       className={styles.pris}
     >
       {types.map((type, index) => (

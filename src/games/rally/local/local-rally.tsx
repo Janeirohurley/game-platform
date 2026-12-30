@@ -12,7 +12,7 @@ import { Commands, useLeftHand, useMouseScreen } from "../components/commands";
 import { RallyCourt, type Notice } from "../components/rally-court";
 import { RallyBoard, RallyFrame } from "../components/rally-frame";
 import type { Difficulty } from "../engine/types";
-import { pointReason, RALLY_COLORS } from "../labels";
+import { BALL, pointReason, RALLY_COLORS } from "../labels";
 import { useControls } from "../use-controls";
 import { useRallyLoop } from "./use-rally-loop";
 
@@ -99,10 +99,8 @@ export function LocalRally() {
     <RallyBoard
       value={{
         scores: hud.scores,
-        line:
-          hud.state === "playing" && hud.rally > 0
-            ? `Échange ${hud.rally}`
-            : `Record ${hud.best}`,
+        rally: hud.state === "playing" ? hud.rally : 0,
+        best: hud.best,
         leftHanded,
       }}
     >
@@ -126,6 +124,7 @@ export function LocalRally() {
                 title: hud.winner === 0 ? "Bien joué !" : "L’ordinateur gagne",
                 text: <EndText scores={hud.scores} best={hud.best} />,
                 image: endImage(hud.winner === 0),
+                mood: { result: hud.winner === 0 ? "won" : "lost", images: BALL },
               }
             : null
         }

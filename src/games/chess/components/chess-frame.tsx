@@ -5,6 +5,7 @@ import { useContext, type ReactNode } from "react";
 import { FreeAreaContext, useMeasuredArea } from "@/components/game-frame/free-area";
 import type { FramePlayer, GameFrameProps } from "@/components/game-frame/game-frame";
 import { useDesk } from "@/components/game-frame/use-desk";
+import { TurnClock } from "@/components/game-frame/mood";
 import {
   foldActions,
   Portrait,
@@ -132,13 +133,7 @@ function PlayerCard({ player }: { player: FramePlayer }) {
         <small>{message?.text}</small>
       </span>
       {timed && (
-        <span
-          role="timer"
-          aria-label={`${secondsLeft} secondes`}
-          className={styles.chrono}
-        >
-          {secondsLeft}
-        </span>
+        <TurnClock seconds={secondsLeft} mine={player.me} className={styles.chrono} />
       )}
     </section>
   );

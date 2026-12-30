@@ -7,6 +7,7 @@ import { isPageKey } from "@/components/game-frame/keys";
 import { LocalFrame } from "@/components/game-frame/local-frame";
 import { RulesIcon } from "@/components/game-frame/wooden-frame";
 import { whole } from "@/lib/games/paid";
+import { useSoundMute } from "@/lib/use-sound-mute";
 
 import { EndText, HowToPlay, PauseCard, RestartCard } from "../components/cards";
 import type {
@@ -15,7 +16,7 @@ import type {
   ConsolePressed,
 } from "../components/console/console-keys";
 import { TetrisConsole } from "../components/console/tetris-console";
-import { useLeftHand } from "../components/screen";
+import { CONFETTI, useLeftHand } from "../components/screen";
 import { TetrisFrame } from "../components/tetris-frame";
 import type { TetrisInput } from "../engine";
 import { useTetrisLoop } from "./use-tetris-loop";
@@ -56,7 +57,8 @@ const END_WAIT_MS = 1_500;
 export function TetrisSession() {
   const { game, paused, best, started, send, restart, togglePause } =
     useTetrisLoop();
-  const [soundOn, setSoundOn] = useState(true);
+  const { muted, setMuted } = useSoundMute();
+  const soundOn = !muted;
   const [pressed, setPressed] = useState<ConsolePressed>({});
   const [dropped, setDropped] = useState(false);
   const play = useTetrisSound(soundOn);
@@ -139,14 +141,14 @@ export function TetrisSession() {
         setQuestion(null);
         switchPause();
       }
-      if (key === "music") setSoundOn((on) => !on);
+      if (key === "music") setMuted(soundOn);
       if (key === "reset") {
         // Tout près de Pause : on demande, sauf quand il n'y a rien à perdre.
         if (game.status === "over") begin();
         else ask("restart");
       }
     },
-    [send, play, switchPause, game.status, begin, ask],
+    [send, play, switchPause, setMuted, soundOn, game.status, begin, ask],
   );
 
   const handleKey = useCallback(
@@ -246,6 +248,7 @@ export function TetrisSession() {
           ? {
               title: game.score > best ? "Nouveau record !" : "Partie terminée",
               text: <EndText score={game.score} lines={game.lines} best={record} />,
+              mood: game.score > best ? { result: "won", colors: CONFETTI } : undefined,
             }
           : null
       }
@@ -257,8 +260,6 @@ export function TetrisSession() {
         ) : (
           paused && (
             <PauseCard
-              soundOn={soundOn}
-              onSound={() => act("music")}
               onResume={resume}
               onRestart={() => act("reset")}
             />

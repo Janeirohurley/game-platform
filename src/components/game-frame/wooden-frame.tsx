@@ -16,6 +16,7 @@ import {
   type FramePlayer,
   type GameFrameProps,
 } from "./game-frame";
+import { EffectsCanvas } from "./mood";
 import styles from "./wooden-frame.module.css";
 
 /** The button that opens `RulesCard`. */
@@ -60,6 +61,7 @@ export function foldActions(actions: FrameAction[], kept: number): FrameAction[]
  */
 export function WoodenFrame({
   title,
+  badge,
   actions,
   pot,
   status,
@@ -73,7 +75,12 @@ export function WoodenFrame({
 }: Pick<
   GameFrameProps,
   "title" | "actions" | "pot" | "bottom" | "bar" | "left" | "right" | "onQuit" | "children"
-> & { status?: string; className?: string }) {
+> & {
+  /** A few words next to the title: the round. */
+  badge?: string;
+  status?: string;
+  className?: string;
+}) {
   return (
     <main
       lang="fr"
@@ -94,6 +101,7 @@ export function WoodenFrame({
           <span>Quitter</span>
         </button>
         <h1 className={pot ? "sr-only" : styles.titre}>{title}</h1>
+        {badge && <p className={styles.manche}>{badge}</p>}
         {pot && <div className={styles.pot}>{pot}</div>}
         {actions.map((action) => (
           <span
@@ -116,6 +124,7 @@ export function WoodenFrame({
       </p>
       {bottom && <footer className={styles.bas}>{bottom}</footer>}
       {bar && <div className={styles.voix}>{bar}</div>}
+      <EffectsCanvas />
     </main>
   );
 }
@@ -192,17 +201,19 @@ export function RulesCard({
   title = "Les règles",
   rules,
   note,
+  className,
   onClose,
 }: {
   title?: string;
   rules: { image: ReactNode; title: string; text: string }[];
   note?: string;
+  className?: string;
   onClose: () => void;
 }) {
   return (
     <FrameCard
       key="rules"
-      className={styles.fenetre}
+      className={cn(styles.fenetre, className)}
       title={title}
       onClose={onClose}
       actions={

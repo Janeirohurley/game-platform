@@ -3,6 +3,7 @@
 import type { CSSProperties } from "react";
 
 import type { FramePlayer, GameFrameProps } from "@/components/game-frame/game-frame";
+import { TurnClock } from "@/components/game-frame/mood";
 import { Portrait, spoken, WoodenFrame } from "@/components/game-frame/wooden-frame";
 import { ordinal } from "@/lib/games/stake";
 import { cn } from "cn";
@@ -106,6 +107,7 @@ function PlayerCard({
       aria-label={player.name}
       aria-current={active || undefined}
       style={at(place)}
+      data-joueur={color}
       className={cn(
         styles.joueur,
         active && styles.tour,
@@ -143,13 +145,7 @@ function PlayerCard({
           </small>
         </span>
         {timed && (
-          <span
-            role="timer"
-            aria-label={`${secondsLeft} secondes`}
-            className={styles.chrono}
-          >
-            {secondsLeft}
-          </span>
+          <TurnClock seconds={secondsLeft} mine={player.me} className={styles.chrono} />
         )}
       </div>
       {score && (
@@ -163,7 +159,11 @@ function PlayerCard({
             className={styles.arrives}
           >
             {Array.from({ length: PIECES_PER_PLAYER }, (_, index) => (
-              <i key={index} className={cn(index < score.home && styles.plein)}>
+              <i
+                key={index}
+                data-plein={index < score.home || undefined}
+                className={cn(index < score.home && styles.plein)}
+              >
                 {index < score.home && <PawnImage color={color} />}
               </i>
             ))}

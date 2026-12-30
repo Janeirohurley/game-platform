@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { LocalFrame } from "@/components/game-frame/local-frame";
-import { playSound } from "@/lib/sounds";
+import { useEndSeen } from "@/components/game-frame/mood";
 
 import { endCard } from "../components/cards";
 import { CheckersFrame } from "../components/checkers-frame";
@@ -36,11 +36,7 @@ export function LocalCheckers() {
     names: NAMES,
     onMove: play,
   });
-  const over = !playing && !view.walking;
-
-  useEffect(() => {
-    if (over && outcome.kind === "win") playSound("win");
-  }, [over, outcome.kind]);
+  const over = useEndSeen(!playing && !view.walking);
 
   return (
     <LocalFrame
@@ -51,7 +47,7 @@ export function LocalCheckers() {
       onRestart={reset}
       keepsGame
       end={
-        over
+        over && !playing
           ? endCard(
               {
                 winner: outcome.kind === "win" ? outcome.winner : null,

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
 import type { Room } from "@colyseus/sdk";
 
+import { Announcement } from "@/components/game-frame/game-frame";
+import { useEndSeen } from "@/components/game-frame/mood";
 import { OnlineFrame } from "@/components/realtime/match";
 import { useMatch } from "@/components/realtime/match/match-context";
-import { playSound } from "@/lib/sounds";
 
 import { endCard } from "../components/cards";
 import { CheckersFrame } from "../components/checkers-frame";
@@ -45,10 +45,7 @@ export function CheckersRoomView({
     onMove: online.sendMove,
   });
 
-  const won = end !== null && end.winner === viewerColor;
-  useEffect(() => {
-    if (won) playSound("win");
-  }, [won]);
+  const seen = useEndSeen(end !== null && !view.walking);
 
   return (
     <OnlineFrame
@@ -62,9 +59,10 @@ export function CheckersRoomView({
             names: labels,
             viewer: viewerColor,
           }),
-          wait: view.walking,
+          wait: !seen,
         }
       }
+      announcement={end && !seen && <Announcement>Partie finie</Announcement>}
       actions={[view.action]}
       card={view.card}
     >

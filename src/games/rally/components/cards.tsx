@@ -2,13 +2,12 @@
 
 import { MoveHorizontal, Zap } from "lucide-react";
 
-import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
-import { CARD_SIZE, RulesCard } from "@/components/game-frame/wooden-frame";
+import { RulesCard } from "@/components/game-frame/wooden-frame";
 import { cn } from "cn";
 
 import { TARGET_SCORE, WINNING_MARGIN } from "../engine/constants";
 import { paddleImage } from "../labels";
-import { useLeftHand, useMouseScreen } from "./commands";
+import { useMouseScreen } from "./commands";
 import styles from "./rally.module.css";
 
 const paddle = (which: "near" | "far", className?: string) => (
@@ -84,30 +83,5 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
         },
       ]}
     />
-  );
-}
-
-/** Online there is no pause: the side of the button is chosen here. */
-export function HandCard({ onClose }: { onClose: () => void }) {
-  const { label, toggle } = useLeftHand();
-  return (
-    <FrameCard
-      key="hand"
-      className={CARD_SIZE}
-      title="Réglages"
-      onClose={onClose}
-      actions={
-        <>
-          <CardButton main onClick={onClose}>
-            D’accord
-          </CardButton>
-          <CardButton tone="mauve" onClick={toggle}>
-            {label}
-          </CardButton>
-        </>
-      }
-    >
-      Mets le bouton rond du côté qui t’arrange.
-    </FrameCard>
   );
 }

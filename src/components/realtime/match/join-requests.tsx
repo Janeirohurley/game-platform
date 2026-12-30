@@ -6,7 +6,7 @@ import { cn } from "cn";
 
 const BUTTON = cn(
   FOCUS,
-  "min-h-11 cursor-pointer rounded-xl px-3 font-bold disabled:cursor-default disabled:opacity-50 outline-[#5b3fd0] focus-visible:outline-[#5b3fd0] focus-visible:outline-offset-1",
+  "min-h-11 grow cursor-pointer rounded-xl px-2 font-bold disabled:cursor-default disabled:opacity-50 outline-[#5b3fd0] focus-visible:outline-[#5b3fd0] focus-visible:outline-offset-1",
 );
 
 /** « Aline veut jouer »: in the announcement zone of the host. */
@@ -34,9 +34,9 @@ export function JoinRequests({
       {waiting.slice(0, shown).map((request) => (
         <li
           key={request.userId}
-          className="flex items-center gap-2 rounded-2xl bg-[#fffdf7] p-1.5 pl-4 text-[#14102b] shadow-[0_3px_10px_#14102b66]"
+          className="flex flex-wrap items-center gap-2 rounded-2xl bg-[#fffdf7] p-1.5 pl-4 text-[#14102b] shadow-[0_3px_10px_#14102b66]"
         >
-          <p className="min-w-0 flex-1 text-left leading-tight">
+          <p className="min-w-0 grow-[99] basis-20 text-left leading-tight">
             <span className="block truncate font-bold" title={request.name}>
               {request.name}
             </span>
@@ -44,22 +44,25 @@ export function JoinRequests({
               {full ? "veut jouer, mais la table est pleine" : "veut jouer"}
             </span>
           </p>
-          <button
-            type="button"
-            disabled={!request.requestId}
-            onClick={() => onAnswer(request, false)}
-            className={cn(BUTTON, "border-2 border-[#d8d2e6] bg-white")}
-          >
-            Refuser
-          </button>
-          <button
-            type="button"
-            disabled={full || !request.requestId}
-            onClick={() => onAnswer(request, true)}
-            className={cn(BUTTON, "bg-[#ffd54a]")}
-          >
-            Accepter
-          </button>
+          {/* Under the name when the card is narrow (side column on a desktop). */}
+          <div className="flex grow flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!request.requestId}
+              onClick={() => onAnswer(request, false)}
+              className={cn(BUTTON, "border-2 border-[#d8d2e6] bg-white")}
+            >
+              Refuser
+            </button>
+            <button
+              type="button"
+              disabled={full || !request.requestId}
+              onClick={() => onAnswer(request, true)}
+              className={cn(BUTTON, "bg-[#ffd54a]")}
+            >
+              Accepter
+            </button>
+          </div>
         </li>
       ))}
       {more > 0 && (

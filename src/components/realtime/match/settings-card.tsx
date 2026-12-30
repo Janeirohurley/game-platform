@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 import { Choices } from "@/components/choices";
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { isPaid, money } from "@/lib/games/paid";
@@ -18,6 +20,7 @@ export function SettingsCard({
   editable,
   onUpdate,
   onClose,
+  children,
 }: {
   lobby: LobbySnapshot;
   /** The host only; everyone else reads. */
@@ -27,6 +30,8 @@ export function SettingsCard({
     turnDurationMs?: number;
   }) => void;
   onClose: () => void;
+  /** The rules of the game, when the table chooses them. */
+  children?: ReactNode;
 }) {
   const { targetPlayers, turnDurationMs, stake } = lobby;
   const paid = isPaid(stake) ? stake : null;
@@ -77,6 +82,7 @@ export function SettingsCard({
             }
           />
         )}
+        {children}
         {paid && (
           <div>
             <p className="mb-1 font-semibold">Prix d’entrée</p>

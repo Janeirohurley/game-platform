@@ -51,6 +51,8 @@ export interface TurnFacts {
   forced: boolean;
   /** The move of this roll is being shown. */
   moving: boolean;
+  /** That pawn comes out of its base. */
+  leaving: boolean;
   news: MoveNews | null;
 }
 
@@ -76,7 +78,9 @@ export function turnMessage(facts: TurnFacts): NonNullable<FramePlayer["message"
         : theirs
           ? soon
           : facts.moving
-            ? "Ton pion avance"
+            ? facts.leaving
+              ? "Ton pion sort"
+              : "Ton pion avance"
             : facts.choices > 1
               ? "Choisis un pion"
               : "Joue ce pion";

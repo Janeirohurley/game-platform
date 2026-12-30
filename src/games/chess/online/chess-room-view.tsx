@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Settings2 } from "lucide-react";
 import type { Room } from "@colyseus/sdk";
 
 import { Announcement } from "@/components/game-frame/game-frame";
@@ -11,11 +10,11 @@ import { useMatch } from "@/components/realtime/match/match-context";
 
 import { ChessStage } from "../chess-stage";
 import {
+  endMood,
   FlipIcon,
   HowToPlay,
   PromotionCard,
   Taken,
-  ViewCard,
   winnerImage,
 } from "../components/cards";
 import { ChessFrame } from "../components/chess-frame";
@@ -39,7 +38,7 @@ export function ChessRoomView({
   const { match, view } = useChessMatch();
   const { in3D, failed, onFail, choice, actions } = useChessView();
   const { connection } = useMatch();
-  const [card, setCard] = useState<"rules" | "view" | null>(null);
+  const [rules, setRules] = useState(false);
 
   const {
     fen,
@@ -155,10 +154,10 @@ export function ChessRoomView({
           {
             label: "Comment jouer",
             icon: RulesIcon,
-            onClick: () => setCard("rules"),
+            onClick: () => setRules(true),
           },
-          { label: "La vue", icon: Settings2, onClick: () => setCard("view") },
         ]}
+        settings={choice}
         end={
           over
             ? {
@@ -169,6 +168,7 @@ export function ChessRoomView({
                     : `${labels[winnerColor]} gagne`,
                 text: END_REASONS[outcomeReason],
                 image: winnerImage(winnerColor),
+                mood: endMood(winnerColor, viewerColor),
                 // The mate is seen first. A lost clock has nothing to show.
                 wait: snapshot.isGameOver && !view.ended,
               }
@@ -186,12 +186,8 @@ export function ChessRoomView({
               onPick={(piece) => match.resolvePromotion(piece)}
               onCancel={() => match.cancelPromotion()}
             />
-          ) : card === "rules" ? (
-            <HowToPlay in3D={in3D} onClose={() => setCard(null)} />
           ) : (
-            card === "view" && (
-              <ViewCard onClose={() => setCard(null)}>{choice}</ViewCard>
-            )
+            rules && <HowToPlay in3D={in3D} onClose={() => setRules(false)} />
           )
         }
       >

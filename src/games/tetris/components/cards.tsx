@@ -1,6 +1,7 @@
 "use client";
 
 import { CardButton, CardLink, FrameCard } from "@/components/game-frame/frame-card";
+import { MoodChoices } from "@/components/game-frame/mood";
 import { useDesk } from "@/components/game-frame/use-desk";
 import { CARD_SIZE, RulesCard } from "@/components/game-frame/wooden-frame";
 import { whole } from "@/lib/games/paid";
@@ -61,13 +62,9 @@ export function HowToPlay({ online, onClose }: { online?: boolean; onClose: () =
 }
 
 export function PauseCard({
-  soundOn,
-  onSound,
   onResume,
   onRestart,
 }: {
-  soundOn: boolean;
-  onSound: () => void;
   onResume: () => void;
   onRestart: () => void;
 }) {
@@ -85,14 +82,9 @@ export function PauseCard({
           <CardButton main onClick={onResume}>
             Reprendre
           </CardButton>
-          <div className="flex gap-2.5 [&>button]:flex-1 [&>button]:px-2 [&>button]:text-[15.5px]">
-            <CardButton tone="mauve" onClick={onRestart}>
-              Recommencer
-            </CardButton>
-            <CardButton tone="mauve" onClick={onSound}>
-              {soundOn ? "Couper le son" : "Remettre le son"}
-            </CardButton>
-          </div>
+          <CardButton tone="mauve" onClick={onRestart}>
+            Recommencer
+          </CardButton>
           {!desk && (
             <CardButton tone="mauve" onClick={toggle}>
               {label}
@@ -104,7 +96,9 @@ export function PauseCard({
           </CardLink>
         </>
       }
-    />
+    >
+      <MoodChoices />
+    </FrameCard>
   );
 }
 

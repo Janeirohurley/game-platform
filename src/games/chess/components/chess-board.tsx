@@ -1,11 +1,13 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 
+import { spotOn } from "@/lib/game-effects";
 import { cn } from "cn";
 
 import type { ChessView } from "../chess-match";
 import { pieceImage, pieceName } from "../labels";
+import { useChessEffects } from "../use-chess-effects";
 import styles from "./chess.module.css";
 
 const SQUARES = [..."87654321"].flatMap((rank) =>
@@ -29,6 +31,17 @@ export function ChessBoard({
   const { snapshot, pieces, side, selected, targets, refused, canTouch } = view;
   const { lastMove, inCheck, turn } = snapshot;
 
+  const board = useRef<HTMLDivElement>(null);
+  const find = (what: string) => board.current?.querySelector(what) ?? null;
+  useChessEffects(view, {
+    place: (square) => {
+      const at = find(`[data-case="${square}"]`);
+      return at && spotOn(at);
+    },
+    image: (square) => find(`[data-piece="${square}"] img`),
+    board: () => board.current,
+  });
+
   const seen = (square: string) => {
     const index = SQUARES.indexOf(square);
     return side === "b" ? 63 - index : index;
@@ -37,7 +50,7 @@ export function ChessBoard({
     ({ "--c": seen(square) % 8, "--l": seen(square) >> 3 }) as CSSProperties;
 
   return (
-    <div className={styles.plateau}>
+    <div ref={board} className={styles.plateau}>
       {/* eslint-disable-next-line @next/next/no-img-element -- already at its size */}
       <img src="/chess/dessus/plateau-dessus.webp" alt="" className={styles.bois} />
       <div role="group" aria-label="Échiquier" className={styles.cases}>
@@ -53,6 +66,7 @@ export function ChessBoard({
               aria-disabled={!canTouch || undefined}
               aria-pressed={square === selected || undefined}
               style={place(square)}
+              data-case={square}
               data-lettre={index >= 56 ? square[0] : undefined}
               data-chiffre={index % 8 === 0 && index < 56 ? square[1] : undefined}
               onClick={(event) => {
@@ -86,6 +100,7 @@ export function ChessBoard({
           <span
             key={id}
             aria-hidden
+            data-piece={square}
             style={place(square)}
             className={cn(
               styles.piece,

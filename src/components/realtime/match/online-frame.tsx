@@ -17,11 +17,18 @@ import {
   type FrameComponent,
   type FramePlayer,
 } from "@/components/game-frame/game-frame";
+import {
+  Celebration,
+  MoodChoices,
+  type EndMood,
+} from "@/components/game-frame/mood";
+import { CARD_SIZE } from "@/components/game-frame/wooden-frame";
 import { Coin } from "@/components/coins";
 import { PaidBackCard, PaidEndCard, type EndPlayer } from "@/components/paid/end-cards";
 import { PAID_CARD, PayCard } from "@/components/paid/pay-card";
 import { Face } from "@/components/profile/profile-shared";
 import { RoomChat } from "@/components/realtime/chat";
+import { ReportCard, type ReportTarget } from "@/components/reports/report-card";
 import { copyText } from "@/lib/copy-text";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
 import { gainsOf, isPaid, money, whole } from "@/lib/games/paid";
@@ -60,7 +67,19 @@ type GameDetails = Pick<
   | "turn"
 >;
 
-type Question = "quit" | "close" | "settings" | "ask";
+/** What the players settle before the start, in the games that have rules to choose. */
+export interface Agreement {
+  /** Shown with the settings of the table. */
+  settings: (editable: boolean) => ReactNode;
+  /** The choices of « Prépare ta partie », kept when the match is played again. */
+  options: Record<string, string | number>;
+  /** Why the host cannot start yet. */
+  blocked: string | null;
+  /** What is asked of a player, instead of waiting for the host. */
+  todo: { label: string; onClick: () => void } | null;
+}
+
+type Question = "quit" | "close" | "settings" | "device" | "ask";
 
 const isSent = ({ status }: Match["request"]) =>
   status === "pending" || status === "submitting" || status === "retrying";
@@ -77,6 +96,8 @@ export function OnlineFrame({
   card,
   end,
   frame: Frame,
+  agreement,
+  settings,
   children,
 }: {
   /** What the game knows of a player, by seat order. */
@@ -95,9 +116,15 @@ export function OnlineFrame({
     image?: ReactNode;
     /** The last move is still being shown. */
     wait?: boolean;
+    /** Under the board meanwhile: a way to see its end now. */
+    waiting?: ReactNode;
+    mood?: EndMood;
   } | null;
   /** The frame of the game, when it has its own: it shows the faces. */
   frame?: FrameComponent;
+  agreement?: Agreement;
+  /** What the game lets this device choose, above the sound and the effects. */
+  settings?: ReactNode;
   children: ReactNode;
 }) {
   const Shell = Frame ?? GameFrame;
@@ -111,10 +138,12 @@ export function OnlineFrame({
   /** The players by seat at the start: a departure must not shift the sides. */
   const [order, setOrder] = useState<string[] | null>(null);
   /** Everyone at the start of a paid match, with their place at its end. */
-  const [roster, setRoster] = useState<EndPlayer[]>([]);
+  const [roster, setRoster] = useState<(EndPlayer & { isBot?: boolean })[]>([]);
   /** The state of my request whose card was put away. */
   const [seenRequest, setSeenRequest] = useState<string | null>(null);
   const [priceSeen, setPriceSeen] = useState(false);
+  /** Who can be reported in the open window; more than one: it asks who. */
+  const [reporting, setReporting] = useState<ReportTarget[] | null>(null);
 
   const isHost = role === "admin";
   const paid = isPaid(lobby.stake) ? lobby.stake : null;
@@ -132,7 +161,7 @@ export function OnlineFrame({
   if (!waiting && !order) {
     setOrder(seated.map(({ userId }) => userId));
     setRoster(
-      seated.map(({ userId, name, avatarUrl }) => ({ userId, name, avatarUrl, place: 0 })),
+      seated.map(({ userId, name, avatarUrl, isBot }) => ({ userId, name, avatarUrl, isBot, place: 0 })),
     );
   }
   // Places come one by one, and leave with their player.
@@ -143,6 +172,13 @@ export function OnlineFrame({
   if (placed.some((player, index) => player !== roster[index])) setRoster(placed);
   const host = seated.find(({ userId }) => userId === lobby.hostUserId);
   const hostName = host?.name ?? "L’hôte";
+
+  // Those who left before the end too. A visitor has no account to report with.
+  const others = viewerUserId
+    ? [...new Map([...roster, ...seated].map((player) => [player.userId, player])).values()].filter(
+        ({ userId, isBot }) => userId !== viewerUserId && !isBot,
+      )
+    : [];
 
   const players = seated.map((player, index): PanelPlayer => {
     const start = order?.indexOf(player.userId) ?? -1;
@@ -174,6 +210,7 @@ export function OnlineFrame({
             </span>
           )
           : details.info,
+      me,
       active: lobby.phase === "playing" && details.active,
       away: !player.isBot && !player.connected && !finished,
       host: player === host,
@@ -200,6 +237,9 @@ export function OnlineFrame({
                 muted: inVoice.audible,
               })
           : undefined,
+      onReport: others.some(({ userId }) => userId === player.userId)
+        ? () => setReporting([player])
+        : undefined,
     };
   });
 
@@ -229,6 +269,12 @@ export function OnlineFrame({
     ? (result ?? end ?? { title: "Partie terminée" })
     : null;
 
+  const reportLink = others.length > 0 && (
+    <CardButton tone="link" onClick={() => setReporting(others)}>
+      Signaler {others.length === 1 ? others[0].name : "un joueur"}
+    </CardButton>
+  );
+
   return (
     <Shell
       title={nameOf(gameId)}
@@ -239,15 +285,11 @@ export function OnlineFrame({
       seats={lobby.targetPlayers}
       actions={[
         ...actions,
-        ...(waiting
-          ? [
-              {
-                label: "Réglages",
-                icon: Settings2,
-                onClick: () => setQuestion("settings"),
-              },
-            ]
-          : []),
+        {
+          label: "Réglages",
+          icon: Settings2,
+          onClick: () => setQuestion(waiting ? "settings" : "device"),
+        },
         ...(isHost
           ? [
               {
@@ -311,17 +353,21 @@ export function OnlineFrame({
           <WaitingBottom
             match={match}
             hostName={hostName}
+            agreement={agreement}
             onAsk={() =>
               paid ? setQuestion("ask") : request.submit?.()
             }
             onLeave={() => match.leave()}
           />
         ) : over ? (
-          !end?.wait &&
-          endHidden && (
-            <BigButton onClick={() => setEndHidden(false)}>
-              Et maintenant ?
-            </BigButton>
+          end?.wait ? (
+            end.waiting
+          ) : (
+            endHidden && (
+              <BigButton onClick={() => setEndHidden(false)}>
+                Et maintenant ?
+              </BigButton>
+            )
           )
         ) : role === "admin" || role === "player" ? (
           bottom
@@ -358,6 +404,11 @@ export function OnlineFrame({
       {children}
       {match.countdown !== null && <Countdown seconds={match.countdown} />}
       {renderCard()}
+      {/* Its own window: a card of the match never takes away what is written. */}
+      {reporting && (
+        <ReportCard players={reporting} roomId={match.room.roomId} onClose={() => setReporting(null)} />
+      )}
+      {over?.mood && !end?.wait && <Celebration mood={over.mood} />}
     </Shell>
   );
 
@@ -541,7 +592,28 @@ export function OnlineFrame({
             match.room.send("updateLobbySettings", settings)
           }
           onClose={stay}
-        />
+        >
+          {agreement?.settings(isHost)}
+        </SettingsCard>
+      );
+    }
+
+    if (question === "device") {
+      return (
+        <FrameCard
+          key="device"
+          className={CARD_SIZE}
+          title="Réglages"
+          onClose={stay}
+          actions={
+            <CardButton main onClick={stay}>
+              Revenir au jeu
+            </CardButton>
+          }
+        >
+          {settings}
+          <MoodChoices />
+        </FrameCard>
       );
     }
 
@@ -690,6 +762,7 @@ export function OnlineFrame({
             key="end"
             stake={paid}
             reason={refunded}
+            report={reportLink}
             received={payouts[viewerUserId] ?? paid.amount}
             onTables={() => match.leave()}
             onStay={hide}
@@ -706,6 +779,7 @@ export function OnlineFrame({
           payouts={payouts}
           players={roster}
           viewerUserId={viewerUserId}
+          report={reportLink}
           onReplay={() => {
             // A new table, prepared like this one: everyone confirms again.
             const { targetPlayers: players } = lobby;
@@ -714,7 +788,7 @@ export function OnlineFrame({
               setupKey(gameId),
               JSON.stringify({
                 way: "online",
-                ways: { online: { options: { players }, stake: { amount, split, unit } } },
+                ways: { online: { options: { players, ...agreement?.options }, stake: { amount, split, unit } } },
               }),
             );
             match.leave(`/games/${gameId}/prepare?mode=online`);
@@ -751,6 +825,7 @@ export function OnlineFrame({
               <CardButton tone={Frame && "link"} onClick={() => setEndHidden(true)}>
                 Rester pour parler
               </CardButton>
+              {reportLink}
             </>
           }
         >
@@ -851,11 +926,13 @@ function nameOf(gameId: string): string {
 function WaitingBottom({
   match,
   hostName,
+  agreement,
   onAsk,
   onLeave,
 }: {
   match: Match;
   hostName: string;
+  agreement?: Agreement;
   onAsk: () => void;
   onLeave: () => void;
 }) {
@@ -870,15 +947,17 @@ function WaitingBottom({
           {missing > 0
             ? `Il manque ${missing} joueur${missing > 1 ? "s" : ""}`
             : role === "admin"
-              ? "Tout le monde a payé"
-              : `${hostName} va démarrer`}
+              ? (agreement?.blocked ?? "Tout le monde a payé")
+              : agreement?.todo
+                ? "Tout le monde a payé"
+                : `${hostName} va démarrer`}
         </h2>
         <p className="mt-1 mb-3 text-[14.5px] text-[#d6cff0]">
           Tu peux encore partir : tes {money(stake.amount)} reviennent.
         </p>
-        {role === "admin" && (
-          <div className="mb-3">
-            <WaitingActions match={match} hostName={hostName} onAsk={onAsk} />
+        {(role === "admin" || agreement?.todo) && (
+          <div className="mb-3 flex justify-center">
+            <WaitingActions match={match} hostName={hostName} agreement={agreement} onAsk={onAsk} />
           </div>
         )}
         <button
@@ -899,7 +978,7 @@ function WaitingBottom({
           Entrée : {money(stake.amount)}. {splitText(stake.split)}
         </p>
       )}
-      <WaitingActions match={match} hostName={hostName} onAsk={onAsk} />
+      <WaitingActions match={match} hostName={hostName} agreement={agreement} onAsk={onAsk} />
     </div>
   );
 }
@@ -907,16 +986,19 @@ function WaitingBottom({
 function WaitingActions({
   match,
   hostName,
+  agreement,
   onAsk,
 }: {
   match: Match;
   hostName: string;
+  agreement?: Agreement;
   onAsk: () => void;
 }) {
   const { lobby, role, request, room, gameId, countdown } = match;
   const [copied, setCopied] = useState(false);
   const missing = Math.max(0, seatsToStart(match) - lobby.players.length);
   const missingText = `Il manque ${missing} joueur${missing > 1 ? "s" : ""}`;
+  const blocked = missing > 0 ? missingText : agreement?.blocked;
 
   if (role === "admin") {
     return (
@@ -934,15 +1016,19 @@ function WaitingActions({
         </SmallButton>
         <BigButton
           // The server ignores a start without enough players.
-          disabled={missing > 0 || countdown !== null}
+          disabled={Boolean(blocked) || countdown !== null}
           onClick={() => room.send("startGame", {})}
         >
-          <span className={missing > 0 && !isPaid(lobby.stake) ? "text-[19px]" : undefined}>
-            {missing > 0 && !isPaid(lobby.stake) ? missingText : "Démarrer"}
+          <span className={blocked && !isPaid(lobby.stake) ? "text-[19px]" : undefined}>
+            {blocked && !isPaid(lobby.stake) ? blocked : "Démarrer"}
           </span>
         </BigButton>
       </div>
     );
+  }
+
+  if (role === "player" && agreement?.todo) {
+    return <BigButton onClick={agreement.todo.onClick}>{agreement.todo.label}</BigButton>;
   }
 
   if (role === "player") {

@@ -80,7 +80,7 @@ export function ConsoleDecor() {
           <span />
         </div>
       </div>
-      <p className={styles.title}>TETRIS</p>
+      <p data-titre className={styles.title}>TETRIS</p>
       <DecorView view={RIGHT_VIEW} />
       <DecorView view={LEFT_VIEW} left />
     </div>

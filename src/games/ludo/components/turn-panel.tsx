@@ -28,6 +28,7 @@ function Dice({ face, rolling }: { face: number; rolling: boolean }) {
   return (
     <span
       role="img"
+      data-de
       aria-label={rolling ? "Le dé roule" : `Dé : ${face}`}
       className={cn(styles.de, rolling && styles.roule)}
     >

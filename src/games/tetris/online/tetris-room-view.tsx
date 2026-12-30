@@ -1,10 +1,9 @@
 "use client";
 
 import { useMemo, useState, type ComponentProps } from "react";
-import { Settings2 } from "lucide-react";
 import type { Room } from "@colyseus/sdk";
 
-import { PanelButton } from "@/components/game-frame/game-frame";
+import { HandChoice } from "@/components/game-frame/mood";
 import { useDesk } from "@/components/game-frame/use-desk";
 import { RulesIcon } from "@/components/game-frame/wooden-frame";
 import { OnlineFrame } from "@/components/realtime/match";
@@ -14,7 +13,7 @@ import { cn } from "cn";
 
 import { HowToPlay } from "../components/cards";
 import { TetrisConsole } from "../components/console/tetris-console";
-import { useLeftHand } from "../components/screen";
+import { CONFETTI, useLeftHand } from "../components/screen";
 import { TetrisFrame } from "../components/tetris-frame";
 import styles from "../components/tetris.module.css";
 import { MiniBoard } from "./mini-board";
@@ -58,7 +57,7 @@ export function TetrisRoomView({
   const [followedId, setFollowedId] = useState<string | null>(null);
   const [rules, setRules] = useState(false);
   const desk = useDesk();
-  const { leftHanded, label, toggle } = useLeftHand();
+  const { leftHanded, toggle } = useLeftHand();
 
   const ranking = rankPlayers(view.players);
   const alive = ranking.filter((player) => player.status === "playing");
@@ -107,20 +106,11 @@ export function TetrisRoomView({
       }}
       actions={[
         { label: "Comment jouer", icon: RulesIcon, onClick: () => setRules(true) },
-        ...(canPlay && !desk
-          ? [
-              {
-                label: "Réglages",
-                icon: Settings2,
-                panel: (
-                  <PanelButton wide onClick={toggle}>
-                    {label}
-                  </PanelButton>
-                ),
-              },
-            ]
-          : []),
       ]}
+      settings={
+        canPlay &&
+        !desk && <HandChoice label="Tourner" leftHanded={leftHanded} toggle={toggle} />
+      }
       card={rules && <HowToPlay online onClose={() => setRules(false)} />}
       end={
         view.phase === "finished"
@@ -146,6 +136,12 @@ export function TetrisRoomView({
                   ))}
                 </ol>
               ),
+              // Ce jeu n'a pas de son en ligne.
+              mood: {
+                result: !winner ? "draw" : winner.userId === viewerUserId ? "won" : "lost",
+                colors: CONFETTI,
+                silent: true,
+              },
             }
           : null
       }

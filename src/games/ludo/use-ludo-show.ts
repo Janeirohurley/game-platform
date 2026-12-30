@@ -2,14 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { playSound } from "@/lib/sounds";
-
 import { positionsOf, walkBetween, type Positions, type Walk } from "./pieces";
 import type { Player } from "./types/game";
 
 /** One cell, as in the style sheet. */
-const STEP_MS = 170;
-const ROLL_MS = 600;
+export const STEP_MS = 170;
+export const ROLL_MS = 600;
 /** Time to read that nothing can move. */
 const NOTHING_MS = 1_300;
 
@@ -32,10 +30,12 @@ interface Shown {
   /** The last number the die showed. */
   face: number;
   /** The last move, until the next roll. */
-  last: Pick<Walk, "player" | "taken" | "six"> & { finished: boolean } | null;
+  last:
+    | (Pick<Walk, "player" | "piece" | "from" | "taken" | "six"> & { finished: boolean })
+    | null;
 }
 
-const isStill = () =>
+export const isStill = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -84,7 +84,6 @@ export function useLudoShow(
       () => {
         const [next, ...path] = walk.path;
         if (next !== undefined) {
-          playSound("pieceMove");
           setShown((old) =>
             old.walk === walk
               ? { ...old, seen: { ...old.seen, [walk.piece]: next }, walk: { ...walk, path } }
@@ -92,7 +91,6 @@ export function useLudoShow(
           );
           return;
         }
-        if (walk.taken.length > 0) playSound("capture");
         setShown((old) =>
           old.walk === walk
             ? {
@@ -101,6 +99,8 @@ export function useLudoShow(
                 walk: null,
                 last: {
                   player: walk.player,
+                  piece: walk.piece,
+                  from: walk.from,
                   taken: walk.taken,
                   six: walk.six,
                   finished: old.target[walk.piece] === finishedPosition,
@@ -141,7 +141,6 @@ export function useLudoShow(
   /** Shows a roll whose value is already decided. */
   const throwDice = useCallback(
     (next: Omit<Roll, "rolling">, onSettled?: () => void) => {
-      playSound("diceRoll");
       settle.current = onSettled ?? null;
       setShown((old) => ({ ...old, roll: { ...next, rolling: true }, last: null }));
     },

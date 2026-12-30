@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 
 import { cn } from "cn";
 
@@ -14,6 +14,7 @@ import {
 } from "../engine/board";
 import type { Board, Color, PieceKind } from "../engine/types";
 import { SIDES } from "../labels";
+import { useCheckersEffects } from "../use-checkers-effects";
 import type { CheckersPieces } from "../use-checkers-pieces";
 import type { CheckersSelection } from "../use-checkers-selection";
 import styles from "./checkers.module.css";
@@ -76,6 +77,8 @@ export function WoodenBoard({
   watching?: boolean;
 }) {
   const { from, pending, targets, movableFrom, mustTake, rejected } = selection;
+  const root = useRef<HTMLDivElement>(null);
+  useCheckersEffects(root, shown, selection);
   const flipped = orientation === "black";
   const seen = (square: number) => (flipped ? SQUARE_LAST - square : square);
   const place = (square: number) =>
@@ -98,6 +101,7 @@ export function WoodenBoard({
         aria-disabled={!canPlay || undefined}
         aria-pressed={index === from || undefined}
         style={place(index)}
+        data-case={index}
         onClick={(event) => {
           // The second press of a double click would put the piece down.
           if (canPlay && event.detail < 2) selection.select(index);
@@ -130,6 +134,7 @@ export function WoodenBoard({
       PIECES_PER_SIDE - shown.pieces.filter(({ color }) => color === side).length;
     return (
       <ul
+        data-pris={side}
         className={cn(styles.pris, className)}
         aria-label={`Pions ${SIDES[side].name.toLowerCase()} pris : ${PIECES_PER_SIDE - countPieces(board, side)}`}
       >
@@ -153,7 +158,7 @@ export function WoodenBoard({
   };
 
   return (
-    <div className={styles.plateau}>
+    <div ref={root} className={styles.plateau}>
       <div aria-hidden className={styles.bois} />
       {tray(orientation, styles.prisHaut)}
       <div
@@ -169,6 +174,7 @@ export function WoodenBoard({
           <span
             key={id}
             aria-hidden
+            data-pion={id}
             style={place(at)}
             className={cn(
               styles.pion,

@@ -7,6 +7,7 @@ import { useFreeArea } from "@/components/game-frame/free-area";
 import type { ChessView } from "./chess-match";
 import { ChessBoard } from "./components/chess-board";
 import type { ChessScene } from "./three/chess-scene";
+import { useChessEffects } from "./use-chess-effects";
 
 interface StageProps {
   view: ChessView;
@@ -74,6 +75,12 @@ function Table3D({
   }, []);
 
   useEffect(() => scene.current?.show(view), [view]);
+  useChessEffects(view, {
+    place: (square) => scene.current?.spotOf(square) ?? null,
+    // The pieces of the scene have their own gestures.
+    image: () => null,
+    board: () => null,
+  });
   useEffect(() => {
     if (area) scene.current?.setFreeArea(area);
   }, [area]);

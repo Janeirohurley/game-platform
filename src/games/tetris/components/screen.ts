@@ -13,3 +13,6 @@ export function useLeftHand() {
     toggle: () => writeText(HAND_KEY, leftHanded ? "right" : "left"),
   };
 }
+
+/** Les confettis de ce jeu. */
+export const CONFETTI = ["#ffd54a", "#4652f3", "#e23a2b", "#12a35a", "#fffdf7"];

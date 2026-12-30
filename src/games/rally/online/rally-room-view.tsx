@@ -1,19 +1,19 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { Settings2 } from "lucide-react";
 import type { Room } from "@colyseus/sdk";
 
+import { HandChoice } from "@/components/game-frame/mood";
 import { RulesIcon } from "@/components/game-frame/wooden-frame";
 import { OnlineFrame } from "@/components/realtime/match";
 import { useMatch } from "@/components/realtime/match/match-context";
 
-import { endImage, EndText, HandCard, HowToPlay } from "../components/cards";
+import { endImage, EndText, HowToPlay } from "../components/cards";
 import { Commands, useLeftHand, useMouseScreen } from "../components/commands";
 import { RallyCourt, type Notice } from "../components/rally-court";
 import { RallyBoard, RallyFrame } from "../components/rally-frame";
 import { TARGET_SCORE } from "../engine/constants";
-import { pointReason, RALLY_COLORS } from "../labels";
+import { BALL, pointReason, RALLY_COLORS } from "../labels";
 import { useControls } from "../use-controls";
 import { useOnlineRally } from "./use-online-rally";
 
@@ -57,9 +57,9 @@ export function RallyRoomView({
   const { lobby } = useMatch();
   const court = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLSpanElement>(null);
-  const [card, setCard] = useState<"rules" | "hand" | null>(null);
+  const [rules, setRules] = useState(false);
   const mouse = useMouseScreen();
-  const { leftHanded } = useLeftHand();
+  const { leftHanded, toggle } = useLeftHand();
 
   // Side 1 sits at the far end: flip its input and its camera so the
   // player still steers "their" paddle with the same gesture.
@@ -104,18 +104,14 @@ export function RallyRoomView({
         ? { title: `${names[server]} va servir`, text: "Prépare-toi" }
         : null;
 
-  const close = () => setCard(null);
   const playing = matchState !== "intro";
 
   return (
     <RallyBoard
       value={{
         scores: board,
-        line: !playing
-          ? null
-          : matchState === "playing" && rally > 0
-            ? `Échange ${rally}`
-            : `Record ${best}`,
+        rally: matchState === "playing" ? rally : 0,
+        best: playing ? best : null,
         leftHanded,
       }}
     >
@@ -131,19 +127,12 @@ export function RallyRoomView({
           };
         }}
         actions={[
-          { label: "Comment jouer", icon: RulesIcon, onClick: () => setCard("rules") },
-          // Before the start, « Réglages » opens those of the table.
-          ...(!mouse && side !== null && playing && !over
-            ? [{ label: "Réglages", icon: Settings2, onClick: () => setCard("hand") }]
-            : []),
+          { label: "Comment jouer", icon: RulesIcon, onClick: () => setRules(true) },
         ]}
-        card={
-          card === "rules" ? (
-            <HowToPlay onClose={close} />
-          ) : (
-            card === "hand" && <HandCard onClose={close} />
-          )
-        }
+        card={rules && <HowToPlay onClose={() => setRules(false)} />}
+        settings={!mouse && side !== null && (
+          <HandChoice label="Bouton rond" leftHanded={leftHanded} toggle={toggle} />
+        )}
         end={
           over
             ? {
@@ -158,6 +147,15 @@ export function RallyRoomView({
                   side === null ? board[0] > board[1] : winnerUserId === viewerUserId,
                 ),
                 wait: !settled,
+                mood: {
+                  result:
+                    winnerUserId === ""
+                      ? "draw"
+                      : side === null || winnerUserId === viewerUserId
+                        ? "won"
+                        : "lost",
+                  images: BALL,
+                },
               }
             : null
         }

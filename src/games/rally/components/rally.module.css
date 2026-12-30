@@ -53,6 +53,14 @@
   left: 0;
   max-width: none;
 }
+/* The lights of a hit: over the table, under the ball. */
+.salle canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+}
 .salle [hidden] {
   display: none;
 }

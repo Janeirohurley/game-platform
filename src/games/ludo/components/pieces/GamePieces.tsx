@@ -16,7 +16,6 @@ import {
   getTrack,
 } from "../../utils/positionUtils";
 import { destinationOf } from "../../utils/rules";
-import { playSound } from "@/lib/sounds";
 
 // Duration (in seconds) the piece spends hopping from one tile to the next
 const STEP_DURATION = 0.18;
@@ -112,8 +111,6 @@ function AnimatedGamePiece({
     if (stepIndexRef.current < steps.length) {
       if (stepStartTimeRef.current === null) {
         stepStartTimeRef.current = state.clock.elapsedTime;
-        // Play the move sound once per tile hop, right as it starts
-        playSound("pieceMove");
       }
 
       const elapsed = state.clock.elapsedTime - stepStartTimeRef.current;

@@ -95,6 +95,7 @@ describe("the move between two states", () => {
     expect(walkBetween(before, table([13, -1, -1, -1], [-1, -1, -1, -1]))).toEqual({
       player: "p0",
       piece: "p0:0",
+      from: 10,
       path: [11, 12, 13],
       taken: ["p1:0"],
       six: false,
@@ -130,6 +131,7 @@ test("the messages of the turn", () => {
       nothing: false,
       forced: false,
       moving: false,
+      leaving: false,
       news: null,
       ...facts,
     });
@@ -144,6 +146,8 @@ test("the messages of the turn", () => {
   expect(say({ dice: 6, choices: 4 })).toBe("Tu as fait 6 / Choisis un pion");
   expect(say({ dice: 3, choices: 1 })).toBe("Tu as fait 3 / Joue ce pion");
   expect(say({ dice: 4, nothing: true })).toBe("Tu as fait 4 / Aucun pion ne peut bouger");
+  expect(say({ dice: 4, moving: true })).toBe("Tu as fait 4 / Ton pion avance");
+  expect(say({ dice: 6, moving: true, leaving: true })).toBe("Tu as fait 6 / Ton pion sort");
   expect(say({ news })).toBe("Bien joué ! / Le pion d’Aline repart. Rejoue");
   expect(say({ news: { ...news, victims: [] } })).toBe("Rejoue ! / Un 6 donne un autre tour");
   expect(say({ who: "theirs", name: "Kevin", news: { ...news, victims: [{ ...aline, mine: true }] } })).toBe(

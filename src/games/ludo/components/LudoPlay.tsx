@@ -17,8 +17,7 @@ import { Announcement } from "@/components/game-frame/game-frame";
 import { LocalFrame } from "@/components/game-frame/local-frame";
 import { BOT_DIFFICULTY_LABELS } from "../bot/types";
 import { useLudoBot } from "../bot/use-ludo-bot";
-import { playSound } from "@/lib/sounds";
-import { useSoundMute } from "@/lib/use-sound-mute";
+import { useEndSeen } from "@/components/game-frame/mood";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { useLocalLaunch } from "@/lib/games/launch";
 import { clearGameState, loadGameState, saveGameState } from "@/lib/games/persistence";
@@ -98,7 +97,6 @@ export default function LudoPlay() {
   const [showBlockedMessage, setShowBlockedMessage] = useState(false);
   const [paused, setPaused] = useState(false);
   const [card, setCard] = useState<LudoCard>(null);
-  const { muted, toggleMuted } = useSoundMute();
   const launch = useLocalLaunch("ludo");
   const [gameState, setGameState] = useState<GameState>(() =>
     bootLudoGame(launch),
@@ -311,10 +309,7 @@ export default function LudoPlay() {
   });
 
   const { winner } = gameState;
-  const over = winner !== null && !busy;
-  useEffect(() => {
-    if (over) playSound("win");
-  }, [over]);
+  const over = useEndSeen(winner !== null && !busy);
 
   if (gameState.gamePhase === "setup") return <BackToSetup slug="ludo" />;
 
@@ -332,13 +327,7 @@ export default function LudoPlay() {
         setGameState(restartGame);
       }}
       keepsGame
-      pauseCard={{
-        content: view.standings,
-        action: {
-          label: muted ? "Remettre le son" : "Couper le son",
-          onClick: toggleMuted,
-        },
-      }}
+      pauseCard={{ content: view.standings }}
       end={
         winner && over
           ? {
@@ -353,6 +342,7 @@ export default function LudoPlay() {
                 </>
               ),
               image: view.winnerImage(winner),
+              mood: view.endMood(winner.isBot ? "lost" : "won"),
             }
           : null
       }
