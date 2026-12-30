@@ -10,7 +10,11 @@ import {
   gameName,
   getGameBySlug,
   isGamePlayableOnline,
+  type GameId,
 } from "@/lib/games/registry";
+import { matchOf } from "@/lib/leaderboard/texts";
+import { atGame, gamePreview, preview } from "@/lib/previews/preview";
+import { hostWaiting } from "@/lib/previews/table";
 
 interface JoinPageProps {
   params: Promise<{ slug: string; roomId: string }>;
@@ -19,10 +23,22 @@ interface JoinPageProps {
 export async function generateMetadata({
   params,
 }: JoinPageProps): Promise<Metadata> {
-  const game = getGameBySlug((await params).slug);
+  const { slug, roomId } = await params;
+  const game = getGameBySlug(slug);
+  if (!game) return { title: "Jeux" };
+  const host = await hostWaiting(slug, roomId);
+  if (!host) {
+    return {
+      title: `Une ${matchOf(game.id as GameId)}`,
+      description: "Viens jouer, ou regarde la partie.",
+      ...gamePreview(slug),
+    };
+  }
+  const title = `${host.name} t’attend ${atGame(slug)}`;
   return {
-    title: game ? `Une table t’attend · ${gameName(game)}` : "Jeux",
-    description: "Viens jouer à ma table, ou regarde la partie.",
+    title,
+    description: "Une place est libre à sa table. Touche pour jouer.",
+    ...preview(`/api/apercu/table/${slug}/${encodeURIComponent(roomId)}`, title),
   };
 }
 

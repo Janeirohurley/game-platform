@@ -299,6 +299,7 @@ export function PrepareGame({
             price={{ amount: price, typed: priceText, allowed: priced }}
             entry={entry}
             wallet={balance}
+            bots={game.supportsBots === true}
             onPrice={(amount, text) => {
               setTyped(text);
               const next = text === null ? amount : readAmount(text);

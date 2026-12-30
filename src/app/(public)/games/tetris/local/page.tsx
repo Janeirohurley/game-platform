@@ -3,9 +3,11 @@ import { redirect } from "next/navigation";
 
 import { LocalTetris } from "@/games/tetris/local/local-tetris";
 import { isGameLive } from "@/lib/games/registry";
+import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
   title: "Tetris sur cet appareil",
+  ...gamePreview("tetris"),
 };
 
 export default function TetrisLocalPage() {

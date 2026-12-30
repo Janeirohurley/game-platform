@@ -10,7 +10,9 @@ import { FOCUS } from "@/components/arcade-styles";
 import { SeatBanner } from "@/components/seat-banner";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { auth } from "@/lib/auth";
-import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { gameName, getGameBySlug, playersLabel, type GameId } from "@/lib/games/registry";
+import { matchOf } from "@/lib/leaderboard/texts";
+import { gamePreview } from "@/lib/previews/preview";
 import { getPaidRules } from "@/lib/wallet/paid-rules";
 import { hasSetup, waysOf } from "@/lib/games/setup";
 import { cn } from "cn";
@@ -25,7 +27,12 @@ export async function generateMetadata({
   params,
 }: PreparePageProps): Promise<Metadata> {
   const game = getGameBySlug((await params).slug);
-  return { title: game ? `Prépare ta partie de ${gameName(game)}` : "Jeux" };
+  if (!game) return { title: "Jeux" };
+  return {
+    title: `Prépare ta ${matchOf(game.id as GameId)}`,
+    description: `${playersLabel(game)}. Viens jouer sur Game Arena.`,
+    ...gamePreview(game.slug),
+  };
 }
 
 /** One page for every game: it only shows what the registry declares. */

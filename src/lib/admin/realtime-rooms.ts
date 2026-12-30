@@ -36,7 +36,7 @@ export type AdminRoomsResult =
 const SECRET_HEADER = "x-realtime-token-secret";
 const TIMEOUT_MS = 4_000;
 
-function resolveRealtimeServerUrl(): string {
+export function resolveRealtimeServerUrl(): string {
   const configured = process.env.REALTIME_SERVER_URL?.trim();
   if (configured) return configured;
   if (process.env.NODE_ENV === "production") {

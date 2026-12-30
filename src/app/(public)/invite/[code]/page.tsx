@@ -6,22 +6,38 @@ import ArcadeShell from "@/components/arcade-shell";
 import { InviteLanding } from "@/components/referral/invite-landing";
 import { auth } from "@/lib/auth";
 import { findInviter } from "@/lib/referral/referrals";
-import { getReferralSettings } from "@/lib/referral/settings";
+import { friendGift } from "@/lib/referral/settings";
+import { preview } from "@/lib/previews/preview";
 
-export const metadata: Metadata = { title: "Une invitation à jouer", robots: { index: false } };
+interface InvitationPageProps {
+  params: Promise<{ code: string }>;
+}
+
+export async function generateMetadata({ params }: InvitationPageProps): Promise<Metadata> {
+  const { code } = await params;
+  const [inviter, gift] = await Promise.all([findInviter(code), friendGift()]);
+  if (!inviter) return { title: "Une invitation à jouer", robots: { index: false } };
+  const title = `${inviter.name} t’invite à jouer`;
+  return {
+    title,
+    description: gift > 0
+      ? "Crée ton compte et finis 3 parties : un cadeau t’attend."
+      : "Crée ton compte et viens jouer avec tes amis.",
+    robots: { index: false },
+    ...preview(`/api/apercu/invitation/${encodeURIComponent(code)}`, title),
+  };
+}
 
 /** The code itself is kept by the proxy, in a signed cookie. */
-export default async function InvitationPage({ params }: { params: Promise<{ code: string }> }) {
+export default async function InvitationPage({ params }: InvitationPageProps) {
   const inviter = await findInviter((await params).code);
   if (!inviter) notFound();
   const session = await auth.api.getSession({ headers: await headers() });
-  const { open, friendAmount } = await getReferralSettings();
   return (
     <ArcadeShell>
       <InviteLanding
         inviter={inviter.name}
-        // Closed: no gift is promised.
-        amount={open ? friendAmount : 0}
+        amount={await friendGift()}
         signedIn={Boolean(session)}
       />
     </ArcadeShell>

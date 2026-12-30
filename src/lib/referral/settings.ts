@@ -44,6 +44,12 @@ export async function getReferralSettings(executor: DbTx | typeof db = db) {
   return row ?? { ...EMPTY, updatedBy: null, updatedAt: null };
 }
 
+/** What a friend is promised. Nothing while the referral is closed. */
+export async function friendGift(): Promise<number> {
+  const { open, friendAmount } = await getReferralSettings();
+  return (open && friendAmount) || 0;
+}
+
 export async function saveReferralSettings(values: ReferralSettings, updatedBy: string) {
   // A gift is always in points; the database asks for it in writing.
   const row = { ...values, unit: "points" as const, maxPaid: values.unlimited ? null : values.maxPaid, updatedBy, updatedAt: new Date() };

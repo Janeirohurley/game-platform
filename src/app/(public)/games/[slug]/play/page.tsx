@@ -13,6 +13,7 @@ import {
   isGamePlayableOnline,
   tablePlayerCounts,
 } from "@/lib/games/registry";
+import { gamePreview } from "@/lib/previews/preview";
 
 interface PlayPageProps {
   params: Promise<{ slug: string }>;
@@ -22,7 +23,12 @@ export async function generateMetadata({
   params,
 }: PlayPageProps): Promise<Metadata> {
   const game = getGameBySlug((await params).slug);
-  return { title: game ? `Tables ouvertes · ${gameName(game)}` : "Jeux" };
+  if (!game) return { title: "Jeux" };
+  return {
+    title: `Tables ouvertes · ${gameName(game)}`,
+    description: "Rejoins une table, ou ouvre la tienne.",
+    ...gamePreview(game.slug),
+  };
 }
 
 /** « Tables ouvertes », then the match: one page for every online game. */
