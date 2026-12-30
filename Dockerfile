@@ -1,6 +1,14 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
+# Bun installs and runs the scripts; Node builds and serves Next.js. Under
+# Bun 1.4.2, pages loaded at the same time got an undefined component
+# (« Element type is invalid »): the build failed on "/", and the server could
+# answer 500. Same Debian on both sides, so the binary is enough.
+# ---------------------------------------------------------------------------
+FROM node:24-trixie-slim AS node
+
+# ---------------------------------------------------------------------------
 # deps: dependencies only, so a source-only change does not reinstall them.
 # ---------------------------------------------------------------------------
 FROM oven/bun:1.4.2 AS deps
@@ -61,6 +69,8 @@ ENV NEXT_PUBLIC_LIVEKIT_URL=${NEXT_PUBLIC_LIVEKIT_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
 COPY . .
 
 RUN bun run build
@@ -79,6 +89,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+
 COPY --from=builder --chown=bun:bun /app/public ./public
 COPY --from=builder --chown=bun:bun /app/.next/standalone ./
 COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
@@ -88,4 +100,4 @@ USER bun
 EXPOSE 3000
 
 # `server.js` is the entrypoint emitted by `output: "standalone"`.
-CMD ["bun", "server.js"]
+CMD ["node", "server.js"]
