@@ -43,7 +43,9 @@ export async function fetchRealtimeToken(): Promise<string> {
     throw new Error(
       response.status === 401
         ? "Connecte-toi avant de jouer en ligne."
-        : "Impossible d'obtenir le jeton temps réel.",
+        : response.status === 403
+          ? "Un compte agent ne joue pas."
+          : "Impossible d'obtenir le jeton temps réel.",
     );
   }
   const payload = (await response.json()) as { token?: string };

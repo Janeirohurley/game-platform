@@ -176,6 +176,20 @@
       "when": 1798633839449,
       "tag": "0024_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798664108379,
+      "tag": "0025_deposit_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798665320369,
+      "tag": "0026_agents",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import { SignJWT } from "jose";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { isAgent } from "@/lib/agents/agents";
 import { auth } from "@/lib/auth";
 import { ensureProfileForUser, getRealtimeIdentityForUser } from "@/lib/profile/queries";
 import {
@@ -63,6 +64,10 @@ export async function GET(request: Request) {
 
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  if (await isAgent(session.user.id)) {
+    return NextResponse.json({ error: "Agents do not play" }, { status: 403 });
   }
 
   // Gaming identity in the token: the room roster shows the gamerTag

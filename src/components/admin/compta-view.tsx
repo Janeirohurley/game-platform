@@ -36,7 +36,7 @@ export interface ComptaData {
   /** Incoming, minus outgoing, minus what is owed to the players in more. */
   result: number;
   /** The same result, worked out by cause: they must add up to `result`. */
-  causes: { sales: number; rake: number; gifts: number; expenses: number; others: number };
+  causes: { sales: number; rake: number; gifts: number; expenses: number; agents: number; others: number };
   /** At the end of the period: the money there is, and what the players could withdraw. */
   cash: number;
   due: number;
@@ -50,7 +50,7 @@ export function ComptaView({ data, children }: { data: ComptaData; children?: Re
   const money = (value: number) => `${value < 0 ? "−" : ""}${size(value)}`;
   const signed = (value: number, currency?: string) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${size(value, currency)}`;
   const { result, causes } = data;
-  const explained = causes.sales + causes.rake + causes.gifts + causes.expenses + causes.others;
+  const explained = causes.sales + causes.rake + causes.gifts + causes.expenses + causes.agents + causes.others;
   const [word, look] = result > 0 ? ["Gain", "bg-[#e2f5ea] text-[#0a7540]"] : result < 0 ? ["Perte", "bg-[#fde8e5] text-[#a92318]"] : ["Ni gain ni perte", "bg-[#ece7f7] text-[#3b2798]"];
   const enough = data.cash >= data.due;
   const amount = (row: CashLine) => <strong className={cn("whitespace-nowrap tabular-nums", row.amount > 0 && "text-[#0a7540]")}>{signed(row.amount, row.currency)}</strong>;
@@ -88,6 +88,7 @@ export function ComptaView({ data, children }: { data: ComptaData; children?: Re
             ["Ventes, écart entre achat et rachat", signed(causes.sales)],
             ["Part du site sur les parties", signed(causes.rake)],
             ["Cadeaux et parrainage", signed(causes.gifts)],
+            ...(causes.agents ? [["Agents", signed(causes.agents)] as [string, string]] : []),
             ["Dépenses", signed(causes.expenses)],
             ...(causes.others ? [["Autres lignes", signed(causes.others)] as [string, string]] : []),
           ]}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
@@ -53,8 +53,11 @@ export function WithdrawPointsPanel({
   view,
   balance,
   requests,
+  ways,
   onChanged,
 }: {
+  /** « Le système » or « Un agent », while the agents are open. */
+  ways?: ReactNode;
   settings: WalletSettingsDto;
   view: MoneyView | null;
   balance: number;
@@ -121,6 +124,7 @@ export function WithdrawPointsPanel({
         }}
       >
         <h2 className={CARD_TITLE}>Retirer des points</h2>
+        {ways}
         <p className={cn(GREY, "mt-1.5 text-[15px] leading-5 lg:text-[17px] lg:leading-6")}>
           Solde disponible : {points(balance)}
         </p>

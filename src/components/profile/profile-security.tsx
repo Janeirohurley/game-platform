@@ -44,8 +44,9 @@ export function ProfileSecurity({
   /** Undefined until the session of this browser is known. */
   currentToken: string | undefined;
   gamerTag: string;
-  isPublic: boolean;
-  onChangeVisibility: () => void;
+  isPublic?: boolean;
+  /** Without it, one column and nothing about a public profile: an agent has none. */
+  onChangeVisibility?: () => void;
 }) {
   const [devices, setDevices] = useState<Device[] | null>(null);
   const [error, setError] = useState("");
@@ -83,7 +84,7 @@ export function ProfileSecurity({
   const ready = devices !== null && currentToken !== undefined;
 
   return (
-    <div className="grid items-start gap-[18px] lg:grid-cols-[800fr_430fr]">
+    <div className={cn("grid items-start gap-[18px]", onChangeVisibility && "lg:grid-cols-[800fr_430fr]")}>
       <section className={cn(CARD, "pt-[18px] pb-5 lg:px-9 lg:pt-[25px] lg:pb-[22px]")}>
         <h2 className={cn(LILITA, "text-[25px] leading-[30px] lg:text-[32px] lg:leading-10")}>
           Tes appareils
@@ -201,18 +202,20 @@ export function ProfileSecurity({
             Changer mon mot de passe
           </Link>
         </Box>
-        <Box
-          icon="visibilite"
-          title="Qui voit ton profil"
-          text={`Il est ${isPublic ? "public" : "privé"} en ce moment.`}
-        >
-          <button type="button" onClick={onChangeVisibility} className={ACTION}>
-            Changer
-          </button>
-        </Box>
+        {onChangeVisibility && (
+          <Box
+            icon="visibilite"
+            title="Qui voit ton profil"
+            text={`Il est ${isPublic ? "public" : "privé"} en ce moment.`}
+          >
+            <button type="button" onClick={onChangeVisibility} className={ACTION}>
+              Changer
+            </button>
+          </Box>
+        )}
       </div>
 
-      <DeleteAccount gamerTag={gamerTag} className="lg:col-span-2" />
+      <DeleteAccount gamerTag={gamerTag} className={cn(onChangeVisibility && "lg:col-span-2")} />
 
       {asking && (
         <FrameCard

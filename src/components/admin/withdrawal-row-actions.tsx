@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   approveWithdrawalAction,
@@ -8,7 +8,7 @@ import {
   rejectWithdrawalAction,
 } from "@/lib/admin/points-actions";
 import { cn } from "cn";
-import { Modal, ModalActions, useAdminAction } from "./modal";
+import { Modal, ModalActions, useAdminAction, type ActionResult } from "./modal";
 import { BUTTON_PINK, BUTTON_YELLOW, FIELD, HINT, LABEL, points, SMALL } from "./ui";
 
 /**
@@ -43,36 +43,48 @@ export function WithdrawalRowActions({
         {approved ? "C’est payé" : "Accepter"}
       </button>
       {refusing && (
-        <RefuseWindow requestId={requestId} name={name} amount={amount} onClose={() => setRefusing(false)} />
+        <RefuseWindow
+          title={`Refuser le retrait de ${name} ?`}
+          subtitle={`Ses ${points(amount)} reviendront sur son solde.`}
+          placeholder="Le numéro est incomplet…"
+          name={name}
+          refuse={(reason) => rejectWithdrawalAction({ requestId, reason })}
+          onClose={() => setRefusing(false)}
+        >
+          Refuser et rendre
+        </RefuseWindow>
       )}
     </div>
   );
 }
 
-function RefuseWindow({
-  requestId,
+/** A refusal always says why: the player reads it. */
+export function RefuseWindow({
+  title,
+  subtitle,
+  placeholder,
   name,
-  amount,
+  refuse,
   onClose,
+  children,
 }: {
-  requestId: string;
+  title: string;
+  subtitle: string;
+  placeholder: string;
   name: string;
-  amount: number;
+  refuse: (reason: string) => Promise<ActionResult>;
   onClose: () => void;
+  children: ReactNode;
 }) {
   const [reason, setReason] = useState("");
   const { pending, error, run } = useAdminAction({ inWindow: true });
 
   return (
-    <Modal
-      title={`Refuser le retrait de ${name} ?`}
-      subtitle={`Ses ${points(amount)} reviendront sur son solde.`}
-      onClose={onClose}
-    >
+    <Modal title={title} subtitle={subtitle} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          void run(() => rejectWithdrawalAction({ requestId, reason: reason.trim() }), onClose);
+          void run(() => refuse(reason.trim()), onClose);
         }}
       >
         <label htmlFor="refuse-reason" className={cn(LABEL, "mt-5")}>
@@ -82,7 +94,7 @@ function RefuseWindow({
           id="refuse-reason"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="Le numéro est incomplet…"
+          placeholder={placeholder}
           maxLength={240}
           rows={3}
           required
@@ -90,7 +102,7 @@ function RefuseWindow({
         />
         <p className={cn(HINT, "mt-1.5")}>{name} lira ce texte.</p>
         <ModalActions danger onClose={onClose} disabled={reason.trim().length < 3} pending={pending} error={error}>
-          Refuser et rendre
+          {children}
         </ModalActions>
       </form>
     </Modal>

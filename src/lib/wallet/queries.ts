@@ -145,6 +145,7 @@ export async function listTransactionsForUser(
   // Points bought outside the app are credited by an administrator, as an
   // adjustment: the player finds them with the added points.
   const credited = sql`${walletTransactions.metadata}->>'direction' = 'credit'`;
+  const atAgent = sql`${walletTransactions.metadata}->>'kind' = 'agent'`;
   if (filter.type === "deposit") {
     conditions.push(
       or(
@@ -152,10 +153,12 @@ export async function listTransactionsForUser(
         and(eq(walletTransactions.type, "adjustment"), credited),
       )!,
     );
+  } else if (filter.type === "withdrawal") {
+    conditions.push(or(eq(walletTransactions.type, "withdrawal"), and(atAgent, sql`(${credited}) is not true`))!);
   } else if (filter.type) {
     conditions.push(eq(walletTransactions.type, filter.type));
     if (filter.type === "adjustment") {
-      conditions.push(sql`(${credited}) is not true`);
+      conditions.push(sql`(${credited}) is not true and (${atAgent}) is not true`);
     }
   }
   if (filter.status) conditions.push(eq(walletTransactions.status, filter.status));

@@ -13,6 +13,7 @@ import type { WalletErrorCode } from "@/lib/wallet/errors";
 import type { TransactionRow } from "@/lib/wallet/engine";
 import type { TransactionListRow } from "@/lib/wallet/queries";
 import type { CurrencyInfo } from "@/lib/wallet/currencies";
+import type { listDepositsForUser } from "@/lib/wallet/deposit-requests";
 import type { WalletRow } from "@/lib/wallet/wallet";
 import type { getLedgerForTransaction } from "@/lib/wallet/ledger";
 
@@ -127,6 +128,10 @@ export interface WithdrawalRequestDto {
   paidAt: string | Date | null;
 }
 
+/** A purchase; `createdAt` is an ISO string when it comes from the API. */
+type DepositRow = Awaited<ReturnType<typeof listDepositsForUser>>[number];
+export type DepositDto = Omit<DepositRow, "createdAt"> & { createdAt: string | Date };
+
 export interface WithdrawalRequestCreateResponse {
   request: WithdrawalRequestDto;
   balanceMinor: number;
@@ -156,6 +161,19 @@ export const walletApi = {
 
   withdrawalRequests: () =>
     request<{ requests: WithdrawalRequestDto[] }>("/api/wallet/withdrawals"),
+
+  deposits: () => request<{ deposits: DepositDto[] }>("/api/wallet/deposits"),
+
+  createDeposit: (body: {
+    moneyMinor: number;
+    currency: string;
+    points: number;
+    reference: string;
+    payerNumber: string;
+    idempotencyKey: string;
+  }) => request<{ duplicate: boolean }>("/api/wallet/deposits", { method: "POST", json: body }),
+
+  cancelDeposit: (id: string) => request<{ ok: true }>(`/api/wallet/deposits/${id}`, { method: "DELETE" }),
 
   createWithdrawalRequest: (body: {
     points: number;

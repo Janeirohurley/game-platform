@@ -46,7 +46,7 @@ export function movementName({ tx, delta, matchNumber }: Pick<AdminMovement, "tx
     return `${name}, partie n° ${matchNumber}`;
   }
   if (tx.type === "recharge" && delta < 0) return "Recharge enlevée";
-  return tx.type === "adjustment" && delta <= 0 ? "Points retirés" : kindLabel(tx.type, delta, tx.metadata);
+  return tx.type === "adjustment" && delta <= 0 && kindLabel(tx.type, delta, tx.metadata) === TYPES.adjustment ? "Points retirés" : kindLabel(tx.type, delta, tx.metadata);
 }
 
 const TYPE_LABELS: Record<string, string> = { ...TYPES, ...OTHER_TYPES, adjustment: "Points retirés" };

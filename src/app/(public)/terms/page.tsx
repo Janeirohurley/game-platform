@@ -244,12 +244,13 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Les points servent à payer l’entrée des parties payantes. Leurs prix d’achat et de retrait sont affichés sur
-          la page «&nbsp;Tes points&nbsp;». L’administrateur les fixe, et ils peuvent changer pour les nouvelles
+          la page «&nbsp;Tes points&nbsp;». Le système les fixe, et ils peuvent changer pour les nouvelles
           demandes.
         </p>
         <p>
-          Tu paies hors du site, en suivant la consigne affichée. Tes points arrivent quand l’administrateur a vérifié
-          ton paiement. Le site ne prélève jamais d’argent tout seul.
+          Tu paies hors du site, en suivant la consigne affichée, puis tu écris la référence de ton paiement et le
+          numéro qui a payé. Tes points arrivent quand le système a trouvé ton argent. Une référence ne sert qu’une
+          fois. Si ta demande est refusée, tu peux lire la raison. Le site ne prélève jamais d’argent tout seul.
         </p>
         <p>
           Tes points sont liés à ton compte. Tu ne peux pas les vendre ni les donner à un autre joueur. Si une erreur
@@ -298,10 +299,35 @@ const SECTIONS: LegalSection[] = [
           et la somme que tu vas recevoir est fixée à ce moment-là.
         </p>
         <p>
-          L’administrateur vérifie la demande, puis te paie hors du site. Si la demande est refusée, tes points te sont
+          Le système vérifie la demande, puis te paie hors du site. Si la demande est refusée, tes points te sont
           rendus et tu peux lire la raison.
         </p>
         <p>Donne-nous des informations de paiement exactes, à ton nom.</p>
+      </>
+    ),
+  },
+  {
+    id: "agents",
+    title: "Les agents",
+    content: (
+      <>
+        <p>
+          Quand les agents sont ouverts, tu peux aussi acheter ou retirer des points chez un agent. Un agent est une
+          personne acceptée par le système, qui a un code. Il travaille avec ses propres points et son propre argent.
+        </p>
+        <ul>
+          <li>Vous devez être ensemble, au même endroit. Un agent ne travaille jamais à distance.</li>
+          <li>Choisis un agent en qui tu as confiance, et vérifie son nom et son code avant de confirmer.</li>
+          <li>Ne donne ton code de retrait qu’à l’agent qui est devant toi.</li>
+          <li>Compte l’argent sur place. Une opération confirmée ne s’annule pas.</li>
+        </ul>
+        <p>
+          Si tu envoies de l’argent ou ton code à quelqu’un à distance, le système ne peut pas te rembourser.
+        </p>
+        <p>
+          Un compte agent ne joue pas et n’invite pas d’amis. Chaque agent accepte des conditions en plus de celles-ci
+          avant de commencer.
+        </p>
       </>
     ),
   },

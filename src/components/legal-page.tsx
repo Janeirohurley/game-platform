@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
+import { headers } from "next/headers";
 import Link from "next/link";
 
 import ArcadeShell from "@/components/arcade-shell";
 import { LegalSummary } from "@/components/legal-summary";
+import { isAgent } from "@/lib/agents/agents";
+import { auth } from "@/lib/auth";
 import { LEGAL } from "@/lib/legal";
 import s from "./legal.module.css";
 
@@ -66,7 +69,7 @@ function WorkNote() {
 }
 
 /** The two long texts of the site: a sheet to read, and a summary like a board. */
-export default function LegalPage({
+export default async function LegalPage({
   page,
   title,
   description,
@@ -79,9 +82,10 @@ export default function LegalPage({
 }) {
   const other = PAGES.find(({ id }) => id !== page)!;
   const updated = LEGAL.updated[page];
+  const session = await auth.api.getSession({ headers: await headers() });
 
   return (
-    <ArcadeShell>
+    <ArcadeShell agent={session !== null && (await isAgent(session.user.id))}>
       <div className={s.page}>
         <header className={s.header}>
           <h1>{title}</h1>

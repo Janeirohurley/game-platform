@@ -82,7 +82,13 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Si tu utilises les points, nous gardons tes achats, tes entrées, tes gains et tes demandes de retrait, avec la
-          note que tu y écris, par exemple un numéro pour te payer. L’administrateur peut les voir.
+          note que tu y écris, par exemple un numéro pour te payer. Pour un achat, nous gardons la référence du paiement
+          et le numéro qui a payé. L’administrateur peut les voir.
+        </p>
+        <p>
+          Si tu demandes à devenir agent, nous gardons ton nom complet, ton téléphone, ta ville et l’endroit où tu
+          travailles. Les joueurs voient ton pseudo, ton code, ta ville et cet endroit. Chez un agent, l’agent voit le
+          pseudo du joueur et le montant de l’opération.
         </p>
         <p>
           Pour te trouver des joueurs, nous pouvons regarder le jeu que tu as choisi, si tu es disponible, et des
@@ -283,7 +289,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Après {deletionDays} jours, nous effaçons ton adresse mail, ton mot de passe, ton pseudo, ton profil, tes
-          trophées et la note de tes demandes de retrait. C’est définitif.
+          trophées, la note de tes demandes de retrait, le numéro de tes achats et tes informations d’agent. C’est définitif.
         </p>
         <p>
           Nous gardons les résultats des parties et les mouvements de points, sans ton nom, pour que les comptes des

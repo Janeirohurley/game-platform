@@ -1,9 +1,11 @@
 export interface ReferralMenu {
   open: boolean;
   gift: boolean;
+  /** This account is an agent. */
+  agent: boolean;
 }
 
-const HIDDEN: ReferralMenu = { open: false, gift: false };
+const HIDDEN: ReferralMenu = { open: false, gift: false, agent: false };
 
 /** Hidden when the server cannot say: nothing else depends on it. */
 export async function loadReferralMenu(): Promise<ReferralMenu> {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -21,7 +21,9 @@ interface Item {
 
 const HOME: Item = { title: "Tableau de bord", href: "/admin", icon: "dashboard" };
 const WITHDRAWALS: Item = { title: "Retraits", href: "/admin/withdrawals", icon: "withdrawals" };
+const DEPOSITS: Item = { title: "Dépôts", href: "/admin/deposits", icon: "deposits" };
 const PLAYERS: Item = { title: "Joueurs", href: "/admin/gamers", icon: "player" };
+const AGENTS: Item = { title: "Agents", href: "/admin/agents", icon: "agents" };
 const REPORTS: Item = { title: "Signalements", href: "/admin/signalements", icon: "warning" };
 
 const GROUPS: { label: string; items: Item[] }[] = [
@@ -45,12 +47,17 @@ const GROUPS: { label: string; items: Item[] }[] = [
   {
     label: "Argent",
     items: [
+      DEPOSITS,
       WITHDRAWALS,
       { title: "Points", href: "/admin/wallets", icon: "points" },
       { title: "Tarifs", href: "/admin/settings", icon: "rates" },
       { title: "Mouvements", href: "/admin/transactions", icon: "movements" },
       { title: "Compte du site", href: "/admin/caisse", icon: "siteAccount" },
     ],
+  },
+  {
+    label: "Agents",
+    items: [AGENTS, { title: "Réglages agents", href: "/admin/reglages-agents", icon: "rates" }],
   },
   {
     label: "Suivi",
@@ -83,9 +90,31 @@ function Brand({ children }: { children?: ReactNode }) {
   );
 }
 
-function MenuLink({ item, count, reports, onNavigate }: { item: Item; count: number; reports: number; onNavigate?: () => void }) {
-  const badge = item === WITHDRAWALS ? count : item === REPORTS ? reports : 0;
+/** What waits for an answer. */
+interface Waiting {
+  deposits: number;
+  withdrawals: number;
+  agents: number;
+  reports: number;
+}
+
+function MenuLink({ item, waiting, onNavigate }: { item: Item; waiting: Waiting; onNavigate?: () => void }) {
+  const badge =
+    item === DEPOSITS
+      ? waiting.deposits
+      : item === WITHDRAWALS
+        ? waiting.withdrawals
+        : item === AGENTS
+          ? waiting.agents
+          : item === REPORTS
+            ? waiting.reports
+            : 0;
   const open = isOpen(item.href, usePathname());
+  const link = useRef<HTMLAnchorElement>(null);
+  // The menu is longer than a low screen: the open page stays in sight.
+  useEffect(() => {
+    if (open) link.current?.scrollIntoView({ block: "nearest" });
+  }, [open]);
   const line = "flex h-10 items-center gap-3 rounded-[11px] px-3.5 text-base font-medium";
   const inside = (
     <>
@@ -104,6 +133,7 @@ function MenuLink({ item, count, reports, onNavigate }: { item: Item; count: num
   }
   return (
     <Link
+      ref={link}
       href={item.href}
       onClick={onNavigate}
       aria-current={open ? "page" : undefined}
@@ -128,14 +158,12 @@ function MenuLink({ item, count, reports, onNavigate }: { item: Item; count: num
 function Menu({
   name,
   image,
-  count,
-  reports,
+  waiting,
   onNavigate,
 }: {
   name: string;
   image: string | null;
-  count: number;
-  reports: number;
+  waiting: Waiting;
   onNavigate?: () => void;
 }) {
   const router = useRouter();
@@ -155,7 +183,7 @@ function Menu({
   return (
     <>
       <nav aria-label="Administration" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
-        <MenuLink item={HOME} count={count} reports={reports} onNavigate={onNavigate} />
+        <MenuLink item={HOME} waiting={waiting} onNavigate={onNavigate} />
         {GROUPS.map((group) => (
           <section key={group.label} aria-label={group.label}>
             <p aria-hidden className="px-3.5 pt-[17px] pb-1.5 text-[13px] leading-[17px] font-semibold text-[#a99fd0]">
@@ -164,7 +192,7 @@ function Menu({
             <ul className="grid gap-0.5">
               {group.items.map((item) => (
                 <li key={item.title}>
-                  <MenuLink item={item} count={count} reports={reports} onNavigate={onNavigate} />
+                  <MenuLink item={item} waiting={waiting} onNavigate={onNavigate} />
                 </li>
               ))}
             </ul>
@@ -211,15 +239,12 @@ function TabIcon({ item, count = 0 }: { item: Pick<Item, "icon">; count?: number
 export function AdminShell({
   name,
   image,
-  withdrawals,
-  reports,
+  waiting,
   children,
 }: {
   name: string;
   image: string | null;
-  /** Requests still to answer or to pay. */
-  withdrawals: number;
-  reports: number;
+  waiting: Waiting;
   children: ReactNode;
 }) {
   const path = usePathname();
@@ -231,7 +256,7 @@ export function AdminShell({
     <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] text-[#14102b] lg:flex")}>
       <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", VIOLET)}>
         <Brand />
-        <Menu name={name} image={image} count={withdrawals} reports={reports} />
+        <Menu name={name} image={image} waiting={waiting} />
       </aside>
 
       <header className={cn("flex h-[60px] items-center px-4 lg:hidden", VIOLET)}>
@@ -265,7 +290,7 @@ export function AdminShell({
             aria-current={isOpen(item.href, path) ? "page" : undefined}
             className={TAB}
           >
-            <TabIcon item={item} count={item === WITHDRAWALS ? withdrawals : 0} />
+            <TabIcon item={item} count={item === WITHDRAWALS ? waiting.withdrawals : 0} />
             {item.title}
           </Link>
         ))}
@@ -276,7 +301,7 @@ export function AdminShell({
           aria-current={tabs.some((item) => isOpen(item.href, path)) ? undefined : "true"}
           className={cn(TAB, "cursor-pointer")}
         >
-          <TabIcon item={{ icon: "menu" }} />
+          <TabIcon item={{ icon: "menu" }} count={waiting.deposits} />
           Menu
         </button>
       </nav>
@@ -297,7 +322,7 @@ export function AdminShell({
               <AdminIcon name="close" className="size-[26px]" />
             </button>
           </Brand>
-          <Menu name={name} image={image} count={withdrawals} reports={reports} onNavigate={close} />
+          <Menu name={name} image={image} waiting={waiting} onNavigate={close} />
         </ModalFrame>
       )}
     </div>

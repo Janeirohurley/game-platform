@@ -18,6 +18,7 @@ describe("kindLabel", () => {
     expect(kindLabel("adjustment", -500)).toBe("Ajustement");
     expect(kindLabel("refund", 500)).toBe("Points rendus");
     expect(kindLabel("adjustment", 500, { referralId: "1" })).toBe("Parrainage");
+    expect(kindLabel("adjustment", -500, { kind: "agent", reason: "Retrait chez l’agent 1001" })).toBe("Retrait chez l’agent 1001");
   });
 });
 

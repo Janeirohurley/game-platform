@@ -12,10 +12,11 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNotNull, isNull, like, lte, ne, notInArray, or, sql } from "drizzle-orm";
 
+import { agentAtWork, forgetAgent } from "@/lib/agents/agents";
 import { db } from "@/lib/db";
 import { account, session, user, verification } from "@/lib/db/schema/auth";
 import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
-import { withdrawalRequests } from "@/lib/db/schema/points";
+import { depositRequests, withdrawalRequests } from "@/lib/db/schema/points";
 import { gameStats, profiles, userAchievements } from "@/lib/db/schema/profiles";
 import { referralCodes } from "@/lib/db/schema/referrals";
 import { ledgerEntries, wallets } from "@/lib/db/schema/wallet";
@@ -30,7 +31,7 @@ const NEXT_MAIL_MS = 60_000;
 /** The name of an emptied account, in the matches of the others. */
 export const DELETED_NAME = "Joueur supprimé";
 
-export type Refusal = "seated" | "match" | "withdrawal" | "last-admin" | "gone";
+export type Refusal = "seated" | "match" | "withdrawal" | "deposit" | "agent" | "last-admin" | "gone";
 
 /** What the player reads, then what an administrator reads. */
 export const REFUSALS: Record<Refusal, [player: string, admin: string]> = {
@@ -45,6 +46,14 @@ export const REFUSALS: Record<Refusal, [player: string, admin: string]> = {
   withdrawal: [
     "Ta demande de retrait n’est pas finie. Attends la réponse ou le paiement, puis recommence.",
     "Ce joueur a une demande de retrait pas finie. Règle-la d’abord.",
+  ],
+  deposit: [
+    "Ton achat de points n’est pas fini. Attends la réponse ou annule-le, puis recommence.",
+    "Ce joueur a un achat de points à vérifier. Réponds-y d’abord.",
+  ],
+  agent: [
+    "Ton compte agent est en service. Rends d’abord tes points au bureau et demande au système de l’arrêter.",
+    "Cet agent est en service. Règle ses points et ses commissions, puis suspends-le.",
   ],
   "last-admin": [
     "Tu es le dernier admin. Donne d’abord ce rôle à quelqu’un d’autre.",
@@ -97,6 +106,10 @@ async function refusalOf(tx: DbTx, { id, role }: typeof user.$inferSelect): Prom
     .where(and(eq(withdrawalRequests.userId, id), inArray(withdrawalRequests.status, ["pending", "approved"])))
     .limit(1);
   if (withdrawal) return "withdrawal";
+
+  const buying = await tx.$count(depositRequests, and(eq(depositRequests.userId, id), eq(depositRequests.status, "pending")));
+  if (buying) return "deposit";
+  if (await agentAtWork(tx, id)) return "agent";
 
   if (role === "admin") {
     // Two admins leaving together must not both count on the other one.
@@ -255,6 +268,8 @@ export async function emptyAccount(userId: string): Promise<boolean> {
     await tx.delete(profiles).where(eq(profiles.userId, userId));
     await tx.delete(referralCodes).where(eq(referralCodes.userId, userId));
     await tx.update(withdrawalRequests).set({ userNote: null }).where(eq(withdrawalRequests.userId, userId));
+    await tx.update(depositRequests).set({ payerNumber: null }).where(eq(depositRequests.userId, userId));
+    await forgetAgent(tx, userId);
     await tx
       .update(user)
       .set({

@@ -1,5 +1,7 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { NextRequest, NextResponse } from "next/server";
 
+import { isAgent } from "@/lib/agents/agents";
 import { auth } from "@/lib/auth";
 import {
   INVITE_COOKIE,
@@ -8,11 +10,30 @@ import {
   signCode,
 } from "@/lib/referral/invite-code";
 
+/** Without an account, the way in is /sign-in. */
+const PRIVATE = /^\/(profile$|(wallet|agent|parrainage|admin)(\/|$))/;
+/** An agent does deposits and withdrawals, nothing of the players. */
+const FOR_AGENTS = /^\/(agent|admin)(\/|$)/;
+
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (!PRIVATE.test(pathname)) {
+    if (getSessionCookie(request)) {
+      // The games stay open while the database does not answer.
+      const agent = await auth.api
+        .getSession({ headers: request.headers })
+        .then((session) => session !== null && isAgent(session.user.id))
+        .catch(() => false);
+      if (agent) return NextResponse.redirect(new URL("/agent", request.url));
+    }
+    if (!pathname.startsWith("/invite/")) return NextResponse.next();
+  }
+
   // An invitation is public: keep its code until the visitor signs up.
-  if (request.nextUrl.pathname.startsWith("/invite/")) {
+  if (pathname.startsWith("/invite/")) {
     const response = NextResponse.next();
-    const code = readCode(request.nextUrl.pathname.split("/")[2]);
+    const code = readCode(pathname.split("/")[2]);
     if (code) {
       response.cookies.set(INVITE_COOKIE, signCode(code), {
         httpOnly: true,
@@ -40,10 +61,14 @@ export async function proxy(request: NextRequest) {
 
     signInUrl.searchParams.set(
       "redirect",
-      request.nextUrl.pathname + request.nextUrl.search,
+      pathname + request.nextUrl.search,
     );
 
     return NextResponse.redirect(signInUrl);
+  }
+
+  if (!FOR_AGENTS.test(pathname) && (await isAgent(session.user.id))) {
+    return NextResponse.redirect(new URL("/agent", request.url));
   }
 
   return NextResponse.next();
@@ -51,9 +76,15 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Not "/profile/:path*": /profile/<username> is public.
-    "/profile",
+    "/",
+    "/games/:path*",
+    "/parties",
+    "/community",
+    "/leaderboard",
+    "/how-it-works",
+    "/profile/:path*",
     "/wallet/:path*",
+    "/agent/:path*",
     "/parrainage/:path*",
     "/invite/:code",
     "/admin/:path*",

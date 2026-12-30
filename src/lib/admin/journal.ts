@@ -37,6 +37,14 @@ const VIOLET = "#5b3fd0";
 
 const withdrawn = (details: Details) => about(number(details.points) !== null && amount(details.points), reason(details));
 
+const bought = (details: Details) =>
+  about(
+    number(details.points) !== null && amount(details.points),
+    number(details.moneyMinor) !== null && wide(formatMoney(details.moneyMinor as number, String(details.currency))),
+    text(details.reference) && `réf. ${details.reference}`,
+    reason(details),
+  );
+
 export const ACTIONS: Record<string, Action> = {
   ban: {
     label: "Désactivations",
@@ -115,6 +123,67 @@ export const ACTIONS: Record<string, Action> = {
     done: (who) => `a payé le retrait de ${who}`,
     wanted: (who) => `a voulu noter payé le retrait de ${who}`,
     detail: withdrawn,
+  },
+  "wallet.deposit.receive": {
+    label: "Dépôts reçus",
+    icon: "deposits",
+    color: GREEN,
+    done: (who) => `a reçu l’argent de ${who}`,
+    wanted: (who) => `a voulu valider le dépôt de ${who}`,
+    detail: bought,
+  },
+  "wallet.deposit.refuse": {
+    label: "Dépôts refusés",
+    icon: "deposits",
+    color: RED,
+    done: (who) => `a refusé le dépôt de ${who}`,
+    wanted: (who) => `a voulu refuser le dépôt de ${who}`,
+    detail: bought,
+  },
+  "agent.accept": {
+    label: "Agents acceptés",
+    icon: "agents",
+    color: GREEN,
+    done: (who, { code }) => `a accepté ${who} comme agent${text(code) ? `, code ${code}` : ""}`,
+    wanted: (who) => `a voulu accepter ${who} comme agent`,
+  },
+  "agent.refuse": {
+    label: "Agents refusés",
+    icon: "agents",
+    color: RED,
+    done: (who) => `a refusé la demande d’agent de ${who}`,
+    wanted: (who) => `a voulu refuser la demande d’agent de ${who}`,
+    detail: reason,
+  },
+  "agent.suspend": {
+    label: "Agents suspendus",
+    icon: "agents",
+    color: DARK_RED,
+    done: (who) => `a suspendu l’agent ${who}`,
+    wanted: (who) => `a voulu suspendre l’agent ${who}`,
+  },
+  "agent.resume": {
+    label: "Agents remis en service",
+    icon: "agents",
+    color: GREEN,
+    done: (who) => `a remis l’agent ${who} en service`,
+    wanted: (who) => `a voulu remettre l’agent ${who} en service`,
+  },
+  "agent.cash": {
+    label: "Argent donné aux agents",
+    icon: "agents",
+    color: YELLOW,
+    done: (who) => `a donné de l’argent à l’agent ${who}`,
+    wanted: (who) => `a voulu donner de l’argent à l’agent ${who}`,
+    detail: bought,
+  },
+  "agent.settings": {
+    label: "Réglages des agents",
+    icon: "agents",
+    color: VIOLET,
+    done: (_, { what, before, after }) =>
+      text(before) ? `a changé ${text(what)}, de ${text(before)} à ${text(after)}` : `a choisi ${text(what)} : ${text(after)}`,
+    wanted: () => "a voulu changer les réglages des agents",
   },
   "wallet.settings.update": {
     label: "Tarifs",

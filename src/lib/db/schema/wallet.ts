@@ -78,6 +78,9 @@ export const wallets = pgTable(
 
     status: text("status").notNull().default("active"),
 
+    /** When the owner accepted the rules of the agents: always face to face. */
+    agentRulesAt: timestamp("agent_rules_at"),
+
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()

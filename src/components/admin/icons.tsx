@@ -48,6 +48,8 @@ const ICONS = {
       <circle r="2.6" />
     </>
   ),
+  deposits: <path d="M0 -9V3M-5 -2L0 3L5 -2M-9 3V8H9V3" />,
+  agents: <path d="M-9 -2L-7 -8H7L9 -2M-9 -2A3 3 0 0 0 -3 -2A3 3 0 0 0 3 -2A3 3 0 0 0 9 -2M-7 2V9H7V2M-2 9V4H2V9" />,
   points: (
     <>
       <rect x="-9" y="-6" width="18" height="14" rx="3" />

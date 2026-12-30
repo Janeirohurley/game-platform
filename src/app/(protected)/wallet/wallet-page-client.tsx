@@ -6,6 +6,7 @@ import { RotateCw } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { Coin, CoinTable } from "@/components/coins";
+import { AgentBuy, AgentRequest, AgentWithdraw, Ways, type AgentsView, type Way } from "@/components/agents/with-agent";
 import { InviteCard, type InviteGift } from "@/components/referral/invite-card";
 import { BuyPointsPanel } from "@/components/wallet/buy-points-panel";
 import { CurrencySelect, Flag } from "@/components/wallet/currency-select";
@@ -25,6 +26,7 @@ import {
 } from "@/components/wallet/wallet-shared";
 import {
   walletApi,
+  type DepositDto,
   type OverviewResponse,
   type TransactionListResponse,
   type WalletSettingsDto,
@@ -41,7 +43,7 @@ const TABS: { id: Tab; label: string; text: string }[] = [
   {
     id: "buy",
     label: "Acheter",
-    text: "Tu paies en dehors du site, l’administrateur ajoute tes points.",
+    text: "Tu paies en dehors du site, puis tes points arrivent.",
   },
   {
     id: "withdraw",
@@ -55,12 +57,16 @@ export default function WalletPageClient({
   initialOverview,
   initialSettings,
   initialWithdrawals,
+  initialDeposits,
   initialTransactions,
   invite,
   rates,
   initialCurrency,
   askedTab,
+  agents,
 }: {
+  /** Null while the agents are closed. */
+  agents: AgentsView | null;
   /** The tab of the link that led here. */
   askedTab?: string | string[];
   /** Null: no rates today, the prices stay in the currency of the site. */
@@ -72,11 +78,13 @@ export default function WalletPageClient({
   initialOverview: OverviewResponse;
   initialSettings: WalletSettingsDto;
   initialWithdrawals: WithdrawalRequestDto[];
+  initialDeposits: DepositDto[];
   initialTransactions: TransactionListResponse;
 }) {
   const [balance, setBalance] = useState(initialOverview.balanceMinor);
   const [settings, setSettings] = useState(initialSettings);
   const [withdrawals, setWithdrawals] = useState(initialWithdrawals);
+  const [deposits, setDeposits] = useState(initialDeposits);
   const [tab, setTab] = useState<Tab>(
     TABS.find(({ id }) => id === askedTab)?.id ?? "balance",
   );
@@ -87,14 +95,16 @@ export default function WalletPageClient({
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [nextOverview, nextSettings, nextWithdrawals] = await Promise.all([
+      const [nextOverview, nextSettings, nextWithdrawals, nextDeposits] = await Promise.all([
         walletApi.overview(),
         walletApi.settings(),
         walletApi.withdrawalRequests(),
+        walletApi.deposits(),
       ]);
       setBalance(nextOverview.balanceMinor);
       setSettings(nextSettings.settings);
       setWithdrawals(nextWithdrawals.requests);
+      setDeposits(nextDeposits.deposits);
       setRefreshToken((value) => value + 1);
     } catch (error) {
       showWalletError(error);
@@ -102,6 +112,12 @@ export default function WalletPageClient({
       setRefreshing(false);
     }
   }, []);
+
+  const [way, setWay] = useState<Way>(agents?.code ? "agent" : "system");
+  const [rulesRead, setRulesRead] = useState(agents?.rulesRead ?? false);
+  const rules = { rulesRead, onRulesRead: useCallback(() => setRulesRead(true), []) };
+  const changed = useCallback(() => void refreshAll(), [refreshAll]);
+  const ways = (system: string) => agents && <Ways value={way} onChange={setWay} system={system} />;
 
   const [currency, setCurrency] = useState(initialCurrency);
   const chooseCurrency = (code: string) => {
@@ -162,6 +178,8 @@ export default function WalletPageClient({
             </CurrencySelect>
           )}
         </div>
+
+        {agents && <AgentRequest {...rules} onChanged={changed} />}
 
         <Tabs.Root
           value={tab}
@@ -246,7 +264,7 @@ export default function WalletPageClient({
                     Prix du moment
                   </h2>
                   <p className="mt-1.5 text-base text-[#6b6380] max-lg:hidden">
-                    Fixés par l’administrateur, pour les nouvelles demandes.
+                    Fixés par le système, pour les nouvelles demandes.
                   </p>
                   <dl className={cn(LINES, "mt-1.5 lg:mt-3")}>
                     {[
@@ -287,18 +305,27 @@ export default function WalletPageClient({
 
         <Tabs.Panel value="buy" className="mt-[18px] outline-none lg:mt-[39px]">
           {note}
-          <BuyPointsPanel settings={settings} view={view} />
+          {agents && way === "agent" ? (
+            <AgentBuy agents={agents} ways={ways("Tu paies par téléphone")} {...rules} />
+          ) : (
+            <BuyPointsPanel settings={settings} view={view} deposits={deposits} ways={ways("Tu paies par téléphone")} onChanged={changed} />
+          )}
         </Tabs.Panel>
 
         <Tabs.Panel value="withdraw" className="mt-[18px] outline-none lg:mt-[39px]">
           {note}
-          <WithdrawPointsPanel
-            settings={settings}
-            view={view}
-            balance={balance}
-            requests={withdrawals}
-            onChanged={() => void refreshAll()}
-          />
+          {agents && way === "agent" ? (
+            <AgentWithdraw agents={agents} ways={ways("Payé sur ton téléphone")} {...rules} onRulesUnread={() => setRulesRead(false)} settings={settings} balance={balance} onChanged={changed} />
+          ) : (
+            <WithdrawPointsPanel
+              settings={settings}
+              view={view}
+              balance={balance}
+              requests={withdrawals}
+              ways={ways("Payé sur ton téléphone")}
+              onChanged={changed}
+            />
+          )}
         </Tabs.Panel>
 
         <Tabs.Panel value="history" className="mt-4 outline-none lg:mt-8">

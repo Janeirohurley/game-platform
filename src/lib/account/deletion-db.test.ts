@@ -13,7 +13,7 @@ import { ACCOUNT_NOTICE } from "@/lib/account/notice";
 import { db } from "@/lib/db";
 import { account as credentials, session, user, verification } from "@/lib/db/schema/auth";
 import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
-import { withdrawalRequests } from "@/lib/db/schema/points";
+import { depositRequests, withdrawalRequests } from "@/lib/db/schema/points";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { referralCodes, referrals } from "@/lib/db/schema/referrals";
 import { ledgerEntries, wallets, walletTransactions } from "@/lib/db/schema/wallet";
@@ -173,6 +173,19 @@ suite("deleting or disabling an account (local database)", () => {
     await paidMatch(one.id, "open", "released");
     expect((await read(one.id)).deletionRequestedAt).toBeNull();
     expect(await requestDeletion(one.id)).toHaveProperty("until");
+  });
+
+  test("refused while a purchase waits; its number is erased at the end", async () => {
+    const one = await player();
+    const id = randomUUID();
+    await db.insert(depositRequests).values({
+      id, userId: one.id, amountMinor: 1, moneyMinor: 100, moneyCurrency: "BIF", reference: id, payerNumber: "79000001", idempotencyKey: id,
+    });
+    expect(await requestDeletion(one.id)).toEqual({ refused: "deposit" });
+    await db.update(depositRequests).set({ status: "refused" }).where(eq(depositRequests.id, id));
+    await asked(one.id, 31);
+    expect(await emptyAccount(one.id)).toBe(true);
+    expect((await db.select().from(depositRequests).where(eq(depositRequests.id, id)))[0].payerNumber).toBeNull();
   });
 
   test("refused while a withdrawal is waiting or accepted", async () => {

@@ -48,12 +48,21 @@ const ERRORS: Partial<Record<WalletErrorCode, string>> = {
   rate_limited: "Trop de demandes. Attends un peu, puis réessaie.",
 };
 
+const FIELDS: Record<string, string> = {
+  reference: "Cette référence ne va pas. Recopie-la depuis le message de paiement.",
+  payerNumber: "Ce numéro ne va pas. Écris seulement les chiffres.",
+};
+
 /** The messages of the server are in English: only their code is used. */
 export function errorText(error: unknown): string {
   if (error instanceof WalletApiError) {
     if (error.status === 0) return "Pas de réseau. Vérifie ta connexion.";
     const minimum = error.details?.minWithdrawalPoints;
     if (typeof minimum === "number") return `Le minimum est ${points(minimum)}.`;
+    if (error.details?.deposit === "reference") return "Cette référence a déjà servi. Vérifie-la.";
+    if (error.details?.deposit === "price") return "Le prix vient de changer. Regarde le nouveau nombre de points.";
+    const field = FIELDS[String(error.details?.field)];
+    if (field) return field;
     const text = ERRORS[error.code];
     if (text) return text;
   }
@@ -131,11 +140,16 @@ export const OTHER_TYPES: Record<string, string> = {
 
 /** What the player bought is written by an administrator, as an adjustment. */
 export function kindOf(type: string, delta: number, metadata?: unknown): string {
-  if (type === "adjustment" && (metadata as { referralId?: unknown } | null | undefined)?.referralId) return "referral";
+  const about = metadata as { referralId?: unknown; kind?: unknown } | null | undefined;
+  if (type === "adjustment" && about?.referralId) return "referral";
+  if (type === "adjustment" && about?.kind === "agent" && delta < 0) return "withdrawal";
   return type === "adjustment" && delta > 0 ? "deposit" : type;
 }
 
 export function kindLabel(type: string, delta: number, metadata?: unknown): string {
+  const about = metadata as { kind?: unknown; reason?: unknown } | null | undefined;
+  // « Retrait chez l’agent 1042 ».
+  if (["agent", "commission", "agent_cash"].includes(String(about?.kind)) && typeof about?.reason === "string") return about.reason;
   const kind = kindOf(type, delta, metadata);
   return TYPES[kind] ?? OTHER_TYPES[kind] ?? kind;
 }
@@ -159,7 +173,7 @@ const BACK: Record<string, string> = {
   closed: "Table fermée",
   outage: "Panne du site",
   abandoned: "Plus personne n’était connecté",
-  admin: "Rendue par l’administrateur",
+  admin: "Rendue par le système",
 };
 
 /** « Table d’Aline », « Contre Aline et Kevin », « Partie nulle contre Eric ». */

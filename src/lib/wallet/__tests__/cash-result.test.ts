@@ -59,7 +59,7 @@ const with_ = (over: Partial<CashFacts>) => {
   const start = facts({});
   return facts({ ...over, moves: [...start.moves, ...(over.moves ?? [])], cash: [...start.cash, ...(over.cash ?? [])] });
 };
-const line = (day: string, kind: "sale" | "withdrawal" | "expense" | "income", amount: number, currency = "BIF") => ({ day, kind, currency, amount, lines: 1 });
+const line = (day: string, kind: "sale" | "withdrawal" | "expense" | "income" | "agent", amount: number, currency = "BIF") => ({ day, kind, currency, amount, lines: 1 });
 const [D1, D2, D3, D4] = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
 
 describe("the result on made-up days", () => {
@@ -93,8 +93,19 @@ describe("the result on made-up days", () => {
       { day: D2, cause: "correction", players: -10, site: 10 },
     ];
     const all = with_({ moves, cash: [line(D3, "income", 700)] });
-    expect(cashCauses(all, D1, D4)).toEqual({ sales: 0, rake: 1_800, gifts: -4_500, expenses: 0, others: 900 + 700 });
+    expect(cashCauses(all, D1, D4)).toEqual({ sales: 0, rake: 1_800, gifts: -4_500, expenses: 0, agents: 0, others: 900 + 700 });
     expect(both(all, D1, D4)).toBe(-1_100);
+  });
+
+  test("agents: the rest of a withdrawal, a commission, then cash at the office", () => {
+    const moves = [
+      { day: D1, cause: "agent", players: -100, site: 100 },
+      { day: D2, cause: "commission", players: 5, site: -5 },
+      { day: D3, cause: "agent_cash", players: -300, site: 300 },
+    ];
+    const all = with_({ moves, cash: [line(D3, "agent", -30_000)] });
+    expect(cashCauses(all, D1, D4).agents).toBe(100 * 90 - 5 * 90 + 300 * 90 - 30_000);
+    both(all, D1, D4);
   });
 
   test("a withdrawal asked at 90, with a price of 70 today", () => {

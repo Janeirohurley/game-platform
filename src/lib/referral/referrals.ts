@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
+import { isAgent } from "@/lib/agents/agents";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
@@ -76,7 +77,8 @@ export async function findInviter(value: unknown) {
     .from(referralCodes)
     .where(sql`lower(${referralCodes.code}) = ${code.toLowerCase()}`);
   const inviter = row && (await accountsOf(db, [row.id])).get(row.id);
-  return inviter && !inviter.isBot && !inviter.deletedAt && !isBanned(inviter) ? inviter : null;
+  if (!inviter || inviter.isBot || inviter.deletedAt || isBanned(inviter) || (await isAgent(inviter.id))) return null;
+  return inviter;
 }
 
 /**
@@ -288,8 +290,9 @@ export async function settleReferrals(executor: Executor, friendIds: string[]) {
 // Screens
 // ---------------------------------------------------------------------------
 
-/** While it is closed, only an administrator sees the referral. */
-export async function referralFor(viewer: { role?: string | null }) {
+/** While it is closed, only an administrator sees the referral. An agent never does. */
+export async function referralFor(viewer: { id?: string; role?: string | null }) {
+  if (viewer.id && (await isAgent(viewer.id))) return null;
   const settings = await getReferralSettings();
   return settings.open || viewer.role === "admin" ? settings : null;
 }
