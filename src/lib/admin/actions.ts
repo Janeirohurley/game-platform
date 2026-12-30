@@ -20,6 +20,9 @@
 
 import { headers } from "next/headers";
 
+import { requestDeletion, REFUSALS } from "@/lib/account/deletion";
+import { getSeat } from "@/lib/admin/realtime-rooms";
+import { formatDay } from "@/lib/admin/format";
 import { auth } from "@/lib/auth";
 import { requireAdminSession } from "@/lib/admin/session";
 import { targetOf, writeAuditLog } from "@/lib/admin/audit";
@@ -32,13 +35,14 @@ export interface AdminActionResult {
 
 export async function banUserAction(input: {
   userId: string;
-  reason?: string;
+  /** Mandatory: it stays in the journal, the player never reads it. */
+  reason: string;
   /** Duration in days; 0 / undefined = permanent. */
   days?: number;
 }): Promise<AdminActionResult> {
   const session = await requireAdminSession();
   if (session.user.id === input.userId) {
-    return { ok: false, message: "Tu ne peux pas bannir ton propre compte." };
+    return { ok: false, message: "Tu ne peux pas désactiver ton propre compte." };
   }
 
   const days = input.days ?? 0;
@@ -46,12 +50,15 @@ export async function banUserAction(input: {
     return { ok: false, message: "Choisis entre 1 et 3 650 jours." };
   }
 
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (!reason) return { ok: false, message: "Écris pourquoi." };
+
   const target = await targetOf(input.userId);
   const auditBase = {
     actor: { id: session.user.id, email: session.user.email },
     target,
     details: {
-      reason: input.reason?.trim() || null,
+      reason,
       days: days || null,
     },
   };
@@ -60,7 +67,7 @@ export async function banUserAction(input: {
     await auth.api.banUser({
       body: {
         userId: input.userId,
-        banReason: input.reason?.trim() || undefined,
+        banReason: reason,
         banExpiresIn: days ? days * 24 * 60 * 60 : undefined,
       },
       headers: await headers(),
@@ -68,7 +75,7 @@ export async function banUserAction(input: {
     await writeAuditLog({ action: "ban", status: "ok", ...auditBase });
     return {
       ok: true,
-      message: `${target.name} : banni ${days ? `pour ${days} jour${days > 1 ? "s" : ""}` : "pour toujours"}.`,
+      message: `${target.name} : compte désactivé ${days ? `pour ${days} jour${days > 1 ? "s" : ""}` : "pour toujours"}.`,
     };
   } catch (error) {
     const message = adminMessage(error);
@@ -186,6 +193,37 @@ export async function revokeUserSessionsAction(input: {
       ...auditBase,
       errorMessage: message,
     });
+    return { ok: false, message };
+  }
+}
+
+
+/** At the player's request: the same waiting, the same refusals, the same way back. */
+export async function deleteAccountAction(input: { userId: string }): Promise<AdminActionResult> {
+  const session = await requireAdminSession();
+  if (session.user.id === input.userId) {
+    return { ok: false, message: "Supprime ton propre compte depuis ton profil." };
+  }
+
+  const target = await targetOf(input.userId);
+  const auditBase = {
+    action: "account.delete",
+    actor: { id: session.user.id, email: session.user.email },
+    target,
+  };
+
+  try {
+    const result = (await getSeat(input.userId)) ? { refused: "seated" as const } : await requestDeletion(input.userId);
+    if ("refused" in result) {
+      const message = REFUSALS[result.refused][1];
+      await writeAuditLog({ status: "error", ...auditBase, errorMessage: message });
+      return { ok: false, message };
+    }
+    await writeAuditLog({ status: "ok", ...auditBase });
+    return { ok: true, message: `${target.name} : compte supprimé le ${formatDay(result.until)}, sauf retour.` };
+  } catch (error) {
+    const message = adminMessage(error);
+    await writeAuditLog({ status: "error", ...auditBase, errorMessage: message });
     return { ok: false, message };
   }
 }

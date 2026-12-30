@@ -1,6 +1,7 @@
 import { APIError } from "better-auth/api";
 import { ZodError } from "zod";
 
+import { points } from "@/components/wallet/wallet-shared";
 import { WalletError, type WalletErrorCode } from "@/lib/wallet/errors";
 
 const GENERAL = "Ça n’a pas marché. Réessaie dans un moment.";
@@ -18,12 +19,15 @@ const WALLET: Partial<Record<WalletErrorCode, string>> = {
 };
 
 const ACCOUNT: Record<string, string> = {
-  YOU_CANNOT_BAN_YOURSELF: "Tu ne peux pas bannir ton propre compte.",
+  YOU_CANNOT_BAN_YOURSELF: "Tu ne peux pas désactiver ton propre compte.",
   USER_NOT_FOUND: "Ce compte n’existe plus.",
 };
 
 /** A French sentence for the screen and the journal; a cause we do not know gets a general one. */
 export function adminMessage(error: unknown): string {
+  if (error instanceof WalletError && error.code === "budget_low") {
+    return `Le budget n’a que ${points(Number(error.details?.balance ?? 0))}. Recharge-le d’abord.`;
+  }
   if (error instanceof WalletError) return WALLET[error.code] ?? GENERAL;
   if (error instanceof ZodError) return WALLET.validation!;
   if (error instanceof APIError) {

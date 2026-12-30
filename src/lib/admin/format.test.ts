@@ -13,6 +13,7 @@ import {
   isBanned,
   levelProgress,
   matchTitle,
+  niceStep,
   startOfDay,
   stamp,
 } from "./format";
@@ -113,4 +114,8 @@ test("the title of a match", () => {
 
 test("a date for a spreadsheet, at the time of Burundi", () => {
   expect(stamp(new Date("2026-12-31T22:05:00Z"))).toBe("2027-01-01 00:05");
+});
+
+test("the chart of the money counts in whole amounts, even for a result of 0", () => {
+  expect([0, 1, 2, 3, 10, 1_000].map(niceStep)).toEqual([1, 1, 1, 1, 5, 500]);
 });

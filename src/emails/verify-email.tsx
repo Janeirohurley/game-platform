@@ -1,6 +1,9 @@
 import { Heading, Link, Section, Text } from "react-email";
+
 import { GameArenaEmailLayout } from "./components/game-arena-email-layout";
 import { GameArenaEmailButton } from "./components/game-arena-email-button";
+import { GameArenaEmailNotice } from "./components/game-arena-email-notice";
+import { TEXT_STYLES } from "./components/game-arena-email-theme";
 
 interface VerifyEmailProps {
   username: string;
@@ -9,108 +12,70 @@ interface VerifyEmailProps {
 
 export function VerifyEmail({ username, verificationUrl }: VerifyEmailProps) {
   return (
-    <GameArenaEmailLayout preview="Vérifie ton adresse e-mail pour activer ton compte Game Arena.">
-      <Heading style={styles.heading}>Vérifie ton e-mail</Heading>
+    <GameArenaEmailLayout
+      preview="Vérifie ton adresse e-mail pour activer ton compte Game Arena."
+      dice="orange"
+      siteUrl={verificationUrl}
+      phrase="Encore une étape avant de jouer."
+    >
+      <Heading className="ga-ink ga-title" style={TEXT_STYLES.heading}>
+        Vérifie ton e-mail
+      </Heading>
 
-      <Text style={styles.text}>{username ? `Bonjour ${username},` : "Bonjour,"}</Text>
+      <Text className="ga-ink" style={TEXT_STYLES.text}>
+        {username ? `Bonjour ${username},` : "Bonjour,"}
+      </Text>
 
-      <Text style={styles.text}>
-        Bienvenue sur Game Arena ! Avant de jouer, vérifie ton adresse e-mail
+      <Text className="ga-ink" style={TEXT_STYLES.text}>
+        Bienvenue sur Game Arena&nbsp;! Avant de jouer, vérifie ton adresse e-mail
         pour activer ton compte.
       </Text>
 
-      <Section style={styles.buttonSection}>
+      <Section style={styles.button}>
         <GameArenaEmailButton href={verificationUrl}>
           Vérifier mon e-mail
         </GameArenaEmailButton>
       </Section>
 
-      <Text style={styles.helper}>
-        Si le bouton ne fonctionne pas, copie et colle ce lien dans ton
-        navigateur :
+      {/* One hour is Better Auth's default: change it here if
+          emailVerification.expiresIn is ever set in lib/auth.ts. */}
+      <Text className="ga-muted" style={styles.validity}>
+        Ce lien est valable 1 heure.
       </Text>
 
-      <Link href={verificationUrl} style={styles.link}>
+      <GameArenaEmailNotice title="Tu n&apos;as pas créé ce compte&nbsp;?">
+        Tu peux ignorer cet e-mail&nbsp;: sans clic sur le lien, le compte ne sera
+        pas activé.
+      </GameArenaEmailNotice>
+
+      <Text className="ga-muted" style={TEXT_STYLES.helper}>
+        Si le bouton ne fonctionne pas, copie et colle ce lien dans ton
+        navigateur&nbsp;:
+      </Text>
+
+      <Link
+        href={verificationUrl}
+        className="ga-link"
+        style={TEXT_STYLES.link}
+      >
         {verificationUrl}
       </Link>
 
-      <Section style={styles.notice}>
-        <Text style={styles.noticeTitle}>Tu n&apos;as pas créé ce compte ?</Text>
-
-        <Text style={styles.noticeText}>
-          Tu peux ignorer cet e-mail : sans clic sur le lien, le compte ne sera
-          pas activé.
-        </Text>
-      </Section>
-
-      <Text style={styles.signature}>— L&apos;équipe Game Arena</Text>
+      <Text className="ga-ink" style={TEXT_STYLES.signature}>
+        — L&apos;équipe Game Arena
+      </Text>
     </GameArenaEmailLayout>
   );
 }
 
 const styles = {
-  heading: {
-    margin: "0 0 24px",
-    fontSize: "28px",
-    lineHeight: "36px",
-    fontWeight: 600,
-    letterSpacing: "-0.02em",
-    color: "#0f172a",
+  button: {
+    margin: "22px 0 0",
   },
 
-  text: {
-    margin: "0 0 16px",
-    fontSize: "15px",
-    lineHeight: "24px",
-    color: "#334155",
-  },
-
-  buttonSection: {
-    margin: "30px 0",
-  },
-
-  helper: {
-    margin: "0 0 8px",
-    fontSize: "13px",
-    lineHeight: "20px",
-    color: "#64748b",
-  },
-
-  link: {
-    display: "block",
-    fontSize: "12px",
-    lineHeight: "18px",
-    color: "#0085c2",
-    wordBreak: "break-all" as const,
-    textDecoration: "none",
-  },
-
-  notice: {
-    marginTop: "32px",
-    padding: "16px",
-    border: "1px solid #e2e8f0",
-    backgroundColor: "#f8fafc",
-  },
-
-  noticeTitle: {
-    margin: "0 0 6px",
-    fontSize: "13px",
-    lineHeight: "18px",
-    fontWeight: 600,
-    color: "#334155",
-  },
-
-  noticeText: {
-    margin: 0,
-    fontSize: "12px",
-    lineHeight: "18px",
-    color: "#64748b",
-  },
-
-  signature: {
-    margin: "28px 0 0",
-    fontSize: "14px",
-    lineHeight: "20px",
-    color: "#334155",
+  validity: {
+    ...TEXT_STYLES.small,
+    margin: "14px 0 0",
+    textAlign: "center" as const,
   },
 };

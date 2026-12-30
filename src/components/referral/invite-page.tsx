@@ -15,6 +15,7 @@ import type { GuestView, InviterView } from "@/lib/referral/view";
 import { cn } from "cn";
 import { pawnOf, ReferralPath } from "./referral-path";
 import { ReferralTable, reward } from "./referral-shared";
+import { copyText } from "@/lib/copy-text";
 
 const STEPS = [
   ["Envoie ton lien", "À un ami qui n’a pas encore", "de compte Game Arena."],
@@ -129,13 +130,12 @@ export function InvitePage({ view }: { view: InviterView }) {
   const paid = guests.filter(({ state }) => state === "paid").length;
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(view.url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
+    if (!(await copyText(view.url))) {
       toast.error(`Copie ce lien : ${view.url}`);
+      return;
     }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   }
 
   async function share() {

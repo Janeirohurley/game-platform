@@ -9,8 +9,8 @@ import { matchResultsWaiting, matchStakes } from "@/lib/db/schema/match-stakes";
 import { walletSettings } from "@/lib/db/schema/points";
 import { wallets } from "@/lib/db/schema/wallet";
 
-import { postInternalMovement } from "../engine";
-import { getBalanceMinor, manualCreditPosting, manualDebitPosting } from "../ledger";
+import { getBalanceMinor } from "../ledger";
+import { fund } from "./fund";
 import { paidMatchActionSchema } from "@/lib/validation/wallet";
 import { cancelHold, holdStake, refundForgottenStakes } from "../match-stakes";
 import {
@@ -50,15 +50,7 @@ const rules = (over = {}) => ({
 async function setBalance(name: Name, amount: number) {
   const walletId = walletIds[name];
   const delta = amount - (await getBalanceMinor(walletId));
-  if (delta === 0) return;
-  const amountMinor = Math.abs(delta);
-  await postInternalMovement({
-    type: "adjustment",
-    walletId,
-    currency: "PTS",
-    posting: (delta > 0 ? manualCreditPosting : manualDebitPosting)({ walletId, amountMinor }),
-    idempotencyKey: `test:${randomUUID()}`,
-  });
+  if (delta !== 0) await fund(walletId, delta);
 }
 const balances = async (...names: Name[]) =>
   Promise.all(names.map((name) => getBalanceMinor(walletIds[name])));
@@ -419,6 +411,10 @@ dbSuite("paid matches (database)", () => {
     expect(await refusal(match.enter("kevin"))).toBe("accepted");
     await match.leave("kevin");
     await change({ banned: false, banExpires: null });
+    // An account waiting to be deleted plays for nothing.
+    await change({ deletionRequestedAt: new Date() });
+    expect(await refusal(match.enter("kevin"))).toBe("account");
+    await change({ deletionRequestedAt: null });
 
     await db.update(wallets).set({ status: "frozen" }).where(eq(wallets.id, walletIds.kevin));
     expect(await refusal(match.enter("kevin"))).toBe("forbidden");

@@ -8,6 +8,8 @@ import ArcadeShell from "@/components/arcade-shell";
 import { GamerProfileHeader } from "@/components/profile/gamer-profile-header";
 import { PrivateProfileNotice } from "@/components/profile/private-profile-notice";
 import { ProfileOverview } from "@/components/profile/profile-overview";
+import { ReportButton } from "@/components/reports/report-button";
+import { canBeReported } from "@/lib/reports/reports";
 
 interface PublicProfilePageProps {
   params: Promise<{ username: string }>;
@@ -61,6 +63,7 @@ export default async function PublicProfilePage({
     );
   }
 
+  const canReport = viewerUserId !== null && !isOwner && (await canBeReported(profile.userId));
   const data = await readPublicGamerProfile(profile.userId, {
     viewerUserId,
     isOwner,
@@ -70,7 +73,9 @@ export default async function PublicProfilePage({
     <ArcadeShell>
       <div className="flex-1 px-3 pb-12 lg:px-10 lg:pt-[9px] lg:pb-10">
         <div className="mx-auto flex max-w-[1248px] flex-col gap-3.5 lg:gap-[18px]">
-          <GamerProfileHeader data={data} isOwner={isOwner} />
+          <GamerProfileHeader data={data} isOwner={isOwner}>
+            {canReport && <ReportButton player={{ gamerTag: data.gamerTag, name: data.displayName }} />}
+          </GamerProfileHeader>
           <ProfileOverview data={data} />
         </div>
       </div>

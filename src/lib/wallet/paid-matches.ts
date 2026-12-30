@@ -143,13 +143,16 @@ async function pay(tx: DbTx, stake: Stake, seat: Seat, hostId: string) {
       banned: user.banned,
       banExpires: user.banExpires,
       isBot: user.isBot,
+      deletionRequestedAt: user.deletionRequestedAt,
+      deletedAt: user.deletedAt,
     })
     .from(user)
     .where(eq(user.id, userId))
     .limit(1);
   const banned =
     account?.banned && (!account.banExpires || account.banExpires > new Date());
-  if (!account?.verified || banned || account.isBot) throw refuse("account");
+  const leaving = account?.deletionRequestedAt || account?.deletedAt;
+  if (!account?.verified || banned || leaving || account.isBot) throw refuse("account");
 
   // Under the lock of their wallet: two tables at once see each other.
   const [other] = await tx

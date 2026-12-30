@@ -33,6 +33,7 @@ export function EntryPicker({
   price,
   entry,
   wallet,
+  bots,
   onPrice,
   onChange,
 }: {
@@ -42,6 +43,8 @@ export function EntryPicker({
   /** The sharing, whatever the price is. */
   entry: PaidStake;
   wallet: PointsWallet;
+  /** Robots can sit at the free tables of this game. */
+  bots: boolean;
   onPrice: (amount: number, typed: string | null) => void;
   onChange: (entry: PaidStake) => void;
 }) {
@@ -99,7 +102,7 @@ export function EntryPicker({
           )}
         >
           {free
-            ? "Personne ne paie. Les robots peuvent jouer."
+            ? `Personne ne paie.${bots ? " Les robots peuvent jouer." : ""}`
             : wrong
               ? `Choisis entre ${whole(rules.min)} et ${money(rules.max)}.`
               : short

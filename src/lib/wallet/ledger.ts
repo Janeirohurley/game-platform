@@ -13,9 +13,10 @@
  *
  * Accounts:
  *   wallet          the wallet side (walletId set)
- *   external:manual clearing account of manual, off-platform payments
+ *   external:manual outside the site: only a recharge writes on it
+ *   hold:withdrawals withdrawals asked and not paid yet
  *   escrow:<roomId> per-match escrow holding players' stakes (walletId null)
- *   fees:platform   platform fee revenue
+ *   fees:platform   the account of the site, its budget of points
  */
 
 import { randomUUID } from "node:crypto";
@@ -64,48 +65,40 @@ export function invert(posting: Posting): Posting {
 }
 
 // ---------------------------------------------------------------------------
-// Manual points — no provider, no rail. Points are credited by an
-// administrator after an off-platform payment, debited when a withdrawal
-// request is opened, and credited back when that request is rejected.
-// `external:manual` is the clearing account representing "outside the app".
+// The budget of the site. Points are made in one place, the recharge; then
+// they only move between the site, the players, the pots and the withdrawals.
 // ---------------------------------------------------------------------------
 
-/** Clearing account for every manual (off-platform) movement. */
-export const MANUAL_ACCOUNT = "external:manual";
+/** The account of the site: its share of the matches and its budget. */
+export const SITE_ACCOUNT = "fees:platform";
+/** Withdrawals asked and not paid yet. */
+export const WITHDRAWALS_ACCOUNT = "hold:withdrawals";
+/** Outside the site. The engine lets only a recharge write on it. */
+export const OUTSIDE_ACCOUNT = "external:manual";
 
-/**
- * MANUAL CREDIT — points enter the user's wallet:
- *   wallet +amount, external:manual −amount
- *
- * Used by an admin credit (`adjustment`) and by a withdrawal refund.
- */
-export function manualCreditPosting(input: {
-  walletId: string;
-  amountMinor: number;
-}): Posting {
-  const posting: Posting = {
-    legs: [
-      { account: "wallet", walletId: input.walletId, amountMinor: input.amountMinor },
-      { account: MANUAL_ACCOUNT, walletId: null, amountMinor: -input.amountMinor },
-    ],
-  };
-  assertBalanced(posting);
-  return posting;
-}
+const site = (amountMinor: number): PostingLeg => ({ account: SITE_ACCOUNT, walletId: null, amountMinor });
+const held = (amountMinor: number): PostingLeg => ({ account: WITHDRAWALS_ACCOUNT, walletId: null, amountMinor });
+const wallet = (walletId: string, amountMinor: number): PostingLeg => ({ account: "wallet", walletId, amountMinor });
 
-/**
- * MANUAL DEBIT — points leave the user's wallet:
- *   wallet −amount, external:manual +amount
- *
- * Used by an admin debit (`adjustment`) and by a withdrawal request at
- * creation. A rejection simply posts the inverse (`invert`).
- */
-export function manualDebitPosting(input: {
-  walletId: string;
-  amountMinor: number;
-}): Posting {
-  return invert(manualCreditPosting(input));
-}
+/** RECHARGE — new points: outside −amount, site +amount. A negative one takes back. */
+export const rechargePosting = (amountMinor: number): Posting => ({
+  legs: [site(amountMinor), { account: OUTSIDE_ACCOUNT, walletId: null, amountMinor: -amountMinor }],
+});
+
+/** SALE, GIFT, REFERRAL — site −amount, wallet +amount. `invert` takes them back. */
+export const fromSitePosting = (input: { walletId: string; amountMinor: number }): Posting => ({
+  legs: [wallet(input.walletId, input.amountMinor), site(-input.amountMinor)],
+});
+
+/** WITHDRAWAL ASKED — wallet −amount, held +amount. A refusal posts the inverse. */
+export const withdrawalPosting = (input: { walletId: string; amountMinor: number }): Posting => ({
+  legs: [wallet(input.walletId, -input.amountMinor), held(input.amountMinor)],
+});
+
+/** WITHDRAWAL PAID — the player has the money: held −amount, site +amount. */
+export const withdrawalPaidPosting = (amountMinor: number): Posting => ({
+  legs: [held(-amountMinor), site(amountMinor)],
+});
 
 // ---------------------------------------------------------------------------
 // Game stakes (mises) — INTERNAL movements: no provider, no external rail.
@@ -162,7 +155,7 @@ export function payoutPosting(input: {
     legs.push({ account: "wallet", walletId: p.walletId, amountMinor: p.amountMinor });
   }
   if (input.rakeMinor > 0) {
-    legs.push({ account: "fees:platform", walletId: null, amountMinor: input.rakeMinor });
+    legs.push(site(input.rakeMinor));
   }
   const posting: Posting = { legs };
   assertBalanced(posting);

@@ -4,8 +4,9 @@ import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { referralCodes, referrals } from "@/lib/db/schema/referrals";
-import { postInternalMovementInTx, type DbTx } from "@/lib/wallet/engine";
-import { WalletError } from "@/lib/wallet/errors";
+import { lockSiteAccount, postInternalMovementInTx, type DbTx } from "@/lib/wallet/engine";
+import { isWalletError, WalletError } from "@/lib/wallet/errors";
+import { fromSitePosting } from "@/lib/wallet/ledger";
 import { POINTS_CURRENCY } from "@/lib/wallet/points-types";
 import { ensureWallet } from "@/lib/wallet/wallet";
 import { readCode } from "./invite-code";
@@ -27,6 +28,8 @@ const ACCOUNT = {
   isBot: user.isBot,
   banned: user.banned,
   banExpires: user.banExpires,
+  deletedAt: user.deletedAt,
+  isPublic: profiles.isPublic,
 };
 
 async function accountsOf(executor: Executor, ids: string[]) {
@@ -64,7 +67,7 @@ export async function ensureCode(userId: string): Promise<string> {
   throw new Error("No free referral code");
 }
 
-/** Who owns a code: never a bot nor a banned account. */
+/** Who owns a code: never a bot, a banned nor a deleted account. */
 export async function findInviter(value: unknown) {
   const code = readCode(value);
   if (!code) return null;
@@ -73,7 +76,7 @@ export async function findInviter(value: unknown) {
     .from(referralCodes)
     .where(sql`lower(${referralCodes.code}) = ${code.toLowerCase()}`);
   const inviter = row && (await accountsOf(db, [row.id])).get(row.id);
-  return inviter && !inviter.isBot && !isBanned(inviter) ? inviter : null;
+  return inviter && !inviter.isBot && !inviter.deletedAt && !isBanned(inviter) ? inviter : null;
 }
 
 /**
@@ -171,8 +174,14 @@ async function settleOne(tx: DbTx, id: string) {
   await tx.select().from(referralCodes).where(eq(referralCodes.userId, inviterId)).for("update");
   const settings = await getReferralSettings(tx);
   await tx.update(referrals).set({ qualifiedAt: now }).where(eq(referrals.id, id));
-  // Finished while closed: it waits for an administrator (payReferral, refuseReferral).
-  if (settings.open && isComplete(settings)) await pay(tx, referral, settings);
+  // Finished while closed, or while the budget is too low: it waits for an
+  // administrator (decideReferral).
+  if (!settings.open || !isComplete(settings)) return;
+  try {
+    await tx.transaction((inner) => pay(inner, referral, settings));
+  } catch (error) {
+    if (!isWalletError(error) || error.code !== "budget_low") throw error;
+  }
 }
 
 /** The caller holds the locks of the referral and of the inviter's code. */
@@ -181,25 +190,28 @@ async function pay(tx: DbTx, { id, inviterId, friendId }: Referral, settings: Co
     .select({ paid: count() })
     .from(referrals)
     .where(and(eq(referrals.inviterId, inviterId), gt(referrals.inviterAmount, 0)));
-  const { friendAmount } = settings;
+  const accounts = await accountsOf(tx, [inviterId, friendId]);
+  // Nobody can use the points of a deleted account: the other one keeps the gift.
+  const friendAmount = accounts.get(friendId)?.deletedAt ? 0 : settings.friendAmount;
   // The limit is the inviter's: the friend was promised a gift and receives it.
-  const inviterAmount = settings.unlimited || paid < settings.maxPaid! ? settings.inviterAmount : 0;
+  const inside = settings.unlimited || paid < settings.maxPaid!;
+  const inviterAmount = inside && !accounts.get(inviterId)?.deletedAt ? settings.inviterAmount : 0;
+  const gifts = [];
   for (const [role, userId, amountMinor] of [
     ["parrain", inviterId, inviterAmount],
     ["ami", friendId, friendAmount],
   ] as const) {
-    if (amountMinor === 0) continue;
-    const wallet = await ensureWallet(userId, POINTS_CURRENCY, tx);
+    if (amountMinor > 0) gifts.push({ role, amountMinor, wallet: await ensureWallet(userId, POINTS_CURRENCY, tx) });
+  }
+  // Same order as every other movement: the site, then the wallets by id.
+  if (gifts.length > 0) await lockSiteAccount(tx);
+  gifts.sort((a, b) => (a.wallet.id < b.wallet.id ? -1 : 1));
+  for (const { role, amountMinor, wallet } of gifts) {
     await postInternalMovementInTx(tx, {
       type: "adjustment",
       walletId: wallet.id,
       currency: POINTS_CURRENCY,
-      posting: {
-        legs: [
-          { account: "wallet", walletId: wallet.id, amountMinor },
-          { account: "external:referral", walletId: null, amountMinor: -amountMinor },
-        ],
-      },
+      posting: fromSitePosting({ walletId: wallet.id, amountMinor }),
       idempotencyKey: `referral:${id}:${role}`,
       metadata: { referralId: id, role, direction: "credit" },
     });
@@ -210,7 +222,7 @@ async function pay(tx: DbTx, { id, inviterId, friendId }: Referral, settings: Co
     .where(eq(referrals.id, id));
 }
 
-/** Finished while the referral was closed, and nobody decided yet. */
+/** Finished while the referral was closed or the budget too low, and nobody decided yet. */
 const undecided = and(isNotNull(referrals.qualifiedAt), isNull(referrals.paidAt));
 
 export async function listUndecided() {

@@ -77,7 +77,7 @@ function SignInContent() {
     >
       {errorCode && !sent && (
         <div className="mb-5">
-          <Notice kind="error">{describeAuthError({ code: errorCode })}</Notice>
+          <Notice kind="error">{describeAuthError({ code: errorCode, until: searchParams.get("until") })}</Notice>
         </div>
       )}
 

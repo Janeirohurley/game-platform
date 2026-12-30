@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { Filters, SearchField, SelectField } from "@/components/admin/filters";
 import {
   BUTTON_MAUVE,
+  Dot,
   FOCUS,
   List,
+  NameLines,
   NoResult,
   PageHeader,
   Pager,
@@ -13,7 +16,7 @@ import {
   Who,
   type Tone,
 } from "@/components/admin/ui";
-import { kindLabel, signedPoints, STATUSES, statusOf, TYPES } from "@/components/wallet/wallet-shared";
+import { kindLabel, OTHER_TYPES, signedPoints, STATUSES, statusOf, TYPES } from "@/components/wallet/wallet-shared";
 import { formatDate } from "@/lib/admin/format";
 import { hrefWith, readParams, type RawParams } from "@/lib/admin/url-params";
 import { listTransactionsAdmin, type AdminMovement } from "@/lib/admin/wallet-queries";
@@ -42,10 +45,11 @@ export function movementName({ tx, delta, matchNumber }: Pick<AdminMovement, "tx
       tx.type === "refund" ? "Entrée rendue" : tx.type === "payout" ? "Partie gagnée" : kindLabel(tx.type, delta, tx.metadata);
     return `${name}, partie n° ${matchNumber}`;
   }
+  if (tx.type === "recharge" && delta < 0) return "Recharge enlevée";
   return tx.type === "adjustment" && delta <= 0 ? "Points retirés" : kindLabel(tx.type, delta, tx.metadata);
 }
 
-const TYPE_LABELS: Record<string, string> = { ...TYPES, adjustment: "Points retirés", payment: "Paiement", reversal: "Reprise" };
+const TYPE_LABELS: Record<string, string> = { ...TYPES, ...OTHER_TYPES, adjustment: "Points retirés" };
 
 /** The filters of the address, and the address of the list with them. */
 export async function movementFilters(searchParams: RawParams) {
@@ -57,6 +61,23 @@ export async function movementFilters(searchParams: RawParams) {
   };
   const address = { q: filters.search, type: filters.type, status: filters.status };
   return { filters, page, href: (to = page, path = PATH) => hrefWith(path, { ...address, page: to }) };
+}
+
+/** The player, or the site for the movements between its own accounts. */
+function Owner({ row, name = row.name, children }: { row: AdminMovement; name?: string; children?: ReactNode }) {
+  if (row.tx.walletId) {
+    return (
+      <Who image={row.image} robot={row.isBot ?? false} name={name}>
+        {children}
+      </Who>
+    );
+  }
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Dot icon="siteAccount" color="#5b3fd0" className="size-[38px] lg:size-[38px]" />
+      <NameLines name={name}>{children}</NameLines>
+    </span>
+  );
 }
 
 export async function Movements({ searchParams }: { searchParams: RawParams }) {
@@ -75,7 +96,7 @@ export async function Movements({ searchParams }: { searchParams: RawParams }) {
     <>
       <PageHeader
         title="Mouvements"
-        subtitle="Tous les points qui entrent et sortent des soldes."
+        subtitle="Tous les points qui entrent et sortent des soldes, et du compte du site."
         phoneSubtitle="Tous les points qui entrent et sortent"
       />
 
@@ -119,7 +140,7 @@ export async function Movements({ searchParams }: { searchParams: RawParams }) {
             rowKey={({ tx }) => tx.id}
             rowClass="h-[60px]"
             columns={[
-              { title: "Joueur", className: "w-[24%]", cell: (row) => <Who image={row.image} robot={row.isBot} name={row.name} /> },
+              { title: "Joueur", className: "w-[24%]", cell: (row) => <Owner row={row} /> },
               { title: "Quoi", className: "font-semibold", cell: movementName },
               { title: "Points", className: "text-right", cell: amount },
               { title: "Quand", className: "pl-8 text-[#6b6380]", cell: ({ tx }) => formatDate(tx.createdAt) },
@@ -137,9 +158,9 @@ export async function Movements({ searchParams }: { searchParams: RawParams }) {
             block={(row) => (
               <Link href={detail(row)} scroll={false} className={cn("flex min-h-[66px] items-center gap-3 rounded-lg py-2", FOCUS)}>
                 <span className="min-w-0 flex-1">
-                  <Who image={row.image} robot={row.isBot} name={movementName(row)}>
+                  <Owner row={row} name={movementName(row)}>
                     {row.name}, {formatDate(row.tx.createdAt)}
-                  </Who>
+                  </Owner>
                 </span>
                 <span className="flex flex-col items-end gap-0.5">
                   {amount(row)}

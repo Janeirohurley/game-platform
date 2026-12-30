@@ -8,7 +8,7 @@
  * REALTIME_TOKEN_SECRET (see app/api/profile/match-results).
  */
 
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
@@ -312,13 +312,15 @@ export async function ensureProfilesForParticipants(
     if (missing.length === 0) return;
 
     const users = await db
-        .select({ id: user.id, name: user.name })
+        .select({ id: user.id, name: user.name, deletedAt: user.deletedAt })
         .from(user)
         .where(inArray(user.id, missing));
-    const nameByUser = new Map(users.map((row) => [row.id, row.name]));
+    const accounts = new Map(users.map((row) => [row.id, row]));
 
     for (const userId of missing) {
-        const name = nameByUser.get(userId) ?? "Player";
+        // A late result must not give a deleted account its profile back.
+        if (accounts.get(userId)?.deletedAt) continue;
+        const name = accounts.get(userId)?.name ?? "Player";
         const base = sanitizeGamerTag(name) || `player_${userId.slice(0, 6)}`;
         let username = base;
         for (let attempt = 1; attempt <= 5; attempt++) {
@@ -352,11 +354,18 @@ export async function getProfileByUserId(userId: string) {
     return rows[0] ?? null;
 }
 
+/** For the other players: an account being deleted is not found any more. */
 export async function getProfileByUsername(username: string) {
     const rows = await db
-        .select()
+        .select(getTableColumns(profiles))
         .from(profiles)
-        .where(sql`lower(${profiles.username}) = lower(${username})`)
+        .innerJoin(user, eq(user.id, profiles.userId))
+        .where(
+            and(
+                sql`lower(${profiles.username}) = lower(${username})`,
+                isNull(user.deletionRequestedAt),
+            ),
+        )
         .limit(1);
     return rows[0] ?? null;
 }
@@ -444,7 +453,7 @@ export async function getGameStatsForUser(userId: string) {
         .orderBy(desc(gameStats.gamesPlayed));
 }
 
-/** Recent matches with opponent gamer tags resolved (for “contre @alex”). */
+/** Recent matches with the names of the opponents: « @alex », or « Joueur supprimé ». */
 export async function getRecentMatchesForUser(userId: string, limit = 8) {
     const rows = await db
         .select()
@@ -458,11 +467,15 @@ export async function getRecentMatchesForUser(userId: string, limit = 8) {
     ];
     const opponents = opponentIds.length
         ? await db
-              .select({ userId: profiles.userId, username: profiles.username })
-              .from(profiles)
-              .where(inArray(profiles.userId, opponentIds))
+              .select({
+                  userId: user.id,
+                  name: sql<string | null>`case when ${user.deletedAt} is null then '@' || ${profiles.username} else ${user.name} end`,
+              })
+              .from(user)
+              .leftJoin(profiles, eq(profiles.userId, user.id))
+              .where(inArray(user.id, opponentIds))
         : [];
-    const nameByUser = new Map(opponents.map((row) => [row.userId, row.username]));
+    const nameByUser = new Map(opponents.map((row) => [row.userId, row.name]));
 
     return rows.map((row) => ({
         ...row,
@@ -531,6 +544,9 @@ export async function ensureAchievementCatalogue(seeds: readonly AchievementSeed
 export async function ensureProfileForUser(userId: string, fallbackName: string) {
     const existing = await getProfileByUserId(userId);
     if (existing) return existing;
+
+    const [account] = await db.select({ deletedAt: user.deletedAt }).from(user).where(eq(user.id, userId));
+    if (account?.deletedAt) throw new Error("This account was deleted");
 
     const base = sanitizeGamerTag(fallbackName) || `player_${userId.slice(0, 6)}`;
     let username = base;

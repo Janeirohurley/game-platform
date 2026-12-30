@@ -7,6 +7,8 @@ export interface Player {
   avatarUrl: string | null;
   isPublic: boolean;
   isPlayer: boolean;
+  /** The account is being deleted: never ranked, but a win against it still counts. */
+  gone?: boolean;
 }
 
 /** Everything known about a period. Stays on the server: it holds the names of private players. */
@@ -53,14 +55,19 @@ export function buildPeriod(
   { at, midnight }: { at: number; midnight: number | null },
 ): Period {
   const isPlayer = (id: string) => players.get(id)?.isPlayer ?? false;
+  const count = (sides: MatchSide[]) => {
+    const scores = score(sides, isPlayer);
+    for (const [id, { gone }] of players) if (gone) scores.delete(id);
+    return scores;
+  };
   return {
     at,
     players,
-    scores: score(matches, isPlayer),
+    scores: count(matches),
     before:
       midnight === null
         ? null
-        : score(matches.filter(({ playedAt }) => playedAt.getTime() < midnight), isPlayer),
+        : count(matches.filter(({ playedAt }) => playedAt.getTime() < midnight)),
   };
 }
 

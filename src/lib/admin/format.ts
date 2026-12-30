@@ -174,3 +174,10 @@ export function matchTitle(match: { playerCount: number; players: { name: string
   const rest = match.playerCount - 2;
   return `${first.name} bat ${others[0].name}${rest > 0 ? ` et ${rest} autre${rest > 1 ? "s" : ""}` : ""}`;
 }
+
+/** 1, 2 or 5 followed by zeros, for about four lines; never under 1, an amount has no half. */
+export function niceStep(range: number): number {
+  const raw = Math.max(range / 3, 1);
+  const power = 10 ** Math.floor(Math.log10(raw));
+  return [1, 2, 5, 10].map((n) => n * power).find((n) => n >= raw)!;
+}

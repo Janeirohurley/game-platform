@@ -1,3 +1,5 @@
+import { LEGAL } from "@/lib/legal";
+
 /**
  * French, user-facing messages for the auth errors we actually expect.
  *
@@ -33,8 +35,6 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   user_not_found: "Connexion impossible pour le moment. Réessaie plus tard.",
   EMAIL_NOT_VERIFIED:
     "Vérifie ton adresse e-mail pour continuer.",
-  USER_BANNED: "Ce compte est suspendu.",
-  BANNED_USER: "Ce compte est suspendu.",
 };
 
 /** Substrings in a raw message → French copy (fallback layer). */
@@ -71,6 +71,17 @@ export interface AuthErrorLike {
   code?: string | null;
   message?: string | null;
   status?: number | null;
+  /** With BANNED_USER: the end of it, as an ISO date. Absent: for ever. */
+  until?: string | null;
+}
+
+/** Never the reason: the administrator wrote it for the journal. */
+function describeDisabled(until: string | null | undefined): string {
+  const end = new Date(until ?? "");
+  const when = Number.isNaN(end.getTime())
+    ? ""
+    : ` jusqu’au ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(end)}`;
+  return `Ton compte est désactivé${when}. Une question ? Écris à ${LEGAL.contact}.`;
 }
 
 /** Turn any auth error shape into safe, French copy. */
@@ -81,6 +92,8 @@ export function describeAuthError(error: unknown): string {
 
   const shaped = error as AuthErrorLike;
   const code = typeof shaped.code === "string" ? shaped.code : null;
+
+  if (code === "BANNED_USER") return describeDisabled(shaped.until);
 
   if (code && AUTH_ERROR_MESSAGES[code]) {
     return AUTH_ERROR_MESSAGES[code];

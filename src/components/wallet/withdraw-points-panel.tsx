@@ -11,6 +11,7 @@ import {
 } from "@/lib/wallet/api-client";
 import { payoutText, pointPrices } from "@/lib/wallet/prices";
 import { readMoney, type MoneyView } from "@/lib/wallet/rates";
+import { newId } from "@/lib/new-id";
 import { cn } from "cn";
 import {
   CARD,
@@ -65,7 +66,7 @@ export function WithdrawPointsPanel({
   const [submitting, setSubmitting] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /** The same key until the server answers: a second send is not a second request. */
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const idempotencyKey = useRef(newId());
 
   const { minWithdrawalPoints: minimum, sellMinorPerPoint, currency } = settings;
   const digits = typed.replace(/\s/g, "");
@@ -94,7 +95,7 @@ export function WithdrawPointsPanel({
         note: note.trim() || undefined,
         idempotencyKey: idempotencyKey.current,
       });
-      idempotencyKey.current = crypto.randomUUID();
+      idempotencyKey.current = newId();
       setTyped("");
       setNote("");
       toast.success(

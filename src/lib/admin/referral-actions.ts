@@ -55,7 +55,7 @@ export async function decideReferralAction(id: unknown, give: unknown): Promise<
   } catch (error) {
     const message =
       error instanceof WalletError && error.code === "forbidden"
-        ? "Un des deux comptes est banni ou bloqué. Rien n’est payé."
+        ? "Un des deux comptes est désactivé ou bloqué. Rien n’est payé."
         : adminMessage(error);
     await writeAuditLog({ ...audit, status: "error", errorMessage: message });
     return { ok: false, message };

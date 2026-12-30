@@ -28,10 +28,12 @@ import {
   walletTransactions,
   wallets,
 } from "@/lib/db/schema/wallet";
+import { SITE_TRANSACTION_TYPES } from "./constants";
 import { WalletError } from "./errors";
 import {
   assertBalanced,
   postLedger,
+  SITE_ACCOUNT,
   toAmount,
   type Posting,
 } from "./ledger";
@@ -111,16 +113,20 @@ export interface InternalMovementInput {
    * deposit | withdrawal | adjustment — MANUAL movements: an administrator
    * credits/debits points, or a withdrawal request debits/refunds them.
    * None of these ever touch an external rail.
+   * recharge | withdrawal_paid — between accounts of the site: no wallet.
    */
-  type: "stake" | "payout" | "refund" | "deposit" | "withdrawal" | "adjustment";
+  type:
+    | "stake" | "payout" | "refund" | "deposit" | "withdrawal" | "adjustment"
+    | "recharge" | "withdrawal_paid";
   /**
    * Anchor wallet the transaction header is filed under.
    * `wallet_transactions.walletId` is NOT NULL and there is ONE row per
    * movement, so the caller names the wallet that identifies it (for a
    * single-winner payout this is the winner; on a draw, each refund is its
-   * own movement). It MUST be one of the posting's wallet legs.
+   * own movement). It MUST be one of the posting's wallet legs. Null for the
+   * movements between accounts of the site, and only for them.
    */
-  walletId: string;
+  walletId: string | null;
   currency: string;
   /** Already-balanced posting (see the builders in ledger.ts). */
   posting: Posting;
@@ -163,6 +169,11 @@ export async function postInternalMovementInTx(
   return runInternalMovement(tx, input);
 }
 
+/** One exit of the account of the site at a time, until the caller commits. */
+export async function lockSiteAccount(tx: DbTx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SITE_ACCOUNT}))`);
+}
+
 async function runInternalMovement(
   tx: DbTx,
   input: InternalMovementInput,
@@ -181,10 +192,21 @@ async function runInternalMovement(
       walletDeltas.set(leg.walletId, (walletDeltas.get(leg.walletId) ?? 0) + leg.amountMinor);
     }
   }
-  if (!walletDeltas.has(input.walletId)) {
+  // Points are made, or taken away for good, in one place only.
+  if (input.type !== "recharge" && [...accountDeltas.keys()].some((account) => account.startsWith("external:"))) {
+    throw new WalletError("internal", "Only a recharge moves points from or to the outside.");
+  }
+  const betweenSiteAccounts = (SITE_TRANSACTION_TYPES as readonly string[]).includes(input.type);
+  if (betweenSiteAccounts !== (input.walletId === null) || (betweenSiteAccounts && walletDeltas.size > 0)) {
+    throw new WalletError("internal", "Only a movement of the site goes without a wallet.");
+  }
+  if (input.walletId !== null && !walletDeltas.has(input.walletId)) {
     throw new WalletError("internal", "The anchor wallet is not part of the posting.");
   }
-  const anchorDelta = walletDeltas.get(input.walletId) ?? 0;
+  const anchorDelta =
+    input.walletId === null
+      ? input.posting.legs.reduce((sum, leg) => sum + Math.max(leg.amountMinor, 0), 0)
+      : (walletDeltas.get(input.walletId) ?? 0);
   if (anchorDelta === 0) {
     throw new WalletError("internal", "The anchor wallet does not move money.");
   }
@@ -192,10 +214,14 @@ async function runInternalMovement(
   // movement magnitude (internal movements carry no wallet-side fees).
   const grossAmount = Math.abs(anchorDelta);
 
+  // Two sales together must not read the same budget. This lock comes BEFORE
+  // the wallets, everywhere: a sale waiting for it holds no wallet.
+  if ((accountDeltas.get(SITE_ACCOUNT) ?? 0) < 0) await lockSiteAccount(tx);
+
   // Stable lock + evaluation order → two movements can never deadlock.
   const walletIds = [...walletDeltas.keys()].sort();
 
-  const locked = await tx
+  const locked = walletIds.length === 0 ? [] : await tx
     .select()
     .from(wallets)
     .where(inArray(wallets.id, walletIds))
@@ -244,9 +270,12 @@ async function runInternalMovement(
     const rows = await tx
       .select({ total: sql<string>`coalesce(sum(${ledgerEntries.amountMinor}), 0)::bigint` })
       .from(ledgerEntries)
-      .where(eq(ledgerEntries.account, account));
+      .where(and(eq(ledgerEntries.account, account), eq(ledgerEntries.currency, input.currency)));
     const balance = toAmount(rows[0]?.total ?? 0);
     if (balance + delta < 0) {
+      if (account === SITE_ACCOUNT) {
+        throw new WalletError("budget_low", "The budget of the site is too low.", { balance, required: -delta });
+      }
       throw new WalletError(
         "insufficient_funds",
         `Account ${account} cannot cover this movement.`,
@@ -301,11 +330,14 @@ async function findReplay(
     .where(eq(walletTransactions.idempotencyKey, input.idempotencyKey))
     .limit(1);
   if (!found) return undefined;
+  const before = found.metadata as Record<string, unknown> | null;
   if (
     found.walletId !== input.walletId ||
     found.type !== input.type ||
     found.currency !== input.currency ||
-    found.grossAmount !== grossAmount
+    found.grossAmount !== grossAmount ||
+    // The same amount the other way round, or a sale instead of a gift.
+    ["direction", "kind"].some((key) => before?.[key] !== input.metadata?.[key])
   ) {
     throw new WalletError(
       "idempotency_conflict",
@@ -320,7 +352,7 @@ const logMovement = (row: TransactionRow, duplicate: boolean) =>
   walletLog("info", duplicate ? "internal.duplicate" : "internal.posted", {
     eventType: row.type,
     transactionId: row.id,
-    walletId: row.walletId,
+    walletId: row.walletId ?? undefined,
     currency: row.currency,
     amountMinor: row.grossAmount,
     status: row.status,

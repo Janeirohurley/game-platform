@@ -136,19 +136,48 @@ export const withdrawalRequestSchema = z.object({
 
 export type WithdrawalRequestInput = z.infer<typeof withdrawalRequestSchema>;
 
-/** Admin manual credit/debit (mandatory reason). */
-export const adminAdjustPointsSchema = z.object({
+const adminReasonSchema = z
+  .string()
+  .trim()
+  .min(3, "A reason is required")
+  .max(240, "Reason is too long");
+
+const adjustment = {
   targetUserId: z.string().min(1).max(64),
   amount: amountSchema,
-  direction: z.enum(["credit", "debit"]),
-  reason: z
-    .string()
-    .trim()
-    .min(3, "A reason is required")
-    .max(240, "Reason is too long"),
-});
+  idempotencyKey: idempotencyKeySchema,
+};
+
+/**
+ * Admin manual credit/debit. A sale has a price, in the currency of the
+ * tariffs the administrator saw, and may go without a reason; the others have
+ * a reason and no price. Points are taken back only by a correction.
+ */
+export const adminAdjustPointsSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...adjustment,
+    kind: z.literal("sale"),
+    direction: z.literal("credit"),
+    moneyMinor: amountSchema,
+    currency: z.enum(MONEY_CODES),
+    reason: z.string().trim().max(240, "Reason is too long").transform((reason) => reason || "Vente"),
+  }),
+  z.strictObject({ ...adjustment, kind: z.literal("gift"), direction: z.literal("credit"), reason: adminReasonSchema }),
+  z.strictObject({ ...adjustment, kind: z.literal("correction"), direction: z.enum(["credit", "debit"]), reason: adminReasonSchema }),
+]);
 
 export type AdminAdjustPointsInput = z.infer<typeof adminAdjustPointsSchema>;
+
+/** The only way to make points, or to take a recharge back. */
+export const budgetRechargeSchema = z.object({
+  amount: amountSchema,
+  direction: z.enum(["add", "remove"]),
+  reason: adminReasonSchema,
+  idempotencyKey: idempotencyKeySchema,
+});
+
+/** « Budget bas » at this number of points or under; null: no warning. */
+export const budgetAlertSchema = z.object({ alert: amountSchema.nullable() });
 
 /** Admin tariff update. */
 export const walletSettingsUpdateSchema = z.object({

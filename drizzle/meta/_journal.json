@@ -162,6 +162,20 @@
       "when": 1798618862008,
       "tag": "0022_ikibuguzo",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798633478310,
+      "tag": "0023_site_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798633839449,
+      "tag": "0024_account_deletion",
+      "breakpoints": true
     }
   ]
 }

@@ -33,6 +33,18 @@ export const user = pgTable("user", {
    * matchmaking and ingestion have to consult.
    */
   isBot: boolean("is_bot").default(false).notNull(),
+
+  /*
+   * Set when the player asked to delete the account. It waits 30 days with
+   * its points untouched; coming back in that time cancels it.
+   */
+  deletionRequestedAt: timestamp("deletion_requested_at"),
+
+  /*
+   * Set when the account was deleted. The row stays, emptied: its matches
+   * and its movements of points must keep adding up.
+   */
+  deletedAt: timestamp("deleted_at"),
 });
 
 export const session = pgTable(

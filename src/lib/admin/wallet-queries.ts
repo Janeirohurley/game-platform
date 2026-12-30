@@ -7,6 +7,7 @@ import { user } from "@/lib/db/schema/auth";
 import { profiles } from "@/lib/db/schema/profiles";
 import { ledgerEntries, wallets, walletTransactions } from "@/lib/db/schema/wallet";
 import { OLD_TOKENS } from "@/lib/wallet/currencies";
+import { SITE_ACCOUNT } from "@/lib/wallet/ledger";
 import type { WalletTransactionStatus, WalletTransactionType } from "@/lib/wallet/constants";
 import { contains, type Slice } from "./queries";
 
@@ -20,14 +21,16 @@ export interface MovementFilters {
 const MOVEMENT = {
   tx: walletTransactions,
   email: user.email,
-  name: sql<string>`coalesce(${profiles.username}, ${user.name})`,
+  name: sql<string>`coalesce(${profiles.username}, ${user.name}, 'Compte du site')`,
   image: user.image,
   isBot: user.isBot,
-  // The sign comes from what really moved: a refund adds or takes.
+  // The sign comes from what really moved: a refund adds or takes. Without a
+  // wallet, it is what the account of the site received or gave.
   delta: sql<number>`coalesce((
     select sum(${ledgerEntries.amountMinor}) from ${ledgerEntries}
     where ${ledgerEntries.transactionId} = ${walletTransactions.id}
-      and ${ledgerEntries.walletId} = ${walletTransactions.walletId}
+      and case when ${walletTransactions.walletId} is null then ${eq(ledgerEntries.account, SITE_ACCOUNT)}
+        else ${ledgerEntries.walletId} = ${walletTransactions.walletId} end
   ), 0)::float8`,
   /** The number of its paid match, 0 for anything else. */
   matchNumber: sql<number>`(
@@ -42,7 +45,7 @@ const MOVEMENT = {
 /** The old free tokens moved nothing that counts. */
 const POINTS = ne(walletTransactions.currency, OLD_TOKENS);
 
-/** Every movement of points, the last one first. */
+/** Every movement of points, the last one first; those of the site have no wallet. */
 export async function listTransactionsAdmin(options: Slice & MovementFilters) {
   const { type, status, search } = options;
   const credited = sql`${walletTransactions.metadata}->>'direction' = 'credit'`;
@@ -68,15 +71,15 @@ export async function listTransactionsAdmin(options: Slice & MovementFilters) {
   const [{ total }] = await db
     .select({ total: count() })
     .from(walletTransactions)
-    .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(wallets, eq(walletTransactions.walletId, wallets.id))
+    .leftJoin(user, eq(wallets.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(where);
   const rows = await db
     .select(MOVEMENT)
     .from(walletTransactions)
-    .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(wallets, eq(walletTransactions.walletId, wallets.id))
+    .leftJoin(user, eq(wallets.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(where)
     .orderBy(desc(walletTransactions.createdAt), walletTransactions.id)
@@ -92,8 +95,8 @@ export async function getTransactionDetailAdmin(id: string) {
   const [movement] = await db
     .select(MOVEMENT)
     .from(walletTransactions)
-    .innerJoin(wallets, eq(walletTransactions.walletId, wallets.id))
-    .innerJoin(user, eq(wallets.userId, user.id))
+    .leftJoin(wallets, eq(walletTransactions.walletId, wallets.id))
+    .leftJoin(user, eq(wallets.userId, user.id))
     .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(and(eq(walletTransactions.id, id), POINTS))
     .limit(1);

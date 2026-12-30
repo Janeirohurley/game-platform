@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { PieceIcon } from "@/components/piece-icon";
@@ -12,9 +13,12 @@ import { CARD, Face, FOCUS_CARD } from "./profile-shared";
 export function GamerProfileHeader({
   data,
   isOwner,
+  children,
 }: {
   data: PublicGamerProfileView;
   isOwner: boolean;
+  /** Under the presentation: what a visitor can do. */
+  children?: ReactNode;
 }) {
   const { presence } = data;
   const facts = [
@@ -105,6 +109,7 @@ export function GamerProfileHeader({
             )}
           </ul>
         </div>
+        {children}
       </div>
     </header>
   );

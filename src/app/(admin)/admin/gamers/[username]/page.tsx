@@ -22,7 +22,8 @@ import {
 } from "@/components/admin/ui";
 import { SheetActions } from "@/components/admin/user-row-actions";
 import { plural } from "@/components/profile/profile-shared";
-import { agoText, formatDate, formatDuration, isBanned, levelProgress } from "@/lib/admin/format";
+import { agoText, formatDate, formatDay, formatDuration, isBanned, levelProgress } from "@/lib/admin/format";
+import { deletionDay } from "@/lib/account/deletion";
 import { getUserBalance } from "@/lib/admin/points-queries";
 import { getGamerDetail } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
@@ -72,8 +73,14 @@ export default async function AdminGamerPage({ params }: Props) {
 
       {banned && (
         <p role="status" className="mb-3 rounded-[14px] bg-[#fde8e5] px-4 py-3 text-[15px] leading-[22px] font-semibold break-words text-[#a92318] lg:mb-4">
-          {gamer.banExpires ? `Banni jusqu’au ${formatDate(gamer.banExpires)}.` : "Banni pour toujours."}
+          {gamer.banExpires ? `Compte désactivé jusqu’au ${formatDate(gamer.banExpires)}.` : "Compte désactivé pour toujours."}
           {gamer.banReason && ` Raison : ${gamer.banReason}`}
+        </p>
+      )}
+
+      {gamer.deletionRequestedAt && (
+        <p role="status" className="mb-3 rounded-[14px] bg-[#fff1c2] px-4 py-3 text-[15px] leading-[22px] font-semibold text-[#6b4a00] lg:mb-4">
+          Compte à supprimer le {formatDay(deletionDay(gamer.deletionRequestedAt))}, sauf si le joueur se reconnecte avant.
         </p>
       )}
 
@@ -124,6 +131,7 @@ export default async function AdminGamerPage({ params }: Props) {
               isAdmin: gamer.role === "admin",
               isMe: gamer.userId === session.user.id,
               banned,
+              leaving: gamer.deletionRequestedAt !== null,
               balanceMinor: balance,
             }}
             />

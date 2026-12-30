@@ -22,7 +22,7 @@ test("a sentence and its reason", () => {
   const added = line({ action: "wallet.points.credit", details: { amountMinor: 1500, reason: "Paiement reçu" } });
   expect(plain(added.sentence)).toBe("Joueur Un a ajouté 1 500 points à Kevin");
   expect(added.detail).toBe("Paiement reçu");
-  expect(line({ details: { days: 7 } }).sentence).toBe("Joueur Un a banni Kevin pour 7 jours");
+  expect(line({ details: { days: 7 } }).sentence).toBe("Joueur Un a désactivé Kevin pour 7 jours");
   expect(plain(line({ action: "wallet.settings.update", details: { currency: "BIF", buyMinorPerPoint: null, sellMinorPerPoint: 10 } }).detail)).toBe(
     "Rachat d’un point : 10 BIF",
   );
@@ -30,7 +30,7 @@ test("a sentence and its reason", () => {
 
 test("a failure says what was wanted and why it was refused", () => {
   const failed = line({ status: "error", errorMessage: "Refusé." });
-  expect(failed.sentence).toBe("Joueur Un a voulu bannir Kevin");
+  expect(failed.sentence).toBe("Joueur Un a voulu désactiver Kevin");
   expect(failed.detail).toBe("Refusé.");
 });
 

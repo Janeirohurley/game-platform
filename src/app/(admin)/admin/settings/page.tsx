@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { BudgetAlertForm } from "@/components/admin/budget-alert-form";
 import { PageHeader } from "@/components/admin/ui";
 import { PaidSettingsForm } from "@/components/admin/paid-settings-form";
 import { ReferralSettingsForm } from "@/components/admin/referral-settings-form";
@@ -98,6 +99,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
           contactInstructions: settings.contactInstructions,
         }}
       />
+      <BudgetAlertForm initial={settings.budgetAlertPoints} />
     </>
   );
 }

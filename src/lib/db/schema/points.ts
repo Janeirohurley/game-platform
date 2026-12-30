@@ -82,6 +82,9 @@ export const walletSettings = pgTable(
     /** The ready-made prices offered to whoever opens a table. */
     paidQuickPrices: bigint("paid_quick_prices", { mode: "number" }).array(),
 
+    /** « Budget bas » at this number of points or under. Null: no warning. */
+    budgetAlertPoints: bigint("budget_alert_points", { mode: "number" }),
+
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -110,6 +113,7 @@ export const walletSettings = pgTable(
       "wallet_settings_min_withdrawal_positive",
       sql`${table.minWithdrawalPoints} > 0`,
     ),
+    check("wallet_settings_budget_alert_valid", sql`${table.budgetAlertPoints} >= 0`),
     check("wallet_settings_min_stake_positive", sql`${table.minStakePoints} > 0`),
     check(
       "wallet_settings_max_stake_valid",

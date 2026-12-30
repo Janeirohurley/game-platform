@@ -24,10 +24,11 @@ import {
   statusOf,
 } from "./wallet-shared";
 
-function accountLabel({ account, walletId }: LedgerRow, own: string): string {
+function accountLabel({ account, walletId }: LedgerRow, own: string | null): string {
   if (account === "wallet") return walletId === own ? "Ton solde" : "Un autre joueur";
   if (account.startsWith("escrow:")) return "Cagnotte de la partie";
-  if (account.startsWith("fees:")) return "Part du site";
+  if (account.startsWith("fees:")) return "Compte du site";
+  if (account === "hold:withdrawals") return "Retraits à payer";
   if (account === "external:referral") return "Parrainage";
   if (account.startsWith("external:")) return "Administrateur";
   return account;

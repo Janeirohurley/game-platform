@@ -4,10 +4,11 @@
  * Money rules:
  *  - creating a request DEBITS the wallet immediately (the user's balance
  *    always reflects spendable points); the debit is a normal ledger
- *    movement (`type: "withdrawal"`, counterpart `external:manual`);
+ *    movement (`type: "withdrawal"`): the points wait in `hold:withdrawals`;
  *  - a rejection posts the exact INVERSE movement (`type: "refund"`);
- *  - approving and marking paid only advance the request status — the
- *    payment itself happens outside the application.
+ *  - approving only advances the request status;
+ *  - marking paid brings the points back to the account of the site and
+ *    writes the money that went out — the payment itself happens outside.
  *
  * Everything is idempotent and serialized: the request row is locked
  * `FOR UPDATE` on every decision, and the underlying movement carries its
@@ -25,7 +26,8 @@ import {
 import { withdrawalRequests } from "@/lib/db/schema/points";
 import { user } from "@/lib/db/schema/auth";
 import { profiles } from "@/lib/db/schema/profiles";
-import { manualCreditPosting, manualDebitPosting, toAmount } from "./ledger";
+import { recordCash } from "./cash";
+import { invert, toAmount, withdrawalPaidPosting, withdrawalPosting } from "./ledger";
 import { postInternalMovementInTx, type DbTx } from "./engine";
 import { estimateWithdrawalMinor, getWalletSettings } from "./settings";
 import { ensureWallet } from "./wallet";
@@ -162,7 +164,7 @@ export async function createWithdrawalRequest(
       type: "withdrawal",
       walletId: wallet.id,
       currency: POINTS_CURRENCY,
-      posting: manualDebitPosting({ walletId: wallet.id, amountMinor: points }),
+      posting: withdrawalPosting({ walletId: wallet.id, amountMinor: points }),
       idempotencyKey: `withdrawal:${requestId}`,
       metadata: {
         withdrawalRequestId: requestId,
@@ -237,6 +239,7 @@ export async function approveWithdrawalRequest(
 export async function markWithdrawalRequestPaid(
   input: AdminDecisionInput,
 ): Promise<WithdrawalRequestRow> {
+  const settings = await getWalletSettings();
   return db.transaction(async (tx) => {
     const request = await lockRequest(tx, input.requestId);
     if (request.status === "paid") return request;
@@ -246,9 +249,30 @@ export async function markWithdrawalRequestPaid(
         "Only an approved request can be marked as paid.",
       );
     }
+    const movement = await postInternalMovementInTx(tx, {
+      type: "withdrawal_paid",
+      walletId: null,
+      currency: request.currency,
+      posting: withdrawalPaidPosting(request.amountMinor),
+      idempotencyKey: `withdrawal-paid:${request.id}`,
+      metadata: { withdrawalRequestId: request.id, userId: request.userId, adminId: input.adminId },
+    });
+    // The oldest requests had no fixed amount: it is fixed now, once paid.
+    const payoutMinor = request.payoutMinor ?? estimateWithdrawalMinor(settings, request.amountMinor);
+    const payoutCurrency = request.payoutCurrency ?? settings.currency;
+    await recordCash(tx, {
+      kind: "withdrawal",
+      amountMinor: -payoutMinor,
+      currency: payoutCurrency,
+      reason: "Retrait payé",
+      adminId: input.adminId,
+      idempotencyKey: `withdrawal-paid:${request.id}`,
+      transactionId: movement.transaction.id,
+      withdrawalRequestId: request.id,
+    });
     const updated = await tx
       .update(withdrawalRequests)
-      .set({ status: "paid", paidAt: new Date() })
+      .set({ status: "paid", paidAt: new Date(), payoutMinor, payoutCurrency })
       .where(eq(withdrawalRequests.id, request.id))
       .returning();
     return updated[0];
@@ -288,10 +312,9 @@ export async function rejectWithdrawalRequest(
       type: "refund",
       walletId: request.walletId,
       currency: request.currency,
-      posting: manualCreditPosting({
-        walletId: request.walletId,
-        amountMinor: request.amountMinor,
-      }),
+      posting: invert(
+        withdrawalPosting({ walletId: request.walletId, amountMinor: request.amountMinor }),
+      ),
       idempotencyKey: `withdrawal-refund:${request.id}`,
       metadata: {
         withdrawalRequestId: request.id,

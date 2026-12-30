@@ -39,19 +39,19 @@ const withdrawn = (details: Details) => about(number(details.points) !== null &&
 
 export const ACTIONS: Record<string, Action> = {
   ban: {
-    label: "Bannissements",
+    label: "Désactivations",
     icon: "close",
     color: DARK_RED,
-    done: (who, { days }) => `a banni ${who}${during(days)}`,
-    wanted: (who) => `a voulu bannir ${who}`,
+    done: (who, { days }) => `a désactivé ${who}${during(days)}`,
+    wanted: (who) => `a voulu désactiver ${who}`,
     detail: reason,
   },
   unban: {
-    label: "Bannissements levés",
+    label: "Réactivations",
     icon: "done",
     color: GREEN,
-    done: (who) => `a levé le bannissement : ${who}`,
-    wanted: (who) => `a voulu lever le bannissement : ${who}`,
+    done: (who) => `a réactivé ${who}`,
+    wanted: (who) => `a voulu réactiver ${who}`,
   },
   set_role: {
     label: "Rôles",
@@ -129,6 +129,56 @@ export const ACTIONS: Record<string, Action> = {
         number(sellMinorPerPoint) !== null && `Rachat d’un point : ${money(sellMinorPerPoint)}`,
       );
     },
+  },
+  "budget.recharge": {
+    label: "Recharges du budget",
+    icon: "siteAccount",
+    color: YELLOW,
+    done: (_, { direction, amountMinor }) =>
+      direction === "remove" ? `a enlevé ${amount(amountMinor)} du budget` : `a rechargé le budget de ${amount(amountMinor)}`,
+    wanted: () => "a voulu changer le budget",
+    detail: reason,
+  },
+  "budget.alert": {
+    label: "Alerte du budget",
+    icon: "siteAccount",
+    color: YELLOW,
+    done: (_, { alert }) => (number(alert) === null ? "a enlevé l’alerte du budget" : `a mis l’alerte du budget à ${amount(alert)}`),
+    wanted: () => "a voulu changer l’alerte du budget",
+  },
+  "cash.line": {
+    label: "Lignes de caisse",
+    icon: "siteAccount",
+    color: VIOLET,
+    done: (_, { kind, amountMinor, currency }) => {
+      const what = kind === "opening" ? "l’argent de départ" : kind === "expense" ? "une dépense" : "une entrée";
+      return `a noté ${what} : ${wide(formatMoney(Math.abs(number(amountMinor) ?? 0), String(currency)))}`;
+    },
+    wanted: () => "a voulu noter une ligne de caisse",
+    detail: reason,
+  },
+  "report.dismiss": {
+    label: "Signalements classés",
+    icon: "warning",
+    color: VIOLET,
+    done: (who) => `a classé sans suite un signalement contre ${who}`,
+    wanted: (who) => `a voulu classer un signalement contre ${who}`,
+  },
+  "report.disable": {
+    label: "Signalements suivis",
+    icon: "warning",
+    color: DARK_RED,
+    done: (who) => `a désactivé ${who} après un signalement`,
+    wanted: (who) => `a voulu désactiver ${who} après un signalement`,
+    detail: reason,
+  },
+  "account.delete": {
+    label: "Comptes à supprimer",
+    icon: "close",
+    color: DARK_RED,
+    done: (who) => `a mis le compte de ${who} dans les comptes à supprimer`,
+    wanted: (who) => `a voulu mettre le compte de ${who} dans les comptes à supprimer`,
+    detail: reason,
   },
   "referral.settings.update": {
     label: "Parrainage",

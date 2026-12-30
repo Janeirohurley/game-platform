@@ -8,6 +8,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import ArcadeShell from "@/components/arcade-shell";
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import { auth } from "@/lib/auth";
+import { countOpenReports } from "@/lib/reports/reports";
 import { countWithdrawalsToHandle } from "@/lib/wallet/withdrawal-requests";
 import { cn } from "cn";
 
@@ -95,6 +96,7 @@ export default async function AdminSectionLayout({ children }: { children: React
       name={session.user.name}
       image={session.user.image ?? null}
       withdrawals={await countWithdrawalsToHandle()}
+      reports={await countOpenReports(session.user.id)}
     >
       {children}
     </AdminShell>

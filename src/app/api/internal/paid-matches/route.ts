@@ -5,8 +5,9 @@
  * through `/api/profile/match-results`, where the gains are computed.
  */
 
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 
+import { emptyDueAccounts } from "@/lib/account/deletion";
 import { verifyRealtimeSignature } from "@/lib/realtime/request-signature";
 import { paidMatchActionSchema } from "@/lib/validation/wallet";
 import { isWalletError } from "@/lib/wallet/errors";
@@ -51,6 +52,8 @@ export async function POST(request: Request) {
       case "void":
         return walletJson({ refunded: await voidPaidMatch(data.roomId, data.reason) });
       case "check":
+        // The only clock of the site: the game server calls every minute.
+        after(() => emptyDueAccounts().catch((error) => console.error("[account]", error)));
         return walletJson({
           ...(await checkPaidMatches(data.rooms)),
           // The public list hides every price while they are closed.

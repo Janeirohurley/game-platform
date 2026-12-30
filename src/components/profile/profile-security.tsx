@@ -9,7 +9,8 @@ import { BUTTON_MAUVE, LILITA, LINES } from "@/components/wallet/wallet-shared";
 import { authClient } from "@/lib/auth-client";
 import { deviceOf, realAddress, seenOn } from "@/lib/profile/device";
 import { cn } from "cn";
-import { CARD, FOCUS_CARD } from "./profile-shared";
+import { DeleteAccount } from "./delete-account";
+import { CARD, DANGER, FOCUS_CARD } from "./profile-shared";
 
 type Device = {
   id: string;
@@ -22,8 +23,6 @@ type Device = {
 };
 
 const FAILED = "Ça n’a pas marché. Réessaie.";
-const DANGER =
-  "flex cursor-pointer items-center justify-center rounded-[15px] bg-[#e23a2b] font-bold text-white shadow-[0_4px_0_#a92318] transition-transform active:translate-y-0.5 disabled:cursor-not-allowed disabled:bg-[#e4deef] disabled:text-[#6b6380] disabled:shadow-[0_4px_0_#c9c0e0] motion-reduce:transition-none";
 
 /** « 28 déc. à 10:20 » */
 const moment = (value: Date | string) => {
@@ -38,11 +37,13 @@ const moment = (value: Date | string) => {
 
 export function ProfileSecurity({
   currentToken,
+  gamerTag,
   isPublic,
   onChangeVisibility,
 }: {
   /** Undefined until the session of this browser is known. */
   currentToken: string | undefined;
+  gamerTag: string;
   isPublic: boolean;
   onChangeVisibility: () => void;
 }) {
@@ -210,6 +211,8 @@ export function ProfileSecurity({
           </button>
         </Box>
       </div>
+
+      <DeleteAccount gamerTag={gamerTag} className="lg:col-span-2" />
 
       {asking && (
         <FrameCard

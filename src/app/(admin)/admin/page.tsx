@@ -40,6 +40,7 @@ import { getPointsOverview } from "@/lib/admin/points-queries";
 import { getActivity, listMatches } from "@/lib/admin/queries";
 import { listActiveRealtimeRooms } from "@/lib/admin/realtime-rooms";
 import { requireAdminSession } from "@/lib/admin/session";
+import { getBudgetState, isBudgetLow } from "@/lib/admin/site-account";
 import { readParams, type RawParams } from "@/lib/admin/url-params";
 import { getReferralSettings, isComplete } from "@/lib/referral/settings";
 import { getWalletSettings } from "@/lib/wallet/settings";
@@ -154,6 +155,8 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const { handle } = money.withdrawals;
   const noPrice = settings.buyMinorPerPoint === null;
   const noReferral = !isComplete(await getReferralSettings());
+  const budget = await getBudgetState();
+  const lowBudget = isBudgetLow(budget);
 
   return (
     <>
@@ -167,9 +170,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         </Link>
       </PageHeader>
 
-      {handle.count === 0 && !noPrice && !noReferral ? (
+      {handle.count === 0 && !noPrice && !noReferral && !lowBudget ? (
         <EmptyBlock icon="done" color="#12a35a" title="Rien ne t’attend">
-          Aucun retrait à traiter, les prix et le parrainage sont réglés.
+          Aucun retrait à traiter, le budget, les prix et le parrainage sont bons.
         </EmptyBlock>
       ) : (
         <div className="grid gap-2.5 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] lg:gap-4">
@@ -182,6 +185,16 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
               text={`${points(handle.points)}, soit ${handle.money}`}
               action="Voir les retraits"
               href="/admin/withdrawals"
+            />
+          )}
+          {lowBudget && (
+            <Todo
+              icon="siteAccount"
+              color="#e23a2b"
+              title={budget.site === 0 ? "Le budget est vide" : "Budget bas"}
+              text={`Il reste ${points(budget.site)} à vendre ou à donner`}
+              action="Voir le budget"
+              href="/admin/caisse"
             />
           )}
           {noPrice && (

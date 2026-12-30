@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Filters, SearchField } from "@/components/admin/filters";
+import { LeavingList } from "@/components/admin/leaving-list";
 import {
   BUTTON_MAUVE,
   Chips,
@@ -16,6 +17,7 @@ import {
 } from "@/components/admin/ui";
 import { UserRowActions, type Account } from "@/components/admin/user-row-actions";
 import { plural } from "@/components/profile/profile-shared";
+import { LEGAL } from "@/lib/legal";
 import { agoText, formatDay, isBanned } from "@/lib/admin/format";
 import { listUsers, USER_FILTERS, type AdminUserRow, type UserFilter } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
@@ -34,8 +36,11 @@ const LABELS: Record<UserFilter, string> = {
   players: "Joueurs",
   robots: "Robots",
   admins: "Admins",
-  banned: "Bannis",
+  banned: "Désactivés",
+  leaving: "À supprimer",
 };
+
+const WAITING = `Chaque compte attend ${LEGAL.deletionDays} jours. Si le joueur se reconnecte, il est gardé.`;
 
 const nameOf = (user: AdminUserRow) => user.gamerTag ?? user.name;
 
@@ -45,10 +50,11 @@ function Role({ user }: { user: AdminUserRow }) {
 }
 
 function State({ user }: { user: AdminUserRow }) {
+  if (user.deletionRequestedAt) return <Pill tone="yellow">À supprimer</Pill>;
   if (isBanned(user)) {
     return (
       <span title={user.banReason ?? undefined}>
-        <Pill tone="red">Banni</Pill>
+        <Pill tone="red">Désactivé</Pill>
         <span className="mt-0.5 block text-[12.5px] leading-4 text-[#6b6380]">
           {user.banExpires ? `jusqu’au ${formatDay(user.banExpires)}` : "pour toujours"}
         </span>
@@ -64,6 +70,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
   const search = text("q");
   const filter = oneOf("filter", USER_FILTERS) ?? "all";
 
+  const leaving = filter === "leaving";
   const { rows, counts, total } = await listUsers({ page, pageSize: PAGE_SIZE, search, filter });
 
   const account = (user: AdminUserRow): Account => ({
@@ -74,6 +81,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
     isAdmin: user.role === "admin",
     isMe: user.id === session.user.id,
     banned: isBanned(user),
+    leaving: user.deletionRequestedAt !== null,
     balanceMinor: user.balanceMinor,
   });
   const who = (user: AdminUserRow) => (
@@ -86,13 +94,13 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
   return (
     <>
       <PageHeader
-        title="Utilisateurs"
-        subtitle={`${plural(counts.players, "joueur")} et ${plural(counts.robots, "robot")}${search ? " trouvés" : ""}.`}
-        phoneSubtitle={`${plural(counts.players, "joueur")} et ${plural(counts.robots, "robot")}`}
+        title={leaving ? "Comptes à supprimer" : "Utilisateurs"}
+        subtitle={leaving ? WAITING : `${plural(counts.players, "joueur")} et ${plural(counts.robots, "robot")}${search ? " trouvés" : ""}.`}
+        phoneSubtitle={leaving ? WAITING : `${plural(counts.players, "joueur")} et ${plural(counts.robots, "robot")}`}
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2.5 lg:mb-4">
-        <Filters action={PATH} keep={{ filter: filters.filter }} className="flex-1 lg:max-w-[360px]">
+        <Filters action={PATH} keep={{ filter: filters.filter }} className="flex-1 lg:max-w-[360px] xl:max-w-[240px]">
           <SearchField value={search} placeholder="Nom ou adresse mail" />
         </Filters>
         <div className="min-w-0 max-xl:order-last max-xl:w-full xl:flex-1">
@@ -124,42 +132,46 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: R
         </NoResult>
       ) : (
         <>
-          <List
-            label="Comptes"
-            rows={rows}
-            rowKey={(user) => user.id}
-            columns={[
-              { title: "Compte", className: "w-[30%]", cell: who },
-              { title: "Rôle", cell: (user) => <Role user={user} /> },
-              {
-                title: "Dernière partie",
-                className: "text-[#6b6380]",
-                cell: (user) => (user.lastPlayedAt ? agoText(user.lastPlayedAt) : "jamais"),
-              },
-              { title: "Inscrit le", className: "text-[#6b6380]", cell: (user) => formatDay(user.createdAt) },
-              { title: "État", cell: (user) => <State user={user} /> },
-              {
-                title: "",
-                className: "w-32",
-                cell: (user) => (
-                  <span className="flex justify-end gap-2">
-                    {user.gamerTag && (
-                      <Link href={`/admin/gamers/${encodeURIComponent(user.gamerTag)}`} className={cn(BUTTON_MAUVE, SMALL)}>
-                        Fiche
-                      </Link>
-                    )}
-                    <UserRowActions account={account(user)} />
-                  </span>
-                ),
-              },
-            ]}
-            block={(user) => (
-              <UserRowActions account={account(user)}>
-                <span className="min-w-0 flex-1">{who(user)}</span>
-                {isBanned(user) || (!user.emailVerified && !user.isBot) ? <State user={user} /> : <Role user={user} />}
-              </UserRowActions>
-            )}
-          />
+          {leaving ? (
+            <LeavingList rows={rows} who={who} account={account} />
+          ) : (
+            <List
+              label="Comptes"
+              rows={rows}
+              rowKey={(user) => user.id}
+              columns={[
+                { title: "Compte", className: "w-[30%]", cell: who },
+                { title: "Rôle", cell: (user) => <Role user={user} /> },
+                {
+                  title: "Dernière partie",
+                  className: "text-[#6b6380]",
+                  cell: (user) => (user.lastPlayedAt ? agoText(user.lastPlayedAt) : "jamais"),
+                },
+                { title: "Inscrit le", className: "text-[#6b6380]", cell: (user) => formatDay(user.createdAt) },
+                { title: "État", cell: (user) => <State user={user} /> },
+                {
+                  title: "",
+                  className: "w-32",
+                  cell: (user) => (
+                    <span className="flex justify-end gap-2">
+                      {user.gamerTag && (
+                        <Link href={`/admin/gamers/${encodeURIComponent(user.gamerTag)}`} className={cn(BUTTON_MAUVE, SMALL)}>
+                          Fiche
+                        </Link>
+                      )}
+                      <UserRowActions account={account(user)} />
+                    </span>
+                  ),
+                },
+              ]}
+              block={(user) => (
+                <UserRowActions account={account(user)}>
+                  <span className="min-w-0 flex-1">{who(user)}</span>
+                  {user.deletionRequestedAt || isBanned(user) || (!user.emailVerified && !user.isBot) ? <State user={user} /> : <Role user={user} />}
+                </UserRowActions>
+              )}
+            />
+          )}
           <Pager page={page} pageSize={PAGE_SIZE} total={total} href={(to) => hrefWith(PATH, { ...filters, page: to })} />
           <p className="mt-4 text-center text-sm text-[#6b6380] lg:hidden">Appuie sur un compte pour agir</p>
         </>

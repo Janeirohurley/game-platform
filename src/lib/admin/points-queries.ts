@@ -6,7 +6,7 @@
  * Robots have no points: they are never listed nor counted here.
  */
 
-import { and, count, desc, eq, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
@@ -35,6 +35,7 @@ export async function listUsersWithBalance(options: Slice & { search: string }) 
   const { search, page, pageSize } = options;
   const where = and(
     eq(user.isBot, false),
+    isNull(user.deletedAt),
     search
       ? or(contains(user.email, search), contains(user.name, search), contains(profiles.username, search))
       : undefined,

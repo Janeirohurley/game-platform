@@ -28,6 +28,7 @@ import { WalletError } from "../errors";
 import { getBalanceMinor } from "../ledger";
 import { POINTS_CURRENCY } from "../points-types";
 import { adjustUserPoints } from "../admin-adjustments";
+import { rechargeBudget } from "../budget";
 import { ensureWallet } from "../wallet";
 import {
   createWithdrawalRequest,
@@ -57,6 +58,7 @@ function idem(): string {
 
 dbSuite("manual points (database)", () => {
   beforeAll(async () => {
+    await rechargeBudget({ amountMinor: 10_000, direction: "add", reason: "test", adminId: ADMIN, idempotencyKey: USER });
     await db.insert(user).values({
       id: USER,
       name: "Points Test",
@@ -77,6 +79,7 @@ dbSuite("manual points (database)", () => {
       await db.update(walletSettings).set(originalSettings);
     }
     const txScope = sql`(select id from wallet_transactions where wallet_id = ${walletId})`;
+    await db.delete(walletTransactions).where(eq(walletTransactions.idempotencyKey, `recharge:${USER}`));
     await db
       .delete(withdrawalRequests)
       .where(eq(withdrawalRequests.userId, USER));
@@ -91,6 +94,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 1_000,
       direction: "credit",
+      kind: "correction",
       reason: "test funding",
       adminId: ADMIN,
     });
@@ -100,6 +104,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 200,
       direction: "debit",
+      kind: "correction",
       reason: "test correction",
       adminId: ADMIN,
     });
@@ -111,6 +116,7 @@ dbSuite("manual points (database)", () => {
         targetUserId: USER,
         amountMinor: 10,
         direction: "credit",
+        kind: "correction",
         reason: "   ",
         adminId: ADMIN,
       }),
@@ -186,6 +192,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 1_000,
       direction: "credit",
+      kind: "correction",
       reason: "test refund funding",
       adminId: ADMIN,
     });
@@ -260,6 +267,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 200,
       direction: "credit",
+      kind: "correction",
       reason: "test payout funding",
       adminId: ADMIN,
     });

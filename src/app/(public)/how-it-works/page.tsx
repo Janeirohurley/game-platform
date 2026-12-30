@@ -78,7 +78,7 @@ export default function HowItWorksPage() {
     <ArcadeShell>
       <div
         // --c is the side of one cell: everything on the board follows it.
-        className="flex flex-1 flex-col [--c:min((100vw-40px)/10,max(35px,(100svh-410px)/15),56px)] [--cols:10] [--gap:calc(var(--c)*0.27)] [--rows:15] lg:justify-center lg:[--c:max(34px,min((100vw-128px)/28,(100svh-302px)/var(--rows),50px))] lg:[--cols:28] lg:[--rows:13] lg:[@media(max-height:799px)]:[--rows:10]"
+        className="flex flex-1 flex-col [--c:min((100vw-40px)/10,max(35px,(100svh-458px)/15),56px)] [--cols:10] [--gap:calc(var(--c)*0.27)] [--rows:15] lg:justify-center lg:[--c:max(34px,min((100vw-128px)/28,(100svh-350px)/var(--rows),50px))] lg:[--cols:28] lg:[--rows:13] lg:[@media(max-height:799px)]:[--rows:10]"
       >
         <header className="mx-auto w-full max-w-[1520px] px-5 pb-3 text-center lg:pb-4 lg:w-[calc(var(--c)*28)] lg:px-0 lg:text-left">
           <h1

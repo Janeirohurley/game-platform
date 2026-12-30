@@ -423,6 +423,12 @@ export default function Navbar({
                           Ton cadeau
                         </DropdownMenuItem>
                       )}
+                      <DropdownMenuItem className={itemStyle} render={<Link href="/terms" />}>
+                        Conditions
+                      </DropdownMenuItem>
+                      <DropdownMenuItem className={itemStyle} render={<Link href="/privacy" />}>
+                        Confidentialité
+                      </DropdownMenuItem>
                       <DropdownMenuItem
                         className={itemStyle}
                         disabled={isLoggingOut}

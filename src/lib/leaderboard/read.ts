@@ -29,6 +29,8 @@ async function readPeriod(start: number, end: number, midnight: number | null, n
       isBot: user.isBot,
       banned: user.banned,
       banExpires: user.banExpires,
+      deletionRequestedAt: user.deletionRequestedAt,
+      deletedAt: user.deletedAt,
       username: profiles.username,
       displayName: profiles.displayName,
       avatarUrl: profiles.avatarUrl,
@@ -39,7 +41,7 @@ async function readPeriod(start: number, end: number, midnight: number | null, n
     .leftJoin(profiles, eq(profiles.userId, gameMatches.userId))
     .where(and(gte(gameMatches.playedAt, new Date(start)), lt(gameMatches.playedAt, new Date(end))));
 
-  // Every account of a match has its own row: an opponent missing here is a guest or a deleted account.
+  // Every account of a match has its own row: an opponent missing here is a guest.
   const players = new Map<string, Player>();
   for (const row of rows) {
     players.set(row.userId, {
@@ -48,6 +50,7 @@ async function readPeriod(start: number, end: number, midnight: number | null, n
       avatarUrl: row.avatarUrl,
       isPublic: row.isPublic ?? false,
       isPlayer: !row.isBot && !isBanned(row),
+      gone: Boolean(row.deletionRequestedAt || row.deletedAt),
     });
   }
   const matches = rows.map((row) => ({

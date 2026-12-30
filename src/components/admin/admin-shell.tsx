@@ -22,6 +22,7 @@ interface Item {
 const HOME: Item = { title: "Tableau de bord", href: "/admin", icon: "dashboard" };
 const WITHDRAWALS: Item = { title: "Retraits", href: "/admin/withdrawals", icon: "withdrawals" };
 const PLAYERS: Item = { title: "Joueurs", href: "/admin/gamers", icon: "player" };
+const REPORTS: Item = { title: "Signalements", href: "/admin/signalements", icon: "warning" };
 
 const GROUPS: { label: string; items: Item[] }[] = [
   {
@@ -29,6 +30,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     items: [
       { title: "Utilisateurs", href: "/admin/users", icon: "users" },
       PLAYERS,
+      REPORTS,
       { title: "Robots", href: "/admin/bots", icon: "robot" },
     ],
   },
@@ -47,6 +49,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { title: "Points", href: "/admin/wallets", icon: "points" },
       { title: "Tarifs", href: "/admin/settings", icon: "rates" },
       { title: "Mouvements", href: "/admin/transactions", icon: "movements" },
+      { title: "Compte du site", href: "/admin/caisse", icon: "siteAccount" },
     ],
   },
   {
@@ -80,7 +83,8 @@ function Brand({ children }: { children?: ReactNode }) {
   );
 }
 
-function MenuLink({ item, count, onNavigate }: { item: Item; count: number; onNavigate?: () => void }) {
+function MenuLink({ item, count, reports, onNavigate }: { item: Item; count: number; reports: number; onNavigate?: () => void }) {
+  const badge = item === WITHDRAWALS ? count : item === REPORTS ? reports : 0;
   const open = isOpen(item.href, usePathname());
   const line = "flex h-10 items-center gap-3 rounded-[11px] px-3.5 text-base font-medium";
   const inside = (
@@ -110,9 +114,9 @@ function MenuLink({ item, count, onNavigate }: { item: Item; count: number; onNa
       )}
     >
       {inside}
-      {item === WITHDRAWALS && count > 0 && (
+      {badge > 0 && (
         <span className="-mr-0.5 grid h-6 min-w-7 place-items-center rounded-full bg-[#e23a2b] px-2 text-sm font-bold text-white">
-          {count}
+          {badge}
           <span className="sr-only"> à traiter</span>
         </span>
       )}
@@ -125,11 +129,13 @@ function Menu({
   name,
   image,
   count,
+  reports,
   onNavigate,
 }: {
   name: string;
   image: string | null;
   count: number;
+  reports: number;
   onNavigate?: () => void;
 }) {
   const router = useRouter();
@@ -149,7 +155,7 @@ function Menu({
   return (
     <>
       <nav aria-label="Administration" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
-        <MenuLink item={HOME} count={count} onNavigate={onNavigate} />
+        <MenuLink item={HOME} count={count} reports={reports} onNavigate={onNavigate} />
         {GROUPS.map((group) => (
           <section key={group.label} aria-label={group.label}>
             <p aria-hidden className="px-3.5 pt-[17px] pb-1.5 text-[13px] leading-[17px] font-semibold text-[#a99fd0]">
@@ -158,7 +164,7 @@ function Menu({
             <ul className="grid gap-0.5">
               {group.items.map((item) => (
                 <li key={item.title}>
-                  <MenuLink item={item} count={count} onNavigate={onNavigate} />
+                  <MenuLink item={item} count={count} reports={reports} onNavigate={onNavigate} />
                 </li>
               ))}
             </ul>
@@ -206,12 +212,14 @@ export function AdminShell({
   name,
   image,
   withdrawals,
+  reports,
   children,
 }: {
   name: string;
   image: string | null;
   /** Requests still to answer or to pay. */
   withdrawals: number;
+  reports: number;
   children: ReactNode;
 }) {
   const path = usePathname();
@@ -223,7 +231,7 @@ export function AdminShell({
     <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] text-[#14102b] lg:flex")}>
       <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", VIOLET)}>
         <Brand />
-        <Menu name={name} image={image} count={withdrawals} />
+        <Menu name={name} image={image} count={withdrawals} reports={reports} />
       </aside>
 
       <header className={cn("flex h-[60px] items-center px-4 lg:hidden", VIOLET)}>
@@ -289,7 +297,7 @@ export function AdminShell({
               <AdminIcon name="close" className="size-[26px]" />
             </button>
           </Brand>
-          <Menu name={name} image={image} count={withdrawals} onNavigate={close} />
+          <Menu name={name} image={image} count={withdrawals} reports={reports} onNavigate={close} />
         </ModalFrame>
       )}
     </div>

@@ -15,6 +15,7 @@ export type WalletErrorCode =
   | "validation"
   | "idempotency_conflict"
   | "insufficient_funds"
+  | "budget_low"
   | "invalid_state"
   | "currency_mismatch"
   | "amount_mismatch"
@@ -28,6 +29,7 @@ const STATUS_BY_CODE: Record<WalletErrorCode, number> = {
   validation: 400,
   idempotency_conflict: 409,
   insufficient_funds: 409,
+  budget_low: 409,
   invalid_state: 409,
   currency_mismatch: 409,
   amount_mismatch: 409,

@@ -26,7 +26,7 @@ import {
   adminAdjustPointsSchema,
   walletSettingsUpdateSchema,
 } from "@/lib/validation/wallet";
-import { updateWalletSettings } from "@/lib/wallet/settings";
+import { getWalletSettings, updateWalletSettings } from "@/lib/wallet/settings";
 import { count, points } from "@/components/wallet/wallet-shared";
 import { targetOf, writeAuditLog } from "./audit";
 import { adminMessage } from "./messages";
@@ -37,7 +37,7 @@ export interface AdminActionResult {
   message: string;
 }
 
-/** Credit or debit a user's points, with a mandatory reason. */
+/** Sell or give points, or put something right. */
 export async function adjustPointsAction(
   input: unknown,
 ): Promise<AdminActionResult> {
@@ -51,15 +51,23 @@ export async function adjustPointsAction(
     const parsed = adminAdjustPointsSchema.parse(input);
     target = await targetOf(parsed.targetUserId);
     if (target.isBot) return { ok: false, message: "Un robot ne reçoit pas de points." };
+    const sale = parsed.kind === "sale" ? parsed : null;
+    if (sale && sale.currency !== (await getWalletSettings()).currency) {
+      return { ok: false, message: "La monnaie a changé dans Tarifs. Ferme cette fenêtre et recommence." };
+    }
     const result = await adjustUserPoints({
       targetUserId: parsed.targetUserId,
       amountMinor: parsed.amount,
       direction: parsed.direction,
+      kind: parsed.kind,
+      moneyMinor: sale?.moneyMinor,
       reason: parsed.reason,
       adminId: session.user.id,
+      idempotencyKey: parsed.idempotencyKey,
     });
 
-    await writeAuditLog({
+    // The same click again: the journal already has its line.
+    if (!result.duplicate) await writeAuditLog({
       action:
         parsed.direction === "credit"
           ? "wallet.points.credit"
@@ -69,6 +77,9 @@ export async function adjustPointsAction(
       target,
       details: {
         amountMinor: parsed.amount,
+        kind: parsed.kind,
+        moneyMinor: sale?.moneyMinor,
+        currency: sale?.currency,
         reason: parsed.reason,
         transactionId: result.transactionId,
         balanceMinor: result.balanceMinor,
@@ -76,11 +87,12 @@ export async function adjustPointsAction(
     });
 
     revalidatePath("/admin/wallets");
+    revalidatePath("/admin/caisse");
     revalidatePath("/admin/audit");
     revalidatePath("/wallet");
     return {
       ok: true,
-      message: `${points(parsed.amount)} ${parsed.direction === "credit" ? "ajoutés" : "retirés"}. Nouveau solde de ${target.name} : ${count(result.balanceMinor)}.`,
+      message: `${points(parsed.amount)} ${sale ? "vendus" : parsed.direction === "credit" ? "ajoutés" : "retirés"}. Nouveau solde de ${target.name} : ${count(result.balanceMinor)}.`,
     };
   } catch (error) {
     const message = adminMessage(error);

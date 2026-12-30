@@ -12,6 +12,7 @@
 
 import {
   and,
+  asc,
   count,
   countDistinct,
   desc,
@@ -20,6 +21,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   or,
   sql,
@@ -90,7 +92,8 @@ export async function getActivity(days: Period): Promise<AdminActivity> {
       robots: sql<number>`(count(*) filter (where ${user.isBot}))::int`,
       newPlayers: sql<number>`(count(*) filter (where not ${user.isBot} and ${gte(user.createdAt, since)}))::int`,
     })
-    .from(user);
+    .from(user)
+    .where(isNull(user.deletedAt));
 
   const [active] = await db
     .select({ value: countDistinct(gameMatches.userId) })
@@ -124,7 +127,8 @@ export async function getActivity(days: Period): Promise<AdminActivity> {
 // Accounts
 // ---------------------------------------------------------------------------
 
-export const USER_FILTERS = ["all", "players", "robots", "admins", "banned"] as const;
+/** « leaving »: they wait to be deleted. */
+export const USER_FILTERS = ["all", "players", "robots", "admins", "banned", "leaving"] as const;
 export type UserFilter = (typeof USER_FILTERS)[number];
 
 const bannedNow = () =>
@@ -137,6 +141,7 @@ const userFilter = (filter: UserFilter): SQL | undefined =>
     robots: eq(user.isBot, true),
     admins: eq(user.role, "admin"),
     banned: bannedNow(),
+    leaving: isNotNull(user.deletionRequestedAt),
   })[filter];
 
 export interface AdminUserRow {
@@ -154,6 +159,8 @@ export interface AdminUserRow {
   gamerTag: string | null;
   lastPlayedAt: Date | null;
   createdAt: Date;
+  /** Null unless the account waits to be deleted. */
+  deletionRequestedAt: Date | null;
   balanceMinor: number;
 }
 
@@ -174,9 +181,9 @@ const userSearch = (search: string) =>
       )
     : undefined;
 
-/** One page of accounts, newest first, and how many there are behind each filter. */
+/** One page of accounts, newest first (the ones to delete: the first asked first), and how many behind each filter. */
 export async function listUsers(options: Slice & { search: string; filter: UserFilter }) {
-  const found = userSearch(options.search);
+  const found = and(isNull(user.deletedAt), userSearch(options.search));
   const number = (filter: UserFilter) =>
     sql<number>`(count(*) filter (where ${userFilter(filter) ?? sql`true`}))::int`;
 
@@ -187,6 +194,7 @@ export async function listUsers(options: Slice & { search: string; filter: UserF
       robots: number("robots"),
       admins: number("admins"),
       banned: number("banned"),
+      leaving: number("leaving"),
     })
     .from(user)
     .leftJoin(profiles, eq(profiles.userId, user.id))
@@ -207,13 +215,17 @@ export async function listUsers(options: Slice & { search: string; filter: UserF
       gamerTag: profiles.username,
       lastPlayedAt: profiles.lastPlayedAt,
       createdAt: user.createdAt,
+      deletionRequestedAt: user.deletionRequestedAt,
       balanceMinor: BALANCE,
     })
     .from(user)
     // LEFT JOIN: an account without a gamer profile is a normal row.
     .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(and(found, userFilter(options.filter)))
-    .orderBy(user.isBot, desc(user.createdAt), user.id)
+    .orderBy(
+      ...(options.filter === "leaving" ? [asc(user.deletionRequestedAt)] : [user.isBot, desc(user.createdAt)]),
+      user.id,
+    )
     .limit(slice(options).limit)
     .offset(slice(options).offset);
 
@@ -250,6 +262,7 @@ const GAMER = {
   banned: user.banned,
   banReason: user.banReason,
   banExpires: user.banExpires,
+  deletionRequestedAt: user.deletionRequestedAt,
 };
 
 const readGamers = () =>
@@ -304,7 +317,7 @@ const MATCH_LINE = {
 };
 
 /** The lines of these tables, the last played first. */
-async function readMatches(roomIds: string[]) {
+export async function readMatches(roomIds: string[]) {
   if (roomIds.length === 0) return [];
   const lines = await db
     .select(MATCH_LINE)

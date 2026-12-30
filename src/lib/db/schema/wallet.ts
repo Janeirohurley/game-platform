@@ -12,6 +12,7 @@ import {
 
 import { user } from "./auth";
 import {
+  SITE_TRANSACTION_TYPES,
   WALLET_TRANSACTION_STATUSES,
   WALLET_TRANSACTION_TYPES,
 } from "../../wallet/constants";
@@ -21,6 +22,7 @@ import {
  * is built from the canonical arrays in lib/wallet/constants.ts, so
  * code and schema can never drift apart. */
 const TYPE_SQL_LIST = WALLET_TRANSACTION_TYPES.map((t) => `'${t}'`).join(", ");
+const SITE_TYPE_SQL_LIST = SITE_TRANSACTION_TYPES.map((t) => `'${t}'`).join(", ");
 const STATUS_SQL_LIST = WALLET_TRANSACTION_STATUSES.map((s) => `'${s}'`).join(", ");
 
 /** Wallet domain schema — the ledger-backed internal points layer.
@@ -105,9 +107,8 @@ export const walletTransactions = pgTable(
   {
     id: text("id").primaryKey(),
 
-    walletId: text("wallet_id")
-      .notNull()
-      .references(() => wallets.id, { onDelete: "cascade" }),
+    /** Null only for the movements between accounts of the site (CHECK below). */
+    walletId: text("wallet_id").references(() => wallets.id, { onDelete: "cascade" }),
 
     type: text("type").notNull(),
     status: text("status").notNull().default("created"),
@@ -171,6 +172,10 @@ export const walletTransactions = pgTable(
       sql`${table.type} in (${sql.raw(TYPE_SQL_LIST)})`,
     ),
     check(
+      "wallet_transactions_wallet_known",
+      sql`(${table.walletId} is null) = (${table.type} in (${sql.raw(SITE_TYPE_SQL_LIST)}))`,
+    ),
+    check(
       "wallet_transactions_status_valid",
       sql`${table.status} in (${sql.raw(STATUS_SQL_LIST)})`,
     ),
@@ -190,9 +195,10 @@ export const walletTransactions = pgTable(
 //
 // Accounts:
 //   wallet          — the wallet side (walletId set, balance = SUM)
-//   external:manual — clearing account for off-platform payments
+//   external:manual — outside the site: only a recharge writes on it
+//   hold:withdrawals — withdrawals asked and not paid yet
 //   escrow:<roomId> — per-match stake holding (system, walletId null)
-//   fees:platform   — platform fee revenue
+//   fees:platform   — the account of the site, its budget of points
 // ---------------------------------------------------------------------------
 export const ledgerEntries = pgTable(
   "ledger_entries",

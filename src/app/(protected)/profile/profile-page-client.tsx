@@ -79,6 +79,7 @@ export default function ProfilePageClient({ data: profile }: { data: PublicGamer
       <Tabs.Panel value="securite" className="mt-[18px] outline-none lg:mt-[26px]">
         <ProfileSecurity
           currentToken={session?.session.token}
+          gamerTag={profile.gamerTag}
           isPublic={profile.isPublic}
           onChangeVisibility={() => openTab("modifier")}
         />

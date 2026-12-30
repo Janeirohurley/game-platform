@@ -4,6 +4,7 @@ import type { Transporter } from "nodemailer";
 
 import { VerifyEmail } from "@/emails/verify-email";
 import { ResetPassword } from "@/emails/reset-password";
+import { DeleteAccount } from "@/emails/delete-account";
 import { MagicLinkEmail } from "@/emails/magic-link";
 
 const from =
@@ -137,6 +138,22 @@ export async function sendPasswordResetEmail({
       username,
       resetUrl: url,
     }),
+  });
+}
+
+export async function sendDeleteAccountEmail({
+  to,
+  username,
+  url,
+}: {
+  to: string;
+  username: string;
+  url: string;
+}) {
+  return sendEmail({
+    to,
+    subject: "Confirme la suppression de ton compte Game Arena",
+    react: DeleteAccount({ username, deleteUrl: url }),
   });
 }
 

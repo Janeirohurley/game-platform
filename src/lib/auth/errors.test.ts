@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { LEGAL } from "@/lib/legal";
 import {
   describeAuthError,
   GENERIC_AUTH_ERROR_MESSAGE,
@@ -13,6 +14,13 @@ describe("describeAuthError", () => {
     expect(describeAuthError({ code: "failed_to_create_session" })).toContain(
       "Connexion impossible",
     );
+  });
+
+  test("a disabled account reads until when, and whom to write to", () => {
+    const until = "2027-01-06T10:00:00.000Z";
+    expect(describeAuthError({ code: "BANNED_USER", until })).toContain("désactivé jusqu’au 6 janvier 2027");
+    expect(describeAuthError({ code: "BANNED_USER" })).toContain("désactivé. ");
+    expect(describeAuthError({ code: "BANNED_USER", until: "x" })).toContain(LEGAL.contact);
   });
 
   test("a wrong password is not described as a dead link", () => {

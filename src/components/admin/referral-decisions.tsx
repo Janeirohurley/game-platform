@@ -12,7 +12,7 @@ export interface Decision {
   when: string;
 }
 
-/** Friends who finished while the referral was closed: pay them or not, once. */
+/** Friends who finished while the referral was closed or the budget too low: pay them or not, once. */
 export function ReferralDecisions({ list, ready }: { list: Decision[]; ready: boolean }) {
   const { pending, run } = useAdminAction();
   return (
@@ -20,8 +20,8 @@ export function ReferralDecisions({ list, ready }: { list: Decision[]; ready: bo
       <h2 className={TITLE}>À décider</h2>
       <p className={cn(HINT, "mt-1")}>
         {ready
-          ? "Ces amis ont fini leurs parties pendant que le parrainage était fermé. Payer donne les cadeaux réglés plus bas."
-          : "Ces amis ont fini leurs parties pendant que le parrainage était fermé. Pour les payer, choisis d’abord les cadeaux plus bas, puis enregistre."}
+          ? "Ces amis ont fini leurs parties pendant que le parrainage était fermé, ou que le budget était trop petit. Payer prend dans le budget les cadeaux réglés plus bas."
+          : "Ces amis ont fini leurs parties pendant que le parrainage était fermé, ou que le budget était trop petit. Pour les payer, choisis d’abord les cadeaux plus bas, puis enregistre."}
       </p>
       <ul className={cn(LINES, "mt-1.5")}>
         {list.map(({ id, friend, inviter, when }) => (

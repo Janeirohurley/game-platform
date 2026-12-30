@@ -37,6 +37,7 @@ export function PaidEndCard({
   payouts,
   players,
   viewerUserId,
+  report,
   onReplay,
   onTables,
   onStay,
@@ -51,6 +52,8 @@ export function PaidEndCard({
   /** Everyone who paid, those who left too. */
   players: EndPlayer[];
   viewerUserId: string;
+  /** The link to report a player. */
+  report?: React.ReactNode;
   onReplay: () => void;
   onTables: () => void;
   onStay: () => void;
@@ -83,6 +86,7 @@ export function PaidEndCard({
         <CardButton tone="link" onClick={onStay}>
           Rester pour parler
         </CardButton>
+        {report}
       </div>
     </>
   );
@@ -184,6 +188,7 @@ export function PaidBackCard({
   stake,
   reason,
   received,
+  report,
   onTables,
   onLeave,
   onStay,
@@ -193,6 +198,7 @@ export function PaidBackCard({
   reason: string;
   /** What came back; more than the entry when someone left before a draw. */
   received: number;
+  report?: React.ReactNode;
   onTables: () => void;
   onLeave?: () => void;
   onStay?: () => void;
@@ -228,6 +234,7 @@ export function PaidBackCard({
                 Rester pour parler
               </CardButton>
             )}
+            {report}
           </div>
         </>
       }

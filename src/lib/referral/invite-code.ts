@@ -28,3 +28,10 @@ export function verifyCode(value: string | null | undefined): string | null {
   const b = Buffer.from(received);
   return a.length === b.length && timingSafeEqual(a, b) ? code : null;
 }
+
+/**
+ * The code of a new account: the one of the form, else the one of the link
+ * that was opened. Empty: the form was sent without anybody, on purpose.
+ */
+export const chosenCode = (typed: unknown, cookie: string | null | undefined): string | null =>
+  typeof typed === "string" ? (readCode(typed) ?? "") : verifyCode(cookie);

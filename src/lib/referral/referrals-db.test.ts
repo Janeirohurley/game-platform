@@ -15,6 +15,9 @@ import { referrals, referralSettings } from "@/lib/db/schema/referrals";
 import { ledgerEntries, wallets, walletTransactions } from "@/lib/db/schema/wallet";
 import { ingestMatchResult } from "@/lib/profile/queries";
 import { getBalanceMinor } from "@/lib/wallet/ledger";
+import { getBudget, rechargeBudget } from "@/lib/wallet/budget";
+import { fromSitePosting } from "@/lib/wallet/ledger";
+import { postInternalMovement } from "@/lib/wallet/engine";
 import { ensureWallet } from "@/lib/wallet/wallet";
 import { decideReferral, ensureCode, getFriendView, getInviterView, linkFriend, listUndecided, settleReferrals } from "./referrals";
 import { saveReferralSettings, type ReferralSettings } from "./settings";
@@ -70,6 +73,7 @@ suite("referrals (local database)", () => {
 
   beforeAll(async () => {
     before = await db.select().from(referralSettings);
+    await rechargeBudget({ amountMinor: 1_000, direction: "add", reason: "test", adminId: RUN, idempotencyKey: RUN });
   });
   beforeEach(() => saveReferralSettings(OPEN, RUN));
   afterAll(async () => {
@@ -83,6 +87,7 @@ suite("referrals (local database)", () => {
       await db.delete(walletTransactions).where(inArray(walletTransactions.walletId, ids));
       await db.delete(wallets).where(inArray(wallets.id, ids));
     }
+    await db.delete(walletTransactions).where(eq(walletTransactions.idempotencyKey, `recharge:${RUN}`));
     await db.delete(gameMatches).where(like(gameMatches.roomId, `${RUN}%`));
     await db.delete(user).where(inArray(user.id, made));
   });
@@ -242,6 +247,30 @@ suite("referrals (local database)", () => {
     await finish(friend);
     expect([await balance(inviter), await balance(friend)]).toEqual([7, 0]);
     expect((await referralOf(friend)).paidAt).not.toBeNull();
+  });
+
+  test("without budget the match counts, the gift waits, and is paid after a recharge", async () => {
+    const { inviter, friend } = await pair();
+    // Another player holds the whole budget but 9 points: the two gifts ask for 10.
+    const { id: holder } = await ensureWallet(await account(), "PTS");
+    const amountMinor = (await getBudget()) - 9;
+    const move = (direction: "out" | "back") => {
+      const posting = fromSitePosting({ walletId: holder, amountMinor });
+      return postInternalMovement({
+        type: "adjustment", walletId: holder, currency: "PTS", idempotencyKey: `${RUN}-${direction}`,
+        posting: direction === "out" ? posting : { legs: posting.legs.map((leg) => ({ ...leg, amountMinor: -leg.amountMinor })) },
+      });
+    };
+    await move("out");
+    await finish(friend);
+    expect([await balance(inviter), await balance(friend), await getBudget()]).toEqual([0, 0, 9]);
+    expect((await getFriendView(friend, OPEN))?.state).toBe("unpaid");
+    const { id } = await referralOf(friend);
+    await expect(decideReferral(id, true)).rejects.toMatchObject({ code: "budget_low" });
+    expect((await listUndecided()).map((row) => row.id)).toContain(id);
+    await move("back");
+    await decideReferral(id, true);
+    expect([await balance(inviter), await balance(friend)]).toEqual([7, 3]);
   });
 
   test("a frozen wallet stops the payment, not the match", async () => {

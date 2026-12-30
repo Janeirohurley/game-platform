@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       user.name,
       user.isBot ? null : user.email,
       user.isBot ? "Robot" : user.role === "admin" ? "Admin" : "Joueur",
-      isBanned(user) ? "Banni" : user.emailVerified ? "Actif" : "Pas confirmé",
+      user.deletionRequestedAt ? "À supprimer" : isBanned(user) ? "Désactivé" : user.emailVerified ? "Actif" : "Pas confirmé",
       user.isBot ? null : user.balanceMinor,
       user.lastPlayedAt && stamp(user.lastPlayedAt),
       stamp(user.createdAt),

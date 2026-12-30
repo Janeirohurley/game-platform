@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { ARCADE_FONTS } from "@/components/arcade-fonts";
+import { FOCUS } from "@/components/arcade-styles";
 import { BottomBar } from "@/components/bottom-bar";
 import Navbar from "@/components/navbar";
 import { SeatBanner } from "@/components/seat-banner";
@@ -25,6 +27,13 @@ export default function ArcadeShell({
         </>
       )}
       {children}
+      <nav aria-label="Textes du site" className="relative z-10 flex shrink-0 justify-center gap-6 pb-1 text-[15px] text-[#d9d0ff]">
+        {[["/terms", "Conditions"], ["/privacy", "Confidentialité"]].map(([href, label]) => (
+          <Link key={href} href={href} className={`flex min-h-11 items-center underline-offset-4 hover:text-white hover:underline ${FOCUS}`}>
+            {label}
+          </Link>
+        ))}
+      </nav>
       {!header && <BottomBar />}
     </main>
   );

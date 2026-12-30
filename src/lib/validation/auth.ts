@@ -16,9 +16,6 @@ const newPasswordField = z
   .min(8, "Ton mot de passe doit contenir au moins 8 caractères.")
   .max(128, "Ton mot de passe doit contenir au plus 128 caractères.");
 
-/** A wrong code never stops the sign-up: the server just ignores it. */
-const inviteCodeField = z.string().trim().max(40, "Ce code est trop long.").optional();
-
 const acceptedLegalField = z.boolean().refine((value) => value, {
   error: "Accepte les conditions et la politique de confidentialité pour continuer.",
 });
@@ -39,8 +36,6 @@ export const signUpSchema = z
     password: newPasswordField,
 
     confirmPassword: z.string(),
-
-    inviteCode: inviteCodeField,
 
     acceptedLegal: acceptedLegalField,
   })
@@ -108,7 +103,6 @@ export type MagicLinkSignInInput = z.infer<typeof magicLinkSignInSchema>;
 export const magicLinkSignUpSchema = z.object({
   email: emailField,
   name: usernameField,
-  inviteCode: inviteCodeField,
   acceptedLegal: acceptedLegalField,
 });
 

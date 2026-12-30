@@ -20,7 +20,7 @@ import {
   SubmitButton,
   type AuthMethod,
 } from "@/components/auth/form-parts";
-import { InviteCodeField } from "@/components/auth/invite-code-field";
+import { InviteCodeField, useInvite } from "@/components/auth/invite-code-field";
 import MagicLinkForm from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
 import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
@@ -115,6 +115,7 @@ function SignUpContent() {
 }
 
 function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
+  const invite = useInvite();
   const router = useRouter();
 
   const {
@@ -130,7 +131,6 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
       email: "",
       password: "",
       confirmPassword: "",
-      inviteCode: "",
       acceptedLegal: false,
     },
     mode: "onSubmit",
@@ -138,6 +138,8 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
 
   async function onSubmit(data: SignUpInput) {
     clearErrors("root.server");
+    const friend = await invite.check();
+    if (!friend) return;
 
     // A variable: the client does not know this extra field, the server reads it.
     const account = {
@@ -145,7 +147,7 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
       email: data.email,
       password: data.password,
       callbackURL: redirectTo,
-      ...(data.inviteCode ? { inviteCode: data.inviteCode } : {}),
+      ...friend,
     };
     const { error } = await authClient.signUp.email(account);
 
@@ -217,8 +219,7 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
       <InviteCodeField
         id="invite-code"
         disabled={isSubmitting}
-        error={errors.inviteCode?.message}
-        registration={register("inviteCode")}
+        invite={invite}
       />
 
       <LegalCheckbox

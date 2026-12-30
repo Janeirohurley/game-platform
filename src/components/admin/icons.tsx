@@ -61,6 +61,7 @@ const ICONS = {
     </>
   ),
   movements: <path d="M-8 -4H8L4 -8M8 4H-8L-4 8" />,
+  siteAccount: <path d="M-9 -3L0 -9L9 -3ZM-6 1V5M0 1V5M6 1V5M-9 9H9" />,
   statistics: <path d="M-7 8V1M0 8V-8M7 8V-2" strokeWidth="3.2" />,
   journal: <path d="M-7 -9H7V9H-7ZM-3 -4H3M-3 0H3M-3 4H1" />,
   site: (

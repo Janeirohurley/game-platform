@@ -19,7 +19,8 @@ export const metadata: Metadata = {
 function accountName({ account, name }: { account: string; name: string | null }): string {
   if (account === "wallet") return name ? `Solde ${ofName(name)}` : "Un solde";
   if (account.startsWith("escrow:")) return "Cagnotte de la table";
-  if (account.startsWith("fees:")) return "Part du site";
+  if (account.startsWith("fees:")) return "Compte du site";
+  if (account === "hold:withdrawals") return "Retraits à payer";
   if (account === "external:referral") return "Cadeaux du parrainage";
   if (account.startsWith("external:")) return "Hors du site";
   return account;
@@ -44,10 +45,10 @@ export default async function AdminTransactionPage({
   const fees = tx.providerFee + tx.platformFee;
   const total = ledger.reduce((sum, { amountMinor }) => sum + amountMinor, 0);
   // Elsewhere it is a word of the code, not of a person.
-  const reason = tx.type === "adjustment" && (tx.metadata as { reason?: unknown } | null)?.reason;
+  const reason = (tx.type === "adjustment" || tx.type === "recharge") && (tx.metadata as { reason?: unknown } | null)?.reason;
 
   const facts: [string, string | null][] = [
-    ["Joueur", name],
+    [tx.walletId ? "Joueur" : "Compte", name],
     [tx.type === "withdrawal" ? "Demandé le" : "Créé le", formatDate(tx.createdAt)],
     ["Terminé le", tx.completedAt && formatDate(tx.completedAt)],
     ["Montant", fees || Math.abs(delta) !== tx.grossAmount ? amount(tx.grossAmount) : null],
@@ -120,7 +121,7 @@ export default async function AdminTransactionPage({
           </ul>
         )}
 
-        {tx.type === "withdrawal" && (
+        {(tx.type === "withdrawal" || tx.type === "withdrawal_paid") && (
           <>
             <p className={cn(HINT, "mt-3.5")}>La demande de paiement est dans Retraits.</p>
             <Link href="/admin/withdrawals" className={cn(BUTTON_MAUVE, "mt-3 h-[46px] w-full text-base")}>

@@ -119,6 +119,16 @@ export const TYPES: Record<string, string> = {
   adjustment: "Ajustement",
 };
 
+/** Not in the filter of the players; the last three are never theirs. */
+export const OTHER_TYPES: Record<string, string> = {
+  referral: "Parrainage",
+  payment: "Paiement",
+  reversal: "Reprise",
+  recharge: "Recharge du budget",
+  withdrawal_paid: "Retrait payé",
+  opening: "Ouverture du budget",
+};
+
 /** What the player bought is written by an administrator, as an adjustment. */
 export function kindOf(type: string, delta: number, metadata?: unknown): string {
   if (type === "adjustment" && (metadata as { referralId?: unknown } | null | undefined)?.referralId) return "referral";
@@ -126,9 +136,8 @@ export function kindOf(type: string, delta: number, metadata?: unknown): string 
 }
 
 export function kindLabel(type: string, delta: number, metadata?: unknown): string {
-  const others: Record<string, string> = { referral: "Parrainage", payment: "Paiement", reversal: "Reprise" };
   const kind = kindOf(type, delta, metadata);
-  return TYPES[kind] ?? others[kind] ?? kind;
+  return TYPES[kind] ?? OTHER_TYPES[kind] ?? kind;
 }
 
 /** « Entrée, Ludo », « Partie gagnée, Ludo », « Entrée rendue, Dames ». */

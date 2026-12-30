@@ -38,7 +38,7 @@ function duration(seconds: number): string {
 
 function against({ opponentTags: [first, ...others] }: PublicActivityView): string {
   if (!first) return "";
-  return ` contre @${first}${others.length ? ` et ${plural(others.length, "autre")}` : ""}`;
+  return ` contre ${first}${others.length ? ` et ${plural(others.length, "autre")}` : ""}`;
 }
 
 /** The last online matches, as the game server recorded them. */

@@ -1,6 +1,9 @@
 import { Heading, Link, Section, Text } from "react-email";
+
 import { GameArenaEmailLayout } from "./components/game-arena-email-layout";
 import { GameArenaEmailButton } from "./components/game-arena-email-button";
+import { GameArenaEmailNotice } from "./components/game-arena-email-notice";
+import { TEXT_STYLES } from "./components/game-arena-email-theme";
 
 interface ResetPasswordProps {
   username: string;
@@ -9,112 +12,70 @@ interface ResetPasswordProps {
 
 export function ResetPassword({ username, resetUrl }: ResetPasswordProps) {
   return (
-    <GameArenaEmailLayout preview="Choisis un nouveau mot de passe pour Game Arena.">
-      <Heading style={styles.heading}>Nouveau mot de passe</Heading>
+    <GameArenaEmailLayout
+      preview="Choisis un nouveau mot de passe pour Game Arena."
+      dice="violet"
+      siteUrl={resetUrl}
+      phrase="Reviens dans la partie."
+    >
+      <Heading className="ga-ink ga-title" style={TEXT_STYLES.heading}>
+        Nouveau mot de passe
+      </Heading>
 
-      <Text style={styles.text}>{username ? `Bonjour ${username},` : "Bonjour,"}</Text>
+      <Text className="ga-ink" style={TEXT_STYLES.text}>
+        {username ? `Bonjour ${username},` : "Bonjour,"}
+      </Text>
 
-      <Text style={styles.text}>
+      <Text className="ga-ink" style={TEXT_STYLES.text}>
         Tu as demandé à changer le mot de passe de ton compte Game Arena.
       </Text>
 
-      <Section style={styles.buttonSection}>
+      <Section style={styles.button}>
         <GameArenaEmailButton href={resetUrl}>
           Changer mon mot de passe
         </GameArenaEmailButton>
       </Section>
 
-      <Text style={styles.text}>
-        Ce lien est personnel : ne le partage pas. Si tu n&apos;as rien
+      {/* One hour is Better Auth's default: change it here if
+          resetPasswordTokenExpiresIn is ever set in lib/auth.ts. */}
+      <Text className="ga-muted" style={styles.validity}>
+        Ce lien est valable 1 heure.
+      </Text>
+
+      <Text className="ga-ink" style={TEXT_STYLES.text}>
+        Ce lien est personnel&nbsp;: ne le partage pas. Si tu n&apos;as rien
         demandé, tu n&apos;as rien à faire.
       </Text>
 
-      <Text style={styles.helper}>
+      <GameArenaEmailNotice title="Rappel de sécurité">
+        Game Arena ne te demandera jamais ton mot de passe par e-mail ou par
+        message.
+      </GameArenaEmailNotice>
+
+      <Text className="ga-muted" style={TEXT_STYLES.helper}>
         Si le bouton ne fonctionne pas, copie et colle ce lien dans ton
-        navigateur :
+        navigateur&nbsp;:
       </Text>
 
-      <Link href={resetUrl} style={styles.link}>
+      <Link href={resetUrl} className="ga-link" style={TEXT_STYLES.link}>
         {resetUrl}
       </Link>
 
-      <Section style={styles.securityNotice}>
-        <Text style={styles.securityTitle}>Rappel de sécurité</Text>
-
-        <Text style={styles.securityText}>
-          Game Arena ne te demandera jamais ton mot de passe par e-mail ou par
-          message.
-        </Text>
-      </Section>
-
-      <Text style={styles.signature}>— L&apos;équipe Game Arena</Text>
+      <Text className="ga-ink" style={TEXT_STYLES.signature}>
+        — L&apos;équipe Game Arena
+      </Text>
     </GameArenaEmailLayout>
   );
 }
 
 const styles = {
-  heading: {
-    margin: "0 0 24px",
-    fontSize: "28px",
-    lineHeight: "36px",
-    fontWeight: 600,
-    letterSpacing: "-0.02em",
-    color: "#0f172a",
+  button: {
+    margin: "22px 0 0",
   },
 
-  text: {
-    margin: "0 0 16px",
-    fontSize: "15px",
-    lineHeight: "24px",
-    color: "#334155",
-  },
-
-  buttonSection: {
-    margin: "30px 0",
-  },
-
-  helper: {
-    margin: "24px 0 8px",
-    fontSize: "13px",
-    lineHeight: "20px",
-    color: "#64748b",
-  },
-
-  link: {
-    display: "block",
-    fontSize: "12px",
-    lineHeight: "18px",
-    color: "#0085c2",
-    wordBreak: "break-all" as const,
-    textDecoration: "none",
-  },
-
-  securityNotice: {
-    marginTop: "32px",
-    padding: "16px",
-    borderLeft: "3px solid #0085c2",
-    backgroundColor: "#f8fafc",
-  },
-
-  securityTitle: {
-    margin: "0 0 6px",
-    fontSize: "13px",
-    lineHeight: "18px",
-    fontWeight: 600,
-    color: "#334155",
-  },
-
-  securityText: {
-    margin: 0,
-    fontSize: "12px",
-    lineHeight: "18px",
-    color: "#64748b",
-  },
-
-  signature: {
-    margin: "28px 0 0",
-    fontSize: "14px",
-    lineHeight: "20px",
-    color: "#334155",
+  validity: {
+    ...TEXT_STYLES.small,
+    margin: "14px 0 18px",
+    textAlign: "center" as const,
   },
 };

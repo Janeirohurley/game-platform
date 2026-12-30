@@ -235,7 +235,7 @@ export function PaidSettingsForm({
               <Field label="Entrée la plus petite" unit="points" text={minText} onChange={setMinText} problem={limitProblem(min)} />
               <Field label="Entrée la plus grande" unit="points" text={maxText} onChange={setMaxText} problem={maxProblem} />
             </div>
-            {price && max ? (
+            {price && max && Number.isSafeInteger(max * price.minor) ? (
               <Note>
                 {count(max)} points font {wide(formatMoney(max * price.minor, price.currency))} pour un seul joueur, au prix d’achat.
               </Note>
