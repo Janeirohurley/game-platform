@@ -64,6 +64,7 @@ const WORDS: Partial<Record<GameId, { of: string; play: string }>> = {
   checkers: { of: "de dames", play: "Jouer aux dames" },
   tetris: { of: "de Tetris", play: "Jouer à Tetris" },
   rally: { of: "de Rally", play: "Jouer au Rally" },
+  ikibuguzo: { of: "d’ikibuguzo", play: "Jouer à l’ikibuguzo" },
 };
 export const nameOf = (game: GameId) => gameName(getGameById(game)!);
 export const matchOf = (game: GameId | null) => (game ? `partie ${WORDS[game]?.of ?? `de ${nameOf(game)}`}` : "partie");

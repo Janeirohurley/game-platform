@@ -280,6 +280,7 @@ export const TURN_DURATION_MS_BY_GAME: Record<string, number> = {
   ludo: 30_000,
   checkers: 60_000,
   chess: 60_000,
+  ikibuguzo: 60_000,
 };
 
 /**

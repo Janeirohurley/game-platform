@@ -25,6 +25,9 @@ const LABELS: ReadonlyArray<{ id: GameId; playLabel: string }> = [
   { id: "tetris", playLabel: "Jouer à Tetris" },
 ];
 
+/** The drawing of the box, everywhere the game shows. */
+const RALLY_ART = "/boxes/rally.svg";
+
 /** Order shared with the palettes of `lib/controller-config.ts`. */
 export const HOME_GAMES: readonly HomeGame[] = LABELS.map(
   ({ id, playLabel }) => {
@@ -33,7 +36,7 @@ export const HOME_GAMES: readonly HomeGame[] = LABELS.map(
 
     return {
       slug: game.slug,
-      image: `/home/${game.slug}.svg`,
+      image: id === "rally" ? RALLY_ART : `/home/${game.slug}.svg`,
       name: gameName(game),
       playLabel,
       players: playersLabel(game),
@@ -221,46 +224,18 @@ function checkers(c: Context, w: number, h: number) {
   }
 }
 
+const rallyArt = typeof Image === "undefined" ? null : new Image();
+if (rallyArt) rallyArt.src = RALLY_ART;
+
 function rally(c: Context, w: number, h: number) {
-  c.fillStyle = "#0f6b8f";
+  c.fillStyle = "#d95f14";
   c.fillRect(0, 0, w, h);
 
-  c.strokeStyle = "#ffffff";
-  c.lineWidth = 8;
-  c.strokeRect(24, 24, w - 48, h - 48);
-  c.lineWidth = 5;
-  c.beginPath();
-  c.moveTo(24, h / 2);
-  c.lineTo(w - 24, h / 2);
-  c.stroke();
-  c.lineWidth = 12;
-  c.beginPath();
-  c.moveTo(w / 2, 0);
-  c.lineTo(w / 2, h);
-  c.stroke();
-
-  const paddle = (x: number, y: number, angle: number, color: string) => {
-    c.save();
-    c.translate(x, y);
-    c.rotate(angle);
-    c.fillStyle = "#c98a4b";
-    c.beginPath();
-    c.roundRect(-20, 70, 40, 100, 12);
-    c.fill();
-    c.fillStyle = color;
-    c.beginPath();
-    c.ellipse(0, 0, 84, 98, 0, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
-  };
-
-  paddle(180, h * 0.32, 0.35, "#e23a2b");
-  paddle(w - 180, h * 0.3, -0.35, "#1b1b2e");
-
-  c.fillStyle = "#ffffff";
-  c.beginPath();
-  c.arc(w * 0.36, h * 0.2, 20, 0, Math.PI * 2);
-  c.fill();
+  // Same drawing as the box, which is 200 by 160.
+  if (!rallyArt?.naturalWidth) return;
+  const height = h * 1.2;
+  const width = height * 1.25;
+  c.drawImage(rallyArt, (w - width) / 2, (h - height) / 2, width, height);
 }
 
 function chess(c: Context, w: number, h: number) {
@@ -362,8 +337,8 @@ function pill(
 const BOARDS = [ludo, checkers, rally, chess, tetris];
 
 export const HOME_SCREENS: readonly ScreenPainter[] = HOME_GAMES.map(
-  ({ name, players }, index): ScreenPainter =>
-    (c, w, h, style) => {
+  ({ name, players }, index): ScreenPainter => {
+    const paint: ScreenPainter = (c, w, h, style) => {
       c.save();
       BOARDS[index](c, w, h);
       c.restore();
@@ -373,5 +348,14 @@ export const HOME_SCREENS: readonly ScreenPainter[] = HOME_GAMES.map(
 
       pill(c, name, h * 0.5, 96, style.getPropertyValue("--font-lilita"));
       pill(c, players, h * 0.74, 38, style.fontFamily);
-    },
+
+      // The picture may arrive after the first drawing.
+      if (BOARDS[index] === rally && rallyArt && !rallyArt.complete) {
+        rallyArt.addEventListener("load", () => paint(c, w, h, style), {
+          once: true,
+        });
+      }
+    };
+    return paint;
+  },
 );

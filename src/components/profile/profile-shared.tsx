@@ -10,6 +10,8 @@ export const TITLE = cn(LILITA, "text-[25px] leading-[30px] lg:text-[30px] lg:le
 /** Focus ring on a white card. */
 export const FOCUS_CARD =
   "outline-[#5b3fd0] focus-visible:outline-3 focus-visible:outline-offset-2";
+export const DANGER =
+  "flex cursor-pointer items-center justify-center rounded-[15px] bg-[#e23a2b] font-bold text-white shadow-[0_4px_0_#a92318] transition-transform active:translate-y-0.5 disabled:cursor-not-allowed disabled:bg-[#e4deef] disabled:text-[#6b6380] disabled:shadow-[0_4px_0_#c9c0e0] motion-reduce:transition-none";
 export const LINK_CARD = cn(
   "cursor-pointer rounded font-bold text-[#5b3fd0] hover:underline",
   FOCUS_CARD,
@@ -22,6 +24,7 @@ export const GAME_PICTURES: Record<string, string> = {
   tetris: "/pieces/jeu-tetris.svg",
   ludo: "/pieces/jeu-ludo.svg",
   rally: "/pieces/jeu-rally.svg",
+  ikibuguzo: "/pieces/jeu-ikibuguzo.svg",
 };
 
 /** « 1 partie », « 6 parties ». */

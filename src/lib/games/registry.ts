@@ -139,13 +139,66 @@ export interface GameEntry {
 // GAME_IDS feeds the DB CHECK constraints (profiles, bots, stakes). Adding a
 // game here changes the generated DDL, so a migration must ship in the same
 // change — otherwise Drizzle and Postgres disagree.
-export const GAME_IDS = ["ludo", "checkers", "rally", "tetris", "chess"] as const;
+export const GAME_IDS = ["ludo", "checkers", "rally", "tetris", "chess", "ikibuguzo"] as const;
 
 export type GameId = (typeof GAME_IDS)[number];
 
 export function isGameId(value: string): value is GameId {
   return (GAME_IDS as readonly string[]).includes(value);
 }
+
+/**
+ * What the players of ikibuguzo agree on. The names are those of `Rules` in
+ * `games/ikibuguzo/engine.ts`, and of the settings of its room.
+ */
+const IKIBUGUZO_RULES: readonly GameOption[] = [
+  {
+    id: "prep",
+    label: "Préparation",
+    values: [
+      { value: "libre", label: "Libre", hint: "cachée à l’autre" },
+      { value: "quatre", label: "4 par trou", hint: "tout de suite" },
+    ],
+    initial: "libre",
+  },
+  {
+    id: "temps",
+    label: "Temps pour préparer",
+    values: [
+      { value: 30, label: "30 s" },
+      { value: 60, label: "60 s" },
+      { value: 90, label: "90 s" },
+    ],
+    initial: 60,
+  },
+  {
+    id: "prise",
+    label: "Pour prendre en face",
+    values: [
+      { value: "un", label: "Un trou plein", hint: "suffit" },
+      { value: "deux", label: "Les deux", hint: "doivent être pleins" },
+    ],
+    initial: "un",
+  },
+  {
+    id: "seul",
+    label: "Un caillou seul",
+    values: [
+      { value: "joue", label: "Se joue" },
+      { value: "non", label: "Ne se joue pas" },
+    ],
+    initial: "joue",
+  },
+  {
+    id: "manches",
+    label: "Manches",
+    values: [
+      { value: 2, label: "2", hint: "chacun commence" },
+      { value: 1, label: "1", hint: "plus court" },
+    ],
+    initial: 2,
+  },
+];
 
 export const GAMES: readonly GameEntry[] = [
   {
@@ -286,7 +339,6 @@ export const GAMES: readonly GameEntry[] = [
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
-    image: "/Rally.jpg",
     color: "#d95f14",
     art: "/boxes/rally.svg",
     localModes: ["solo"],
@@ -365,6 +417,44 @@ export const GAMES: readonly GameEntry[] = [
     icon: "EC",
     accent: "from-stone-200 via-amber-300 to-amber-800",
     glow: "bg-amber-300/20",
+  },
+  {
+    id: "ikibuguzo",
+    slug: "ikibuguzo",
+    title: "Ikibuguzo",
+    description:
+      "L’urubugu du Burundi : 32 trous, 64 cailloux. Range les tiens en secret, sème, et prends ceux de l’autre.",
+    category: "Board",
+    minPlayers: 2,
+    maxPlayers: 2,
+    status: "live",
+    playableOnline: true,
+    color: "#0e6673",
+    art: "/boxes/ikibuguzo.svg",
+    icon: "IK",
+    localModes: ["shared", "solo"],
+    setup: {
+      online: IKIBUGUZO_RULES,
+      shared: IKIBUGUZO_RULES,
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "tranquille", label: "Tranquille" },
+              { value: "club", label: "Club" },
+              { value: "pro", label: "Pro" },
+            ],
+            initial: "club",
+          },
+          ...IKIBUGUZO_RULES,
+        ],
+      },
+    },
+    accent: "from-amber-300 via-orange-600 to-violet-800",
+    glow: "bg-amber-400/20",
   },
 ] as const;
 

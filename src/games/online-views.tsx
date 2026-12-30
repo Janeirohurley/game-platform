@@ -38,4 +38,11 @@ export const ONLINE_VIEWS: Record<string, OnlineView> = {
       import("./tetris/online/tetris-room-view").then((m) => m.TetrisRoomView),
     { ssr: false, loading: () => <GameLoading /> },
   ),
+  ikibuguzo: dynamic(
+    () =>
+      import("./ikibuguzo/online/ikibuguzo-room-view").then(
+        (m) => m.IkibuguzoRoomView,
+      ),
+    { ssr: false, loading: () => <GameLoading /> },
+  ),
 };

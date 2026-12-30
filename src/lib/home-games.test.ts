@@ -20,7 +20,7 @@ test("every home game has its screen, its palette and a playable page", () => {
 
 test("player counts read naturally in French", () => {
   expect(HOME_GAMES.map((game) => game.players)).toEqual([
-    "2 à 6 joueurs",
+    "2 à 8 joueurs",
     "2 joueurs",
     "1 ou 2 joueurs",
     "2 joueurs",

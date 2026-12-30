@@ -155,6 +155,13 @@
       "when": 1798487686114,
       "tag": "0021_paid_matches",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798618862008,
+      "tag": "0022_ikibuguzo",
+      "breakpoints": true
     }
   ]
 }

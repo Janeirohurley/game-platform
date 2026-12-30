@@ -22,9 +22,15 @@ const nextConfig: NextConfig = {
    */
   output: "standalone",
 
-  allowedDevOrigins: [
-    "10.83.223.127",
-  ],
+  /** A game is presented where it is prepared: it has no page of its own. */
+  async redirects() {
+    return [
+      { source: "/games/:slug", destination: "/games/:slug/prepare", permanent: false },
+    ];
+  },
+
+  /** In development only: the phones and computers of the same Wi-Fi. */
+  allowedDevOrigins: ["10.*.*.*", "192.168.*.*"],
 };
 
 export default nextConfig;
