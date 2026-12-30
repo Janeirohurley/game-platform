@@ -1,0 +1,382 @@
+/* Three sizes: phone, tablet from 768 (one column), computer from 1200 (podium on the left). */
+
+.page {
+  --edge: 12px;
+  --text-edge: 4px;
+  --width: 720px;
+  --small: 13px;
+
+  --step-width: 112px;
+  --step-top: 12px;
+  --step-1: 97px;
+  --step-2: 68px;
+  --step-3: 48px;
+  --face-1: 70px;
+  --face-2: 58px;
+
+  --line: 56px;
+  --line-face: 36px;
+
+  width: 100%;
+  max-width: calc(var(--width) + 2 * var(--edge));
+  margin: 0 auto;
+  padding: 6px var(--edge) 16px;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.large { display: none; }
+
+/* --- Title, period and game --- */
+
+.title { position: relative; padding: 0 var(--text-edge); }
+.title h1 { font-size: 36px; line-height: 1.1; }
+.title > p { margin-top: 2px; color: #d6cff0; font-size: 14.5px; }
+.help {
+  position: absolute; top: 0; right: -4px;
+  display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; cursor: pointer;
+}
+.help:hover { background: #ffffff1c; }
+
+.choices { margin-top: 9px; }
+
+.tabs { display: flex; height: 44px; padding: 4px; border-radius: 26px; background: #14102b99; }
+.tabs a { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 22px; font-weight: 600; }
+.tabs a:hover { background: #ffffff1c; }
+
+/* One line which slides under the finger, up to the edge of the screen. */
+.filters {
+  display: flex; gap: 8px; margin: 9px calc(-1 * var(--edge)) 0; padding: 4px var(--edge);
+  overflow-x: auto; scrollbar-width: none;
+}
+.filters a {
+  flex: none; display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 18px 0 6px;
+  border-radius: 22px; background: #ffffff1c; font-size: 14.5px; font-weight: 600;
+}
+.filters a:first-child { padding: 0 16px; }
+.filters a:hover { background: #ffffff33; }
+.filters img { width: 26px; }
+/* The row is cut above and below: the outline stays inside. */
+.filters a:focus-visible { outline-offset: 0; }
+
+.tabs a[aria-current], .filters a[aria-current] { background: #ffd54a; color: #14102b; font-weight: 700; }
+
+/* --- Podium --- */
+
+.podium { position: relative; display: flex; align-items: flex-end; justify-content: center; padding-top: 2px; }
+.podium::before {
+  content: ""; position: absolute; left: 50%; bottom: -14px; width: 106%; max-width: calc(3.5 * var(--step-width)); height: 28px;
+  transform: translateX(-50%); border-radius: 50%; background: #0b052473;
+}
+
+.step { position: relative; flex: 0 1 var(--step-width); min-width: 0; text-align: center; }
+.step:nth-child(1) {
+  order: 2; --front: #ffd54a; --top: #fff0b8; --light: #ffdf77; --dark: #ecb827; --digit: #b87c00;
+  --high: var(--step-1); --size: var(--face-1);
+}
+.step:nth-child(2) {
+  order: 1; --front: #d9dce8; --top: #f4f6fc; --light: #e3e5ee; --dark: #bcc0d3; --digit: #7d8299;
+  --high: var(--step-2); --size: var(--face-2);
+}
+.step:nth-child(3) {
+  order: 3; --front: #e8a36a; --top: #f7cda6; --light: #eeba8f; --dark: #cc854e; --digit: #8a4d20;
+  --high: var(--step-3); --size: var(--face-2);
+}
+
+.player { display: flex; flex-direction: column; align-items: center; }
+.crown { display: none; width: 39px; margin-bottom: -2px; }
+.step:nth-child(1) .crown { display: block; }
+
+/* The color of the step, a cream line, the face. */
+.medal {
+  display: grid; place-items: center; width: calc(var(--size) + 12px); height: calc(var(--size) + 12px);
+  border: 4px solid var(--front); border-radius: 50%; background: #fffdf7;
+}
+.medal > * { width: var(--size); height: var(--size); }
+
+.locked { display: grid; place-items: center; border-radius: 50%; background: #dcd6ea; color: #5d5475; }
+.locked svg { width: 22px; height: 22px; }
+.medal .locked svg { width: 40%; height: 40%; }
+
+.stepName {
+  display: block; max-width: 100%; margin-top: 4px; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 14.5px; font-weight: 700; line-height: 18px;
+}
+a.stepName:hover, a.name:hover { text-decoration: underline; }
+/* A cut name hides what is outside of it, the outline too. */
+a.stepName:focus-visible, a.name:focus-visible { outline-offset: -3px; }
+.stepTrophies {
+  display: flex; align-items: center; gap: 6px; margin: 4px 0 3px; color: #ffd54a; font-size: 16px; font-weight: 700; line-height: 20px;
+}
+.stepTrophies img { width: 20px; }
+
+.freeMedal {
+  display: grid; place-items: center; width: calc(var(--size) + 2px); height: calc(var(--size) + 2px);
+  border: 2px dashed #ffffff99; border-radius: 50%; background: #ffffff14; color: #ffffffcc;
+  font: 400 30px/1 var(--font-lilita);
+}
+.free .stepName { margin: 11px 0 5px; color: #d6cff0; font-size: 13.5px; font-weight: 600; }
+
+/* The top is a trapezoid, the front has a light side and a dark side. */
+.block::before {
+  content: ""; display: block; height: 0; border: solid transparent; border-width: 0 var(--step-top) var(--step-top);
+  border-bottom-color: var(--top);
+}
+.block span {
+  display: block; height: var(--high); padding-top: 12px; overflow: hidden; color: var(--digit); font: 400 40px/1 var(--font-lilita);
+  background: linear-gradient(90deg, var(--light) 12%, var(--front) 12%, var(--front) 88%, var(--dark) 88%);
+}
+
+/* --- List --- */
+
+.rest { position: relative; margin-top: 16px; }
+.list { padding: 8px 16px; }
+
+.line {
+  display: grid; grid-template-columns: 26px var(--line-face) minmax(0, 1fr) auto auto; align-items: center; column-gap: 9px;
+  min-height: var(--line);
+}
+.list li + li { border-top: 1px solid #efeaf7; }
+.rank { color: #5b3fd0; text-align: center; font: 400 18px/1 var(--font-lilita); }
+.face { width: var(--line-face); height: var(--line-face); }
+.face > * { width: 100%; height: 100%; }
+.who { min-width: 0; line-height: 1.2; }
+.name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+/* « Joueur en privé » and « Toi » are never cut. */
+b.name { white-space: normal; }
+.who small { display: block; color: #6b6380; font-size: var(--small); }
+.move { display: flex; align-items: center; gap: 4px; min-width: 26px; font-size: 14px; font-weight: 700; }
+.move svg { width: 12px; height: 8px; }
+.up { color: #0a7540; }
+.down { color: #a92318; }
+.same { justify-content: center; color: #6b6380; }
+.new { color: #5b3fd0; font-size: 12px; }
+.trophies { grid-column: 5; display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-width: 49px; font-size: 17px; font-weight: 700; }
+.trophies img { width: 20px; }
+.trophies img + span { min-width: 25px; text-align: right; }
+
+.more { display: block; padding: 12px 0 8px; border-top: 1px solid #efeaf7; text-align: center; color: #5b3fd0; font-weight: 700; }
+.more:hover, .other:hover, .otherInside:hover { text-decoration: underline; }
+
+/* The reader, in yellow. */
+.me { background: #ffd54a; color: #14102b; }
+.me .rank, .me .new { color: #14102b; }
+.me .who small, .me .same { color: #5a4300; }
+.list .me { margin: 0 -8px; padding: 0 8px; border-top-color: transparent; border-radius: 14px; }
+.list .me + li { border-top-color: transparent; }
+
+/* --- The reader's place --- */
+
+.other { display: block; width: fit-content; margin: 28px auto 10px; padding: 4px 8px; color: #ffd54a; font-size: 14.5px; font-weight: 700; }
+
+/* Stays at the bottom of the screen while the list goes by. */
+.mine { position: sticky; bottom: 16px; min-height: 64px; padding: 0 12px 0 10px; border-radius: 18px; box-shadow: 0 10px 22px #0b05248c; }
+
+.action { display: flex; align-items: center; gap: 10px; background: #fffdf7; color: #14102b; }
+.action .face { flex: none; }
+.action p { flex: 1; min-width: 0; padding-left: 4px; line-height: 1.25; }
+.action strong { display: block; font-weight: 700; }
+.action p span { color: #6b6380; font-size: var(--small); }
+.action a { min-height: 40px; padding: 0 16px; border-radius: 12px; font-size: 16px; box-shadow: 0 5px 0 #b87c00; }
+.action .play { display: none; }
+
+/* --- Messages --- */
+
+.message { padding: 24px 18px 18px; text-align: center; }
+.message h2 { font-size: 23px; line-height: 1.1; }
+.message p { margin-top: 6px; color: #6b6380; font-size: 14.5px; line-height: 20px; }
+.message img { display: none; width: 78px; margin: 0 auto; }
+
+/* On a phone the action is a simple link: the reader's line stays the strongest. */
+.few { padding-bottom: 8px; }
+.few a { min-height: 28px; margin-top: 4px; background: none; box-shadow: none; color: #5b3fd0; font-family: inherit; font-size: 15.5px; font-weight: 700; }
+
+.nobody h2 { font-size: 25px; }
+.nobody > a:not(.otherInside), .nobody button { width: 100%; min-height: 50px; margin-top: 17px; font-size: 21px; }
+.otherInside { display: block; width: fit-content; margin: 12px auto 0; padding: 4px; color: #5b3fd0; font-weight: 700; }
+.failed { margin: 40px auto 0; }
+
+/* --- Summary of the rule, on large screens --- */
+
+.summary { display: none; }
+
+/* --- Rule window --- */
+
+.rules { max-width: 660px; padding: 14px 20px 22px; text-align: left; }
+.rules h2 { padding: 7px 44px 7px 0; font-size: 27px; line-height: 1.1; }
+.rules h2 + div { margin-top: 0; font-size: 14px; font-weight: 500; line-height: 1.35; }
+.rules > div:last-child { margin-top: 10px; }
+.close {
+  position: absolute; top: 14px; right: 8px; display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; color: #6b6380; cursor: pointer;
+}
+.close:hover { background: #ece7f7; }
+
+.gains { display: grid; gap: 8px; margin-top: 21px; color: #14102b; }
+.gains li {
+  display: flex; align-items: center; min-height: 38px; padding: 0 10px 0 12px; border-radius: 12px; background: #f1edfb;
+  font-size: 14.5px; font-weight: 600; line-height: 1.2;
+}
+.gains img { width: 25px; }
+.gains strong { flex: none; width: 26px; margin-left: 8px; font: 400 24px/1 var(--font-lilita); }
+
+.rules h3 { margin-top: 18px; color: #14102b; font-size: 16px; font-weight: 700; }
+.fair { margin-top: 6px; color: #14102b; }
+.fair li { position: relative; padding: 4px 0 4px 30px; font-size: 14px; font-weight: 600; line-height: 18px; }
+.fair li::before {
+  content: ""; position: absolute; top: 12px; left: 0; width: 20px; height: 20px; border-radius: 50%;
+  background: #12a35a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10l3 3 5-6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain;
+}
+.example { margin-top: 14px; padding: 11px 16px 12px; border-radius: 14px; background: #fff0bf; color: #6e4a00; font-size: 14px; line-height: 20px; }
+.example strong { display: block; font-weight: 700; }
+.note { margin-top: 22px; font-size: 13px; }
+
+@media (max-width: 1199px) {
+  /* Nobody: the podium goes down a little, and the other period is inside the card. */
+  .empty .podium { padding-top: 72px; }
+  .empty .rest { margin-top: 26px; }
+  .empty .other { display: none; }
+  .empty .mine { margin-top: 28px; }
+}
+
+@media (max-width: 359px) {
+  .list { padding: 8px 10px; }
+  .line { grid-template-columns: 24px var(--line-face) minmax(0, 1fr) auto auto; column-gap: 6px; }
+  .who { font-size: 14.5px; }
+  .move { min-width: 24px; }
+  .action { padding: 8px 10px; }
+  .action a { padding: 0 10px; font-size: 14px; }
+}
+
+@media (min-width: 768px) {
+  .phone { display: none; }
+  .large { display: revert; }
+
+  .page {
+    --edge: 32px;
+    --text-edge: 2px;
+    --small: 14px;
+
+    --step-width: 178px;
+    --step-top: 18px;
+    --step-1: 190px;
+    --step-2: 136px;
+    --step-3: 100px;
+    --face-1: 110px;
+    --face-2: 90px;
+
+    --line: 58px;
+    --line-face: 40px;
+
+    padding-top: 18px;
+    padding-bottom: 30px;
+    font-size: 17px;
+  }
+
+  .title h1 { font-size: 54px; }
+  .title > p { margin-top: 0; font-size: 18px; }
+  .help { display: none; }
+  .choices { margin-top: 14px; }
+  .tabs { width: 372px; height: 52px; }
+  .tabs a { font-size: 17.5px; }
+  .tabs a:nth-child(1) { flex: 0 0 142px; }
+  .tabs a:nth-child(2) { flex: 0 0 122px; }
+  .tabs a:nth-child(3) { flex: 0 0 100px; }
+  .filters { margin-top: 14px; }
+  .filters a { height: 44px; font-size: 16px; }
+  .filters a:first-child { padding: 0 17px; }
+  .filters img { width: 32px; }
+
+  .podium { padding-top: 34px; }
+  .podium::before { bottom: -24px; height: 48px; }
+  .crown { width: 55px; margin-bottom: -3px; }
+  .stepName { margin-top: 11px; font-size: 20px; line-height: 24px; }
+  .stepTrophies { gap: 10px; margin: 10px 0 6px; font-size: 22px; line-height: 26px; }
+  .stepTrophies img { width: 27px; }
+  .freeMedal { font-size: 44px; }
+  .free .stepName { margin: 21px 0 7px; font-size: 17px; }
+  .block span { padding-top: 20px; font-size: 62px; }
+
+  .rest { margin-top: 44px; }
+  .list { padding: 8px 22px; }
+  .line { grid-template-columns: 36px var(--line-face) minmax(0, 1fr) minmax(44px, auto) auto; column-gap: 14px; }
+  .rank { font-size: 22px; }
+  .same { padding-right: 12px; }
+  .new { font-size: 13px; }
+  .trophies { min-width: 56px; font-size: 19px; }
+  .trophies img { width: 22px; }
+  .trophies img + span { min-width: 29px; }
+
+  .mine { min-height: 66px; padding: 0 14px 0 8px; border-radius: 20px; }
+  .action { gap: 14px; padding: 0 18px 0 25px; }
+  .action .face { width: 42px; height: 42px; }
+  .action p { padding-left: 0; }
+  .action a { padding: 0 18px; font-size: 17px; }
+  .action .play { display: flex; padding: 0 46px; font-size: 15px; box-shadow: 0 4px 0 #c4bbe0; }
+
+  .message { padding: 37px 30px 28px; }
+  .message h2 { font-size: 34px; }
+  .message p { margin-top: 10px; font-size: 17px; line-height: 24px; }
+  .message img { display: block; }
+  .few a {
+    width: 260px; min-height: 50px; margin: 19px auto 0; color: #14102b; font: 400 20px/1 var(--font-lilita);
+    background: linear-gradient(#ffd54a, #f6b71c); box-shadow: 0 6px 0 #b87c00;
+  }
+  .nobody { padding: 20px 30px 24px; }
+  .nobody p { margin-top: 5px; }
+  .nobody h2 { margin-top: 22px; font-size: 38px; }
+  .nobody > a:not(.otherInside), .nobody button { width: 260px; min-height: 54px; margin: 15px auto 0; font-size: 22px; }
+
+  .summary { display: flex; flex-direction: column; align-items: center; gap: 18px; min-height: 96px; margin-top: 44px; padding: 20px; }
+  .summary dl { display: flex; justify-content: space-between; width: 100%; }
+  .summary dl div { display: flex; align-items: center; }
+  .summary dt { display: flex; align-items: center; gap: 9px; font-size: 32px; line-height: 1; }
+  .summary dt img { width: 36px; }
+  .summary dd { margin-left: 11px; color: #6b6380; font-size: 14.5px; line-height: 20px; }
+  .summary dd strong { display: block; color: #14102b; font-size: 15.5px; font-weight: 700; }
+  .ruleButton { flex: none; width: 218px; min-height: 46px; font-size: 16px; }
+
+  .rules { padding: 24px 36px 26px; }
+  .rules h2 { padding: 2px 44px 2px 0; font-size: 36px; }
+  .close { top: 24px; right: 24px; }
+  .intro { font-size: 16.5px; }
+  .gains { margin-top: 28px; }
+  .gains li { min-height: 39px; font-size: 16.5px; }
+  .rules h3 { margin-top: 28px; font-size: 18px; }
+  .fair { margin-top: 10px; }
+  .fair li { padding: 9px 0 9px 30px; font-size: 16px; line-height: 20px; }
+  .fair li::before { top: 9px; }
+  .example { margin-top: 20px; font-size: 15.5px; line-height: 24px; }
+  .note { margin-top: 38px; font-size: 14.5px; }
+}
+
+@media (min-width: 1200px) {
+  .page { --edge: 48px; --width: 1248px; }
+  .choices { display: flex; align-items: center; gap: 44px; }
+  .filters { margin: 0; padding: 4px 0; }
+  .board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 592px); gap: 48px; margin-top: 28px; }
+  .podium { align-self: end; margin-bottom: 2px; }
+  .rest { display: flex; flex-direction: column; min-height: 506px; margin: 0; }
+
+  /* The other period goes up to the right, on the line of the date. */
+  .other { position: absolute; top: -118px; right: 0; margin: 0; padding: 4px 0; font-size: 16px; }
+  .otherInside { display: none; }
+
+  .mine { bottom: 20px; margin-top: 18px; }
+  .few { margin-top: 60px; }
+  .nobody { margin-top: 104px; }
+  .failed { width: 592px; }
+
+  .summary { flex-direction: row; justify-content: space-between; margin-top: 32px; padding: 18px 32px 18px 20px; }
+  .summary dl { justify-content: flex-start; width: auto; }
+  .summary dl div { min-width: 250px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .block { transform-origin: bottom; animation: rise .7s cubic-bezier(.2, .9, .3, 1.1) both; }
+  .player { animation: appear .5s .25s both; }
+}
+@keyframes rise { from { transform: scaleY(0); } }
+@keyframes appear { from { opacity: 0; transform: translateY(12px); } }

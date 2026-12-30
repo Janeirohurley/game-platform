@@ -4,10 +4,11 @@
  * Money rules:
  *  - creating a request DEBITS the wallet immediately (the user's balance
  *    always reflects spendable points); the debit is a normal ledger
- *    movement (`type: "withdrawal"`, counterpart `external:manual`);
+ *    movement (`type: "withdrawal"`): the points wait in `hold:withdrawals`;
  *  - a rejection posts the exact INVERSE movement (`type: "refund"`);
- *  - approving and marking paid only advance the request status — the
- *    payment itself happens outside the application.
+ *  - approving only advances the request status;
+ *  - marking paid brings the points back to the account of the site and
+ *    writes the money that went out — the payment itself happens outside.
  *
  * Everything is idempotent and serialized: the request row is locked
  * `FOR UPDATE` on every decision, and the underlying movement carries its
@@ -15,7 +16,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import {
@@ -24,12 +25,13 @@ import {
 } from "@/lib/db/schema/wallet";
 import { withdrawalRequests } from "@/lib/db/schema/points";
 import { user } from "@/lib/db/schema/auth";
-import { manualCreditPosting, manualDebitPosting, toAmount } from "./ledger";
+import { profiles } from "@/lib/db/schema/profiles";
+import { recordCash } from "./cash";
+import { invert, toAmount, withdrawalPaidPosting, withdrawalPosting } from "./ledger";
 import { postInternalMovementInTx, type DbTx } from "./engine";
-import { getWalletSettings } from "./settings";
+import { estimateWithdrawalMinor, getWalletSettings } from "./settings";
 import { ensureWallet } from "./wallet";
 import { WalletError } from "./errors";
-import type { WalletSettingsRow } from "./settings";
 import { POINTS_CURRENCY } from "./points-types";
 
 export type WithdrawalRequestRow = typeof withdrawalRequests.$inferSelect;
@@ -92,6 +94,8 @@ export async function createWithdrawalRequest(
     );
   }
 
+  const payoutMinor = estimateWithdrawalMinor(settings, points);
+
   const wallet = await ensureWallet(input.userId, POINTS_CURRENCY);
   const storedKey = `withdrawal-request:${input.userId}:${input.idempotencyKey.trim()}`;
 
@@ -128,6 +132,8 @@ export async function createWithdrawalRequest(
         walletId: wallet.id,
         amountMinor: points,
         currency: POINTS_CURRENCY,
+        payoutMinor,
+        payoutCurrency: settings.currency,
         status: "pending",
         idempotencyKey: storedKey,
         userNote: input.userNote?.trim() || null,
@@ -158,7 +164,7 @@ export async function createWithdrawalRequest(
       type: "withdrawal",
       walletId: wallet.id,
       currency: POINTS_CURRENCY,
-      posting: manualDebitPosting({ walletId: wallet.id, amountMinor: points }),
+      posting: withdrawalPosting({ walletId: wallet.id, amountMinor: points }),
       idempotencyKey: `withdrawal:${requestId}`,
       metadata: {
         withdrawalRequestId: requestId,
@@ -233,6 +239,7 @@ export async function approveWithdrawalRequest(
 export async function markWithdrawalRequestPaid(
   input: AdminDecisionInput,
 ): Promise<WithdrawalRequestRow> {
+  const settings = await getWalletSettings();
   return db.transaction(async (tx) => {
     const request = await lockRequest(tx, input.requestId);
     if (request.status === "paid") return request;
@@ -242,9 +249,30 @@ export async function markWithdrawalRequestPaid(
         "Only an approved request can be marked as paid.",
       );
     }
+    const movement = await postInternalMovementInTx(tx, {
+      type: "withdrawal_paid",
+      walletId: null,
+      currency: request.currency,
+      posting: withdrawalPaidPosting(request.amountMinor),
+      idempotencyKey: `withdrawal-paid:${request.id}`,
+      metadata: { withdrawalRequestId: request.id, userId: request.userId, adminId: input.adminId },
+    });
+    // The oldest requests had no fixed amount: it is fixed now, once paid.
+    const payoutMinor = request.payoutMinor ?? estimateWithdrawalMinor(settings, request.amountMinor);
+    const payoutCurrency = request.payoutCurrency ?? settings.currency;
+    await recordCash(tx, {
+      kind: "withdrawal",
+      amountMinor: -payoutMinor,
+      currency: payoutCurrency,
+      reason: "Retrait payé",
+      adminId: input.adminId,
+      idempotencyKey: `withdrawal-paid:${request.id}`,
+      transactionId: movement.transaction.id,
+      withdrawalRequestId: request.id,
+    });
     const updated = await tx
       .update(withdrawalRequests)
-      .set({ status: "paid", paidAt: new Date() })
+      .set({ status: "paid", paidAt: new Date(), payoutMinor, payoutCurrency })
       .where(eq(withdrawalRequests.id, request.id))
       .returning();
     return updated[0];
@@ -284,10 +312,9 @@ export async function rejectWithdrawalRequest(
       type: "refund",
       walletId: request.walletId,
       currency: request.currency,
-      posting: manualCreditPosting({
-        walletId: request.walletId,
-        amountMinor: request.amountMinor,
-      }),
+      posting: invert(
+        withdrawalPosting({ walletId: request.walletId, amountMinor: request.amountMinor }),
+      ),
       idempotencyKey: `withdrawal-refund:${request.id}`,
       metadata: {
         withdrawalRequestId: request.id,
@@ -324,62 +351,68 @@ export async function listWithdrawalRequestsForUser(
     .limit(Math.min(Math.max(limit, 1), 200));
 }
 
-export interface AdminWithdrawalQueueRow extends WithdrawalRequestRow {
-  userEmail: string;
-  userName: string;
-}
+/** What an administrator still has to answer, or to pay. */
+const TO_HANDLE = ["pending", "approved"];
+export const WITHDRAWAL_FILTERS = {
+  handle: TO_HANDLE,
+  pending: ["pending"],
+  approved: ["approved"],
+  paid: ["paid"],
+  rejected: ["rejected"],
+};
+export type WithdrawalFilter = "all" | keyof typeof WITHDRAWAL_FILTERS;
 
-/** Admin queue, newest first, optionally filtered by status. */
-export async function listWithdrawalRequestsAdmin(options?: {
-  status?: string;
-  limit?: number;
-}): Promise<AdminWithdrawalQueueRow[]> {
-  const limit = Math.min(Math.max(options?.limit ?? 100, 1), 500);
-  const rows = await db
+/**
+ * One page of the queue. First what waits for an answer or a payment, the
+ * oldest first; then the others, the newest first.
+ */
+export async function listWithdrawalRequestsAdmin(options: {
+  filter: WithdrawalFilter;
+  page: number;
+  pageSize: number;
+}) {
+  const waiting = inArray(withdrawalRequests.status, TO_HANDLE);
+  return db
     .select({
       request: withdrawalRequests,
-      userEmail: user.email,
       userName: user.name,
+      userImage: user.image,
+      gamerTag: profiles.username,
     })
     .from(withdrawalRequests)
     .innerJoin(user, eq(user.id, withdrawalRequests.userId))
+    .leftJoin(profiles, eq(profiles.userId, withdrawalRequests.userId))
     .where(
-      options?.status
-        ? eq(withdrawalRequests.status, options.status)
-        : sql`true`,
+      options.filter === "all"
+        ? undefined
+        : inArray(withdrawalRequests.status, WITHDRAWAL_FILTERS[options.filter]),
     )
-    .orderBy(desc(withdrawalRequests.createdAt))
-    .limit(limit);
-
-  return rows.map((row) => ({
-    ...row.request,
-    userEmail: row.userEmail,
-    userName: row.userName,
-  }));
+    .orderBy(
+      sql`case when ${waiting} then 0 else 1 end`,
+      sql`case when ${waiting} then ${withdrawalRequests.createdAt} end`,
+      desc(withdrawalRequests.createdAt),
+    )
+    .limit(options.pageSize)
+    .offset((options.page - 1) * options.pageSize);
 }
 
-/** How many requests are still waiting for an admin decision. */
-export async function countPendingWithdrawals(): Promise<number> {
-  const rows = await db
-    .select({ count: sql<string>`count(*)::bigint` })
+/** For each status: how many requests, their points, and what is fixed or not to pay. */
+export async function sumWithdrawals() {
+  return db
+    .select({
+      status: withdrawalRequests.status,
+      payoutCurrency: withdrawalRequests.payoutCurrency,
+      count: sql<number>`count(*)::int`,
+      amountMinor: sql<number>`sum(${withdrawalRequests.amountMinor})::float8`,
+      /** Null for the requests older than the fixed amounts. */
+      payoutMinor: sql<number | null>`sum(${withdrawalRequests.payoutMinor})::float8`,
+      oldest: sql<Date>`min(${withdrawalRequests.createdAt})`.mapWith(withdrawalRequests.createdAt),
+    })
     .from(withdrawalRequests)
-    .where(and(eq(withdrawalRequests.status, "pending")));
-  return toAmount(rows[0]?.count ?? 0);
+    .groupBy(withdrawalRequests.status, withdrawalRequests.payoutCurrency);
 }
 
-/** Quote helper: what `points` are worth with the current tariff. */
-export function withdrawalEstimate(
-  settings: Pick<WalletSettingsRow, "sellMinorPerPoint" | "currency">,
-  points: number,
-): { points: number; amountMinor: number; currency: string } {
-  const safePoints = assertPoints(points);
-  const amountMinor = settings.sellMinorPerPoint * safePoints;
-  if (!Number.isSafeInteger(amountMinor)) {
-    throw new WalletError("validation", "The estimated amount is out of range.");
-  }
-  return {
-    points: safePoints,
-    amountMinor,
-    currency: settings.currency,
-  };
+/** How many requests an administrator still has to answer or to pay. */
+export async function countWithdrawalsToHandle(): Promise<number> {
+  return db.$count(withdrawalRequests, inArray(withdrawalRequests.status, TO_HANDLE));
 }

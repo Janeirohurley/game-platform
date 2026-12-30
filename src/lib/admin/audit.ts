@@ -1,9 +1,12 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db";
+import { user } from "@/lib/db/schema/auth";
 import { adminAuditLog } from "@/lib/db/schema/audit";
+import { profiles } from "@/lib/db/schema/profiles";
 
 /**
  * Audit-trail writer for admin actions (Phase 11).
@@ -50,4 +53,21 @@ export async function writeAuditLog(entry: AuditEntry): Promise<void> {
     // Audit failures must not break the admin action; visible in dev.
     console.error("[audit] write failed:", error);
   }
+}
+
+/** Who an action is about: what the journal keeps, and the name for the message. */
+export async function targetOf(userId: string) {
+  const [row] = await db
+    .select({ email: user.email, name: user.name, isBot: user.isBot, gamerTag: profiles.username })
+    .from(user)
+    .leftJoin(profiles, eq(profiles.userId, user.id))
+    .where(eq(user.id, userId))
+    .limit(1);
+  return {
+    userId,
+    email: row?.email,
+    gamerTag: row?.gamerTag ?? null,
+    isBot: row?.isBot ?? false,
+    name: row?.gamerTag ?? row?.name ?? "Ce compte",
+  };
 }

@@ -1,86 +1,123 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
+import Link from "next/link";
 
-import Navbar from "@/components/navbar";
-import GameUniverseBackground from "@/components/game-universe-background";
+import ArcadeShell from "@/components/arcade-shell";
+import { LegalSummary } from "@/components/legal-summary";
+import { LEGAL } from "@/lib/legal";
+import s from "./legal.module.css";
 
-type LegalPageProps = {
-  eyebrow: string;
+const PAGES = [
+  { id: "terms", href: "/terms", tab: "Conditions", full: "Lire les conditions d’utilisation" },
+  { id: "privacy", href: "/privacy", tab: "Confidentialité", full: "Lire la politique de confidentialité" },
+] as const;
+
+export interface LegalSection {
+  id: string;
   title: string;
-  description: string;
-  lastUpdated: string;
-  children: ReactNode;
-};
+  content: ReactNode;
+}
 
+/** « 19 septembre 2026 » */
+const longDate = (day: string) =>
+  new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" }).format(new Date(day));
+
+/** A text of src/lib/legal.ts: what still stands between [brackets] is shown in orange. */
+export function Fill({ children }: { children: string }) {
+  return children
+    .split(/(\[[^\]]*\])/)
+    .map((part, index) => (part.startsWith("[") ? <mark key={index}>{part}</mark> : part));
+}
+
+/** The address to write to; a link once it is a real one. */
+export function Contact() {
+  const { contact } = LEGAL;
+  return /^[^[\s]+@\S+$/.test(contact) ? <a href={`mailto:${contact}`}>{contact}</a> : <Fill>{contact}</Fill>;
+}
+
+/** Names on the left, their value on the right. */
+export function Facts({ rows }: { rows: [name: string, value: ReactNode][] }) {
+  return (
+    <dl className={s.facts}>
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** With `next dev` only, while something stands between [brackets]. */
+function WorkNote() {
+  const left = JSON.stringify(LEGAL).match(/\[[^\]"{]+\]/g)?.length ?? 0;
+  if (process.env.NODE_ENV === "production" || left === 0) return null;
+  return (
+    <aside className={s.work}>
+      <strong>
+        Encore {left} exemple{left > 1 ? "s" : ""} à remplacer
+      </strong>
+      <p>
+        Ils sont en orange dans les deux textes. Tout se change dans <code>src/lib/legal.ts</code>. Les joueurs ne
+        voient pas ce cadre.
+      </p>
+    </aside>
+  );
+}
+
+/** The two long texts of the site: a sheet to read, and a summary like a board. */
 export default function LegalPage({
-  eyebrow,
+  page,
   title,
   description,
-  lastUpdated,
-  children,
-}: LegalPageProps) {
+  sections,
+}: {
+  page: (typeof PAGES)[number]["id"];
+  title: string;
+  description: string;
+  sections: LegalSection[];
+}) {
+  const other = PAGES.find(({ id }) => id !== page)!;
+  const updated = LEGAL.updated[page];
+
   return (
-    <main className="relative min-h-screen bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <GameUniverseBackground />
+    <ArcadeShell>
+      <div className={s.page}>
+        <header className={s.header}>
+          <h1>{title}</h1>
+          <p>{description}</p>
+          <p className={s.date}>
+            Dernière mise à jour : <time dateTime={updated}>{longDate(updated)}</time>
+          </p>
+          <nav aria-label="Les deux textes" className={s.tabs}>
+            {PAGES.map(({ id, href, tab }) => (
+              <Link key={id} href={href} aria-current={id === page ? "page" : undefined}>
+                {tab}
+              </Link>
+            ))}
+          </nav>
+        </header>
 
-      <div className="relative z-20">
-        <Navbar />
+        <LegalSummary items={sections.map(({ id, title }) => ({ id, title }))} />
 
-        <div className="mx-auto max-w-4xl px-4 pb-20 pt-12 sm:px-6 lg:px-8">
-          <header className="border-b border-slate-200 pb-10 dark:border-white/10">
-            <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400 dark:text-white/30">
-              {eyebrow}
-            </p>
-
-            <h1 className="mt-4 font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl">
-              {title}
-            </h1>
-
-            <p className="mt-5 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base sm:leading-7 dark:text-white/45">
-              {description}
-            </p>
-
-            <p className="mt-5 text-xs text-slate-400 dark:text-white/30">
-              Last updated: {lastUpdated}
-            </p>
-          </header>
-
-          <div className="py-10">
-            <div className="prose prose-slate max-w-none dark:prose-invert">
-              {children}
-            </div>
-          </div>
-
-          <footer className="border-t border-slate-200 pt-8 dark:border-white/10">
-            <div className="flex flex-col gap-3 text-sm text-slate-400 sm:flex-row sm:items-center sm:justify-between dark:text-white/35">
-              <p>© {new Date().getFullYear()} Game Arena</p>
-
-              <div className="flex gap-5">
-                <Link
-                  href="/terms"
-                  className="transition hover:text-slate-950 dark:hover:text-white"
-                >
-                  Terms
-                </Link>
-
-                <Link
-                  href="/privacy"
-                  className="transition hover:text-slate-950 dark:hover:text-white"
-                >
-                  Privacy
-                </Link>
-
-                <Link
-                  href="/"
-                  className="transition hover:text-slate-950 dark:hover:text-white"
-                >
-                  Home
-                </Link>
-              </div>
-            </div>
-          </footer>
+        <div className={s.reading}>
+          <WorkNote />
+          <article className={s.sheet}>
+            {sections.map(({ id, title, content }, index) => (
+              <section key={id} id={id} aria-labelledby={`${id}-titre`}>
+                <h2 id={`${id}-titre`}>
+                  <span>{index + 1}</span>
+                  {title}
+                </h2>
+                {content}
+              </section>
+            ))}
+          </article>
+          <Link href={other.href} className={s.other}>
+            {other.full}
+          </Link>
         </div>
       </div>
-    </main>
+    </ArcadeShell>
   );
 }

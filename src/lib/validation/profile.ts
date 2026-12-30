@@ -1,6 +1,19 @@
 import { z } from "zod";
 
 import { GAME_IDS } from "@/lib/games/registry";
+import { AVATARS, COVERS, isSiteImage } from "@/lib/profile/images";
+
+/** Nothing, a picture of the site from the closed list, or an online address. */
+const imageSchema = (images: typeof AVATARS) =>
+  z
+    .string()
+    .trim()
+    .max(500, "Cette adresse est trop longue.")
+    .refine(
+      (value) =>
+        value === "" || isSiteImage(images, value) || /^https?:\/\/.+/i.test(value),
+      "L’adresse doit commencer par http:// ou https://.",
+    );
 
 /**
  * Profile validation (gamer profile edition).
@@ -14,54 +27,36 @@ export const profileSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3, "Username must contain at least 3 characters.")
-    .max(24, "Username must contain at most 24 characters.")
+    .min(3, "Il faut au moins 3 caractères.")
+    .max(24, "24 caractères au plus.")
     .regex(
       /^[a-zA-Z0-9_]+$/,
-      "Username can only contain letters, numbers and underscores.",
+      "Seulement des lettres sans accent, des chiffres et _.",
     ),
 
   displayName: z
     .string()
     .trim()
-    .max(80, "Display name must contain at most 80 characters."),
+    .max(80, "80 caractères au plus."),
 
   bio: z
     .string()
     .trim()
-    .max(280, "Bio must contain at most 280 characters."),
+    .max(280, "280 caractères au plus."),
 
   countryCode: z
     .string()
     .trim()
-    .max(2, "Country code must contain 2 characters.")
+    .max(2, "Choisis un pays dans la liste.")
     .regex(
       /^[a-zA-Z]{2}$/,
-      "Country code must contain 2 letters.",
+      "Choisis un pays dans la liste.",
     )
     .or(z.literal("")),
 
-  avatarUrl: z
-    .string()
-    .trim()
-    .max(500, "Avatar URL is too long.")
-    .refine(
-      (value) =>
-        value === "" ||
-        /^https?:\/\/.+/i.test(value),
-      "Avatar URL must be a valid HTTP or HTTPS URL.",
-    ),
+  avatarUrl: imageSchema(AVATARS),
 
-  coverUrl: z
-    .string()
-    .trim()
-    .max(500, "Cover URL is too long.")
-    .refine(
-      (value) =>
-        value === "" ||
-        /^https?:\/\/.+/i.test(value),
-      "Cover URL must be a valid HTTP or HTTPS URL.",
-    ),
+  coverUrl: imageSchema(COVERS),
 
   /** BCP-47 language stems, e.g. ["fr", "en"]. Bounded, no free text. */
   languages: z
@@ -69,18 +64,18 @@ export const profileSchema = z.object({
       z
         .string()
         .trim()
-        .regex(/^[a-zA-Z]{2,5}(-[a-zA-Z0-9]{2,8})?$/, "Invalid language code."),
+        .regex(/^[a-zA-Z]{2,5}(-[a-zA-Z0-9]{2,8})?$/, "Choisis une langue dans la liste."),
     )
-    .max(5, "At most 5 languages.")
+    .max(5, "5 langues au plus.")
     .optional(),
 
   /** Registry ids only — unknown ids are dropped server-side too. */
   favoriteGames: z
     .array(z.string())
-    .max(GAME_IDS.length, "Too many favorite games.")
+    .max(GAME_IDS.length, "Trop de jeux favoris.")
     .refine(
       (gameIds) => gameIds.every((id) => (GAME_IDS as readonly string[]).includes(id)),
-      "Unknown game.",
+      "Ce jeu n’existe pas.",
     )
     .optional(),
 

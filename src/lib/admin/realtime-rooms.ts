@@ -36,7 +36,7 @@ export type AdminRoomsResult =
 const SECRET_HEADER = "x-realtime-token-secret";
 const TIMEOUT_MS = 4_000;
 
-function resolveRealtimeServerUrl(): string {
+export function resolveRealtimeServerUrl(): string {
   const configured = process.env.REALTIME_SERVER_URL?.trim();
   if (configured) return configured;
   if (process.env.NODE_ENV === "production") {
@@ -54,6 +54,22 @@ function readSecret(): string {
     throw new Error("REALTIME_TOKEN_SECRET is missing or too short");
   }
   return secret;
+}
+
+/**
+ * Asks the game server to compare its paid tables with the site now, instead
+ * of at its next check, a minute later. Silent: that check comes anyway.
+ */
+export async function askPaidCheck(): Promise<void> {
+  try {
+    await fetch(`${resolveRealtimeServerUrl()}/api/admin/paid-check`, {
+      method: "POST",
+      headers: { [SECRET_HEADER]: readSecret() },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  } catch (error) {
+    console.error("[admin] paid check:", error);
+  }
 }
 
 export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
@@ -77,7 +93,7 @@ export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
     const payload = (await response.json()) as {
       rooms?: {
         roomId: string;
-        createdAt?: number | null;
+        createdAt?: number | string | null;
         metadata?: {
           gameId?: string;
           gameName?: string;
@@ -92,7 +108,7 @@ export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
     };
     const rooms: AdminRealtimeRoom[] = (payload.rooms ?? []).map((room) => ({
       roomId: room.roomId,
-      createdAt: typeof room.createdAt === "number" ? room.createdAt : null,
+      createdAt: room.createdAt ? new Date(room.createdAt).getTime() || null : null,
       gameId: room.metadata?.gameId ?? "",
       gameName: room.metadata?.gameName ?? "",
       targetPlayers: room.metadata?.targetPlayers ?? 0,
@@ -114,5 +130,23 @@ export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
           ? "REALTIME_TOKEN_SECRET n'est pas configuré — impossible d'interroger le serveur temps réel."
           : "Serveur temps réel injoignable (démarré ?).",
     };
+  }
+}
+
+/** The table where a player still has a seat. Null: none; undefined: no answer. */
+export async function getSeat(userId: string): Promise<object | null | undefined> {
+  try {
+    const response = await fetch(
+      `${resolveRealtimeServerUrl()}/api/admin/seat?userId=${encodeURIComponent(userId)}`,
+      {
+        cache: "no-store",
+        headers: { [SECRET_HEADER]: readSecret() },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (!response.ok) return undefined;
+    return ((await response.json()) as { seat: object | null }).seat;
+  } catch {
+    return undefined;
   }
 }

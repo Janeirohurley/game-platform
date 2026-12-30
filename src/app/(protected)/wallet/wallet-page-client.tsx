@@ -1,17 +1,28 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { Tabs } from "@base-ui/react/tabs";
+import { RotateCw } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
+import { Coin, CoinTable } from "@/components/coins";
+import { InviteCard, type InviteGift } from "@/components/referral/invite-card";
+import { BuyPointsPanel } from "@/components/wallet/buy-points-panel";
+import { CurrencySelect, Flag } from "@/components/wallet/currency-select";
+import { TransactionDetailDialog } from "@/components/wallet/transaction-detail-dialog";
+import { TransactionsList } from "@/components/wallet/transactions-list";
+import { WithdrawPointsPanel } from "@/components/wallet/withdraw-points-panel";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { RefreshOverlay } from "@/components/loading/refresh-overlay";
+  BUTTON_MAUVE,
+  BUTTON_ROUND,
+  CARD,
+  count,
+  LILITA,
+  LINES,
+  points,
+  showWalletError,
+  wide,
+} from "@/components/wallet/wallet-shared";
 import {
   walletApi,
   type OverviewResponse,
@@ -19,42 +30,59 @@ import {
   type WalletSettingsDto,
   type WithdrawalRequestDto,
 } from "@/lib/wallet/api-client";
-import { BuyPointsPanel } from "@/components/wallet/buy-points-panel";
-import { TransactionDetailDialog } from "@/components/wallet/transaction-detail-dialog";
-import { TransactionsTable } from "@/components/wallet/transactions-table";
-import { WithdrawPointsPanel } from "@/components/wallet/withdraw-points-panel";
-import { money, showWalletError } from "@/components/wallet/wallet-shared";
+import { pointPrices } from "@/lib/wallet/prices";
+import type { Rates } from "@/lib/wallet/rates";
+import { cn } from "cn";
 
-type Props = {
-  initialOverview: OverviewResponse;
-  initialSettings: WalletSettingsDto;
-  initialWithdrawals: WithdrawalRequestDto[];
-  initialTransactions: TransactionListResponse;
-};
+type Tab = "balance" | "buy" | "withdraw" | "history";
 
-type Tab = "overview" | "buy" | "withdraw" | "history";
+const TABS: { id: Tab; label: string; text: string }[] = [
+  { id: "balance", label: "Solde", text: "La réserve qui sert à miser entre amis." },
+  {
+    id: "buy",
+    label: "Acheter",
+    text: "Tu paies en dehors du site, l’administrateur ajoute tes points.",
+  },
+  {
+    id: "withdraw",
+    label: "Retirer",
+    text: "Tes points sont mis de côté dès que tu envoies la demande.",
+  },
+  { id: "history", label: "Historique", text: "Tout ce qui est entré et sorti de ton solde." },
+];
 
-/**
- * Points shell: live balance, the manual purchase instructions, the
- * withdrawal request form + history, and the append-only ledger. Every
- * mutation refreshes the balance and the request queue together.
- */
 export default function WalletPageClient({
   initialOverview,
   initialSettings,
   initialWithdrawals,
   initialTransactions,
-}: Props) {
-  const [overview, setOverview] = useState(initialOverview);
+  invite,
+  rates,
+  initialCurrency,
+  askedTab,
+}: {
+  /** The tab of the link that led here. */
+  askedTab?: string | string[];
+  /** Null: no rates today, the prices stay in the currency of the site. */
+  rates: Rates | null;
+  /** The one chosen last time on this device. */
+  initialCurrency: string;
+  /** Null while the referral is closed. */
+  invite: InviteGift | null;
+  initialOverview: OverviewResponse;
+  initialSettings: WalletSettingsDto;
+  initialWithdrawals: WithdrawalRequestDto[];
+  initialTransactions: TransactionListResponse;
+}) {
+  const [balance, setBalance] = useState(initialOverview.balanceMinor);
   const [settings, setSettings] = useState(initialSettings);
-  const [withdrawals, setWithdrawals] =
-    useState<WithdrawalRequestDto[]>(initialWithdrawals);
-  const [tab, setTab] = useState<Tab>("overview");
+  const [withdrawals, setWithdrawals] = useState(initialWithdrawals);
+  const [tab, setTab] = useState<Tab>(
+    TABS.find(({ id }) => id === askedTab)?.id ?? "balance",
+  );
   const [detailId, setDetailId] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-
-  const currency = overview.wallet.currency;
 
   const refreshAll = useCallback(async () => {
     setRefreshing(true);
@@ -64,7 +92,7 @@ export default function WalletPageClient({
         walletApi.settings(),
         walletApi.withdrawalRequests(),
       ]);
-      setOverview(nextOverview);
+      setBalance(nextOverview.balanceMinor);
       setSettings(nextSettings.settings);
       setWithdrawals(nextWithdrawals.requests);
       setRefreshToken((value) => value + 1);
@@ -75,125 +103,222 @@ export default function WalletPageClient({
     }
   }, []);
 
-  const openDetail = useCallback((id: string) => setDetailId(id), []);
+  const [currency, setCurrency] = useState(initialCurrency);
+  const chooseCurrency = (code: string) => {
+    setCurrency(code);
+    document.cookie = `monnaie=${code}; path=/; max-age=31536000; samesite=lax`;
+  };
+  const view = rates && currency !== settings.currency ? { currency, rates } : null;
+  const prices = pointPrices(settings, view);
+  const reference = pointPrices(settings);
+  const note = view && (
+    <p className="mb-4 px-2 text-[14px] leading-5 font-medium text-[#cfc4f3] lg:text-base">
+      Prix convertis avec yadio.io, ils changent un peu chaque jour. Les vrais prix sont en {settings.currency} :{" "}
+      {settings.buyMinorPerPoint !== null && <>achat, {wide(reference.buy)} ; </>}
+      retrait, {wide(reference.sell)}.
+    </p>
+  );
+  const refresh = (className: string) => (
+    <button
+      type="button"
+      aria-label="Actualiser"
+      title="Actualiser"
+      disabled={refreshing}
+      onClick={() => void refreshAll()}
+      className={cn(BUTTON_ROUND, className)}
+    >
+      <RotateCw
+        aria-hidden="true"
+        strokeWidth={2.4}
+        className={cn(
+          "size-[52%]",
+          refreshing && "animate-spin motion-reduce:animate-none",
+        )}
+      />
+    </button>
+  );
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <span className="font-mono text-[11px] text-violet-300/80">
-          Portefeuille
-        </span>
-        <h1 className="font-display text-3xl font-semibold tracking-tight text-white">
-          Points
-        </h1>
-        <p className="text-sm text-white/55">
-          Solde, achats manuels, demandes de retrait et historique complet.
-        </p>
-      </header>
+    <div className="flex-1 px-3 pb-12 lg:px-10 lg:pt-3 lg:pb-16">
+      <div className="mx-auto max-w-[1249px]">
+        <div className="flex items-center gap-10 px-[5px] lg:px-0">
+          <h1 className={cn(LILITA, "text-[34px] leading-[43px] lg:text-[54px] lg:leading-[68px]")}>
+            Tes points
+          </h1>
+          <p className="text-[18px] text-[#cfc4f3] max-lg:hidden">
+            {TABS.find(({ id }) => id === tab)?.text}
+          </p>
+          {rates && (
+            <CurrencySelect
+              value={currency}
+              onChange={chooseCurrency}
+              className={cn(
+                "ml-auto cursor-pointer gap-2 rounded-full border-white/20 bg-[#191338] px-3 text-[15px] font-bold text-white hover:bg-[#2b2158] data-[size=default]:h-11 dark:bg-[#191338] dark:hover:bg-[#2b2158] [&>svg]:text-white",
+                FOCUS,
+              )}
+            >
+              <Flag code={currency} className="size-6" />
+              {currency}
+            </CurrencySelect>
+          )}
+        </div>
 
-      <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
-        <TabsList className="w-full justify-start gap-1 rounded-xl bg-white/[0.04] p-1 ring-1 ring-inset ring-white/[0.06] sm:w-auto">
-          <TabsTrigger value="overview">Solde</TabsTrigger>
-          <TabsTrigger value="buy">Acheter</TabsTrigger>
-          <TabsTrigger value="withdraw">Retirer</TabsTrigger>
-          <TabsTrigger value="history">Historique</TabsTrigger>
-        </TabsList>
+        <Tabs.Root
+          value={tab}
+          onValueChange={(value) => setTab(value as Tab)}
+          className="relative mt-[9px] lg:mt-[15px]"
+        >
+          <Tabs.List className="flex rounded-full bg-[#271c56] p-1 lg:w-[522px]">
+            {TABS.map(({ id, label }) => (
+              <Tabs.Tab
+                key={id}
+                value={id}
+                className={cn(
+                  "h-9 grow cursor-pointer rounded-full px-2 text-[14.5px] font-semibold transition-colors not-data-active:hover:bg-white/10 data-active:bg-[#ffd54a] data-active:font-bold data-active:text-[#14102b] lg:h-11 lg:text-[17.5px] motion-reduce:transition-none",
+                  FOCUS,
+                )}
+              >
+                {label}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
 
-        <RefreshOverlay busy={refreshing} label="Mise à jour des points…">
-          <TabsContent
-            value="overview"
-            className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]"
-          >
-            <Card className="relative overflow-hidden">
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -right-16 -top-16 size-48 rounded-full bg-violet-500/10 blur-2xl"
-              />
-              <CardHeader>
-                <CardDescription>Solde disponible</CardDescription>
-                <CardTitle
-                  className="font-display text-4xl font-semibold text-white tabular-nums transition-opacity"
-                  aria-busy={refreshing}
-                >
-                  {money(overview.balanceMinor, currency)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
-                <Button onClick={() => setTab("buy")}>Acheter des points</Button>
-                <Button variant="outline" onClick={() => setTab("withdraw")}>
-                  Demander un retrait
-                </Button>
-                <Button
-                  variant="ghost"
-                  onClick={() => void refreshAll()}
-                  disabled={refreshing}
-                >
-                  {refreshing ? "Actualisation…" : "Actualiser"}
-                </Button>
-              </CardContent>
-            </Card>
+          <Tabs.Panel value="balance" className="outline-none">
+            {refresh("absolute top-[54px] right-[5px] z-10 size-10 lg:hidden")}
+            <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,472px)] lg:gap-16">
+              <section className="flex min-w-0 flex-col items-center text-center lg:pt-[56px]">
+                <CoinTable
+                  empty={balance === 0}
+                  className="-mx-6 mt-[13px] w-[411px] max-w-none shrink-0 lg:mx-0 lg:mt-0 lg:w-full lg:max-w-[662px]"
+                />
+                <div aria-live="polite" aria-busy={refreshing}>
+                  <p className="-mt-0.5 text-base leading-6 font-medium text-[#cfc4f3] lg:mt-[9px] lg:text-[20px] lg:leading-7">
+                    Solde disponible
+                  </p>
+                  <p
+                    className={cn(
+                      LILITA,
+                      "text-[#ffd54a]",
+                      // A long number still fits on a phone.
+                      count(balance).length > 9
+                        ? "text-[42px] lg:text-[70px]"
+                        : "text-[57px] lg:text-[93px]",
+                      "leading-[59px] lg:leading-[98px]",
+                      refreshing && "opacity-60",
+                    )}
+                  >
+                    {count(balance)}
+                  </p>
+                  <p className="text-[17px] leading-6 font-medium lg:text-[22px] lg:leading-7">
+                    {balance === 1 ? "point" : "points"}
+                  </p>
+                </div>
+                <div className="mt-3.5 flex w-full flex-col gap-[17px] lg:mt-[27px] lg:flex-row lg:items-center lg:justify-center lg:gap-4 lg:pl-[108px]">
+                  <button
+                    type="button"
+                    onClick={() => setTab("buy")}
+                    className={cn(
+                      BUTTON,
+                      BUTTON_YELLOW,
+                      "h-14 cursor-pointer text-[24px] shadow-[0_5px_0_#b87c00] lg:h-[63px] lg:w-[268px] lg:text-[26px]",
+                    )}
+                  >
+                    Acheter des points
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab("withdraw")}
+                    className={cn(
+                      BUTTON_MAUVE,
+                      FOCUS,
+                      "h-[50px] text-[17px] lg:h-[60px] lg:w-[224px] lg:text-[18px]",
+                    )}
+                  >
+                    Demander un retrait
+                  </button>
+                  {refresh("ml-2 size-14 max-lg:hidden")}
+                </div>
+              </section>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Tarifs en vigueur</CardTitle>
-                <CardDescription>
-                  Fixés par l&apos;administrateur, ils s&apos;appliquent aux
-                  nouvelles demandes.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-3 text-sm sm:grid-cols-2">
-                <p>
-                  <span className="text-muted-foreground">Achat : </span>1{" "}
-                  {settings.currency} ={" "}
-                  {settings.buyPointsPerUnit.toLocaleString("fr-FR")} points
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Retrait : </span>1
-                  point = {money(settings.sellMinorPerPoint, settings.currency)}
-                </p>
-                <p>
-                  <span className="text-muted-foreground">
-                    Retrait minimum :{" "}
-                  </span>
-                  {settings.minWithdrawalPoints.toLocaleString("fr-FR")} points
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Mise : </span>
-                  {settings.minStakePoints.toLocaleString("fr-FR")} –{" "}
-                  {settings.maxStakePoints.toLocaleString("fr-FR")} points
-                </p>
-              </CardContent>
-            </Card>
-          </TabsContent>
+              <div className="mt-[23px] lg:mt-[39px]">
+                <section className={cn(CARD, "pt-[18px] pb-[14px] lg:px-[34px] lg:pt-8 lg:pb-[18px]")}>
+                  <h2 className={cn(LILITA, "text-[23px] leading-[25px] lg:text-[29px] lg:leading-7")}>
+                    Prix du moment
+                  </h2>
+                  <p className="mt-1.5 text-base text-[#6b6380] max-lg:hidden">
+                    Fixés par l’administrateur, pour les nouvelles demandes.
+                  </p>
+                  <dl className={cn(LINES, "mt-1.5 lg:mt-3")}>
+                    {[
+                      ["Acheter", wide(prices.buy)],
+                      ["Retirer", wide(prices.sell)],
+                      ["Retrait minimum", points(settings.minWithdrawalPoints)],
+                      [
+                        "Mise par partie",
+                        `${count(settings.minStakePoints)} à ${points(settings.maxStakePoints)}`,
+                      ],
+                    ].map(([name, value]) => (
+                      <div
+                        key={name}
+                        className="flex min-h-[37px] flex-wrap items-center justify-between gap-x-4 lg:min-h-[54px]"
+                      >
+                        <dt className="text-[15px] text-[#6b6380] lg:text-[17px]">{name}</dt>
+                        <dd className="text-base font-bold lg:text-[19px]">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+                {note && <div className="mt-4">{note}</div>}
+                {invite && <InviteCard gift={invite} />}
+                {balance === 0 && (
+                  <div className="mt-14 flex h-[111px] items-center gap-4 rounded-[24px] bg-white/8 px-[26px] max-lg:hidden">
+                    <Coin className="w-12" />
+                    <p className="text-[17px] text-[#cfc4f3]">
+                      <strong className="block text-[18px] text-white">
+                        Tu n’as pas encore de points.
+                      </strong>
+                      Tu peux jouer sans miser.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </Tabs.Panel>
 
-          <TabsContent value="buy">
-            <BuyPointsPanel settings={settings} />
-          </TabsContent>
+        <Tabs.Panel value="buy" className="mt-[18px] outline-none lg:mt-[39px]">
+          {note}
+          <BuyPointsPanel settings={settings} view={view} />
+        </Tabs.Panel>
 
-          <TabsContent value="withdraw">
-            <WithdrawPointsPanel
-              settings={settings}
-              balanceMinor={overview.balanceMinor}
-              requests={withdrawals}
-              onChanged={() => void refreshAll()}
-            />
-          </TabsContent>
+        <Tabs.Panel value="withdraw" className="mt-[18px] outline-none lg:mt-[39px]">
+          {note}
+          <WithdrawPointsPanel
+            settings={settings}
+            view={view}
+            balance={balance}
+            requests={withdrawals}
+            onChanged={() => void refreshAll()}
+          />
+        </Tabs.Panel>
 
-          <TabsContent value="history">
-            <TransactionsTable
-              refreshToken={refreshToken}
-              onOpenDetail={openDetail}
-              initial={tab === "history" ? initialTransactions : undefined}
-            />
-          </TabsContent>
-        </RefreshOverlay>
-      </Tabs>
+        <Tabs.Panel value="history" className="mt-4 outline-none lg:mt-8">
+          <TransactionsList
+            refreshToken={refreshToken}
+            initial={initialTransactions}
+            onOpen={setDetailId}
+            onBuy={() => setTab("buy")}
+          />
+        </Tabs.Panel>
+      </Tabs.Root>
 
-      <TransactionDetailDialog
-        transactionId={detailId}
-        onClose={() => setDetailId(null)}
-        onChanged={() => void refreshAll()}
-      />
+      {detailId && (
+        <TransactionDetailDialog
+          key={detailId}
+          transactionId={detailId}
+          onClose={() => setDetailId(null)}
+        />
+      )}
+      </div>
     </div>
   );
 }

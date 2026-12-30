@@ -44,6 +44,8 @@ export interface ChessSnapshot {
   fen: string;
   turn: ChessColor;
   inCheck: boolean;
+  /** The pieces that attack the king in check. */
+  attackers: string[];
   isGameOver: boolean;
   isCheckmate: boolean;
   isDraw: boolean;
@@ -54,21 +56,4 @@ export interface ChessSnapshot {
   /** Pieces captured by each colour, as algebraic piece symbols (p/n/b/r/q). */
   capturedBy: Record<ChessColor, string[]>;
   isThinking: boolean;
-}
-
-export interface ChessSceneOptions {
-  onProgress?: (progress: number) => void;
-  onReady?: () => void;
-  onSnapshot?: (snapshot: ChessSnapshot) => void;
-  onPromotion?: (from: string, to: string) => void;
-  /**
-   * Online mode only: fired when the viewer commits a move (after the
-   * promotion choice, if any). The scene never applies that move itself —
-   * the room applies it and broadcasts `moveApplied`, which the view feeds
-   * back through `applyRemoteMove`.
-   */
-  onMoveIntent?: (move: ChessMoveIntent) => void;
-  onError?: (message: string) => void;
-  /** Fired when the browser gives the WebGL context back after a loss. */
-  onContextRestored?: () => void;
 }

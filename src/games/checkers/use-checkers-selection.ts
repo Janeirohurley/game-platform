@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { legalMovesFrom } from "./engine/rules";
+import { positionKey } from "./engine/board";
+import { legalMoves } from "./engine/rules";
 import type { GameState, Move } from "./engine/types";
 
 /**
@@ -22,110 +23,122 @@ import type { GameState, Move } from "./engine/types";
 export interface CheckersSelection {
   /** Currently selected origin square, or null. */
   from: number | null;
-  /** Landing squares already chosen in an in-progress capture chain. */
+  /** Landing squares already chosen; the whole path once it is `sent`. */
   pending: readonly number[];
+  /** The move left, and its answer is awaited. */
+  sent: boolean;
+  /** Moves still compatible with the path walked so far. */
+  candidates: readonly Move[];
   /** Squares that can be clicked next, mapped to nothing but membership. */
   targets: ReadonlySet<number>;
   /** Squares holding a piece the player may pick up right now. */
   movableFrom: ReadonlySet<number>;
+  /** Pieces the turn must capture; 0 without a capture. */
+  mustTake: number;
   /** Set when the last click was rejected — drives the invalid-move hint. */
   rejected: number | null;
   select: (square: number) => void;
   reset: () => void;
 }
 
+interface Choice {
+  /** The position it was made on: on any other it is worth nothing. */
+  position: string;
+  from: number | null;
+  pending: readonly number[];
+  sent: boolean;
+  rejected: number | null;
+}
+
+const NOTHING: Choice = {
+  position: "",
+  from: null,
+  pending: [],
+  sent: false,
+  rejected: null,
+};
+
+/** A move the server never answered is given back to the player. */
+const ANSWER_MS = 3_000;
+
 export function useCheckersSelection(
   state: GameState,
   canPlay: boolean,
   onCommit: (move: Move) => void,
 ): CheckersSelection {
-  const [from, setFrom] = useState<number | null>(null);
-  const [pending, setPending] = useState<readonly number[]>([]);
-  const [rejected, setRejected] = useState<number | null>(null);
+  const [choice, setChoice] = useState(NOTHING);
+  const position = positionKey(state.board, state.turn);
 
-  /** Origins the side to move may actually use — mandatory captures included. */
-  const movableFrom = useMemo(() => {
-    if (!canPlay) return new Set<number>();
-    const origins = new Set<number>();
-    for (let square = 0; square < state.board.length; square++) {
-      if (legalMovesFrom(state, square).length > 0) origins.add(square);
-    }
-    return origins;
-  }, [state, canPlay]);
+  // Not my turn any more, or cut off: nothing stays chosen for later.
+  if (!canPlay && choice !== NOTHING) setChoice(NOTHING);
+  const { from, pending, sent, rejected } =
+    canPlay && choice.position === position ? choice : NOTHING;
 
-  /** Moves still compatible with the path walked so far. */
-  const candidates = useMemo(() => {
-    if (from === null) return [] as Move[];
-    return legalMovesFrom(state, from).filter((move) =>
+  /** What the side to move may actually play — mandatory captures included. */
+  const moves = useMemo(
+    () => (canPlay && !sent ? legalMoves(state) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the state is a new object at every tick of the clock
+    [position, canPlay, sent],
+  );
+  const movableFrom = useMemo(
+    () => new Set(moves.map((move) => move.from)),
+    [moves],
+  );
+  const candidates = moves.filter(
+    (move) =>
+      move.from === from &&
       pending.every((step, index) => move.path[index] === step),
-    );
-  }, [state, from, pending]);
+  );
+  const targets = new Set(candidates.map(({ path }) => path[pending.length]));
 
-  const targets = useMemo(() => {
-    const next = new Set<number>();
-    for (const move of candidates) {
-      const step = move.path[pending.length];
-      if (step !== undefined) next.add(step);
-    }
-    return next;
-  }, [candidates, pending.length]);
+  useEffect(() => {
+    if (!sent) return;
+    const timer = window.setTimeout(() => setChoice(NOTHING), ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
 
-  const reset = useCallback(() => {
-    setFrom(null);
-    setPending([]);
-    setRejected(null);
-  }, []);
+  const reset = useCallback(() => setChoice(NOTHING), []);
 
-  const select = useCallback(
-    (square: number) => {
-      if (!canPlay) {
-        setRejected(square);
-        return;
-      }
+  const select = (square: number) => {
+    if (!canPlay || sent) return;
+    const next = { ...NOTHING, position };
 
-      // Picking up (or switching) a piece.
-      if (from === null || movableFrom.has(square)) {
-        if (!movableFrom.has(square)) {
-          setRejected(square);
-          return;
-        }
-        setFrom(square);
-        setPending([]);
-        setRejected(null);
-        return;
-      }
-
-      // Clicking the selected piece again cancels the selection.
-      if (square === from && pending.length === 0) {
-        reset();
-        return;
-      }
-
-      if (!targets.has(square)) {
-        setRejected(square);
-        return;
-      }
-
+    // Before the pieces: a circular capture ends where it started.
+    if (targets.has(square)) {
       const path = [...pending, square];
-      setRejected(null);
-
       const complete = candidates.find(
         (move) =>
           move.path.length === path.length &&
           move.path.every((step, index) => step === path[index]),
       );
+      setChoice({ ...next, from, pending: path, sent: Boolean(complete) });
+      if (complete) onCommit(complete);
+      return;
+    }
 
-      if (complete) {
-        reset();
-        onCommit(complete);
-        return;
-      }
+    // Clicking the selected piece again cancels the selection.
+    if (square === from && pending.length === 0) return reset();
 
-      // More jumps to come in this chain.
-      setPending(path);
-    },
-    [canPlay, from, pending, movableFrom, targets, candidates, onCommit, reset],
-  );
+    if (movableFrom.has(square)) return setChoice({ ...next, from: square });
 
-  return { from, pending, targets, movableFrom, rejected, select, reset };
+    setChoice(
+      // In the middle of a chain the jumps already chosen are kept.
+      pending.length > 0
+        ? { ...next, from, pending, rejected: square }
+        : { ...next, rejected: square },
+    );
+  };
+
+  return {
+    from,
+    pending,
+    sent,
+    candidates,
+    targets,
+    movableFrom,
+    mustTake: moves[0]?.captures.length ?? 0,
+    rejected,
+    select,
+    reset,
+  };
 }

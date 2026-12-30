@@ -43,6 +43,8 @@ interface DiceProps {
     enabled: boolean;
     duration: number;
     palettes: DiceColorPalette[];
+    /** First colour of the cycle, instead of the white one. */
+    base: DiceColorPalette;
   }>;
 
   camera?: Partial<{
@@ -118,6 +120,43 @@ const DEFAULT_PALETTE: DiceColorPalette = {
   light: "#ffffff",
 };
 
+/** Drawn cube shown when the browser has no WebGL. */
+function StillDice({
+  body,
+  pip,
+}: {
+  body: THREE.ColorRepresentation;
+  pip: THREE.ColorRepresentation;
+}) {
+  const color = `#${new THREE.Color(body).getHexString()}`;
+  const ink = `#${new THREE.Color(pip).getHexString()}`;
+  const faces: [value: DiceValue, matrix: string, shade: number][] = [
+    [5, ".866 .5 -.866 .5 50 30", 0],
+    [3, ".866 .5 0 1 32.7 60", 16],
+    [6, ".866 -.5 0 1 67.3 60", 32],
+  ];
+
+  return (
+    <svg viewBox="0 0 100 100" className="size-full" aria-hidden>
+      {faces.map(([value, matrix, shade]) => (
+        <g key={value} transform={`matrix(${matrix})`}>
+          <rect
+            x="-20"
+            y="-20"
+            width="40"
+            height="40"
+            rx="3"
+            style={{ fill: `color-mix(in srgb, ${color}, #000 ${shade}%)` }}
+          />
+          {FACE_PATTERNS[value].map(([x, y]) => (
+            <circle key={`${x}${y}`} cx={y * 10} cy={x * 10} r="3.6" fill={ink} />
+          ))}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export default function Dice({
   className,
   style,
@@ -156,6 +195,7 @@ export default function Dice({
   // dé reste invisible jusque-là, puis fond en douceur. Sans ça, on voit une
   // pose figée (le dé immobile) apparaître avant que l'animation démarre.
   const [ready, setReady] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
 
   const options = useMemo(
     () => ({
@@ -237,11 +277,21 @@ export default function Dice({
        RENDERER
        ========================================================= */
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      const fallbackFrame = requestAnimationFrame(() => setUnavailable(true));
+
+      return () => cancelAnimationFrame(fallbackFrame);
+    }
+
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
@@ -259,7 +309,7 @@ export default function Dice({
 
     renderer.domElement.style.height = "100%";
 
-    renderer.domElement.style.touchAction = "none";
+    renderer.domElement.style.touchAction = "manipulation";
 
     host.appendChild(renderer.domElement);
 
@@ -305,7 +355,14 @@ export default function Dice({
 
     const dice = new THREE.Group();
 
-    scene.add(dice);
+    // Without its rotation the dice would face us flat: turn it a little.
+    const stand = new THREE.Group();
+
+    stand.rotation.y = still ? 0.6 : 0;
+
+    stand.add(dice);
+
+    scene.add(stand);
 
     /* =========================================================
        BODY
@@ -533,23 +590,24 @@ export default function Dice({
       targetRotation = createRollRotation(nextValue);
 
       onRollStart?.();
+
+      if (still) {
+        rollStart = -Infinity;
+      }
     };
 
     /* =========================================================
        CLICK
        ========================================================= */
 
-    const pointerDown = (event: PointerEvent): void => {
-      if (!options.clickable) {
-        return;
+    // A click, not a pointerdown: a finger that starts scrolling must not roll.
+    const handleClick = (): void => {
+      if (options.clickable) {
+        roll();
       }
-
-      event.preventDefault();
-
-      roll();
     };
 
-    renderer.domElement.addEventListener("pointerdown", pointerDown);
+    renderer.domElement.addEventListener("click", handleClick);
 
     /* =========================================================
        COLOR ANIMATION
@@ -564,7 +622,7 @@ export default function Dice({
     };
 
     const palettes: DiceColorPalette[] = [
-      DEFAULT_PALETTE,
+      options.colorAnimation.base ?? DEFAULT_PALETTE,
       ...(options.colorAnimation.palettes ?? []),
     ];
 
@@ -600,10 +658,14 @@ export default function Dice({
        FRAME
        ========================================================= */
 
+    let firstFrame = 0;
+
     const frame = (now: number): void => {
       if (disposed) {
         return;
       }
+
+      firstFrame ||= now;
 
       if (rolling) {
         const elapsed = now - rollStart;
@@ -639,7 +701,7 @@ export default function Dice({
 
           onRollEnd?.(currentValue);
         }
-      } else if (options.autoRotate) {
+      } else if (options.autoRotate && !still) {
         dice.rotation.y += options.autoRotateSpeed * 0.01;
       }
 
@@ -652,7 +714,7 @@ export default function Dice({
 
         const cycleDuration = duration * palettes.length;
 
-        const cycle = now % cycleDuration;
+        const cycle = still ? 0 : (now - firstFrame) % cycleDuration;
 
         const position = cycle / duration;
 
@@ -710,7 +772,7 @@ export default function Dice({
 
       resizeObserver.disconnect();
 
-      renderer.domElement.removeEventListener("pointerdown", pointerDown);
+      renderer.domElement.removeEventListener("click", handleClick);
 
       scene.traverse((object) => {
         const mesh = object as THREE.Mesh;
@@ -757,12 +819,19 @@ export default function Dice({
         minHeight: 240,
         overflow: "hidden",
         cursor: clickable ? "pointer" : "default",
-        touchAction: "none",
-        opacity: ready ? 1 : 0,
+        touchAction: "manipulation",
+        opacity: ready || unavailable ? 1 : 0,
         transition: "opacity 500ms ease-out",
         ...style,
       }}
       aria-label={`3D dice showing ${value}`}
-    />
+    >
+      {unavailable && (
+        <StillDice
+          body={colorAnimationOverrides?.base?.body ?? bodyColor}
+          pip={colorAnimationOverrides?.base?.pip ?? pipColor}
+        />
+      )}
+    </div>
   );
 }

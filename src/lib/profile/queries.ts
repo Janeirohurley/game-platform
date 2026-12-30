@@ -8,7 +8,7 @@
  * REALTIME_TOKEN_SECRET (see app/api/profile/match-results).
  */
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNull, ne, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
@@ -22,6 +22,7 @@ import {
     levelForXp,
 } from "@/lib/db/schema/profiles";
 import { isGameId } from "@/lib/games/registry";
+import { settleReferrals } from "@/lib/referral/referrals";
 import {
     ACHIEVEMENT_SEEDS,
     type AchievementSeed,
@@ -95,6 +96,7 @@ export async function ingestMatchResult(
                     opponentIds: ingestion.participants
                         .filter((p) => p.userId !== participant.userId)
                         .map((p) => p.userId),
+                    leftEarly: participant.leftEarly,
                     playedAt,
                 })),
             )
@@ -134,17 +136,6 @@ export async function ingestMatchResult(
         const profileByUser = new Map(existingProfiles.map((row) => [row.userId, row]));
         const statsByUser = new Map(existingStats.map((row) => [row.userId, row]));
 
-        // Streak state read from the CURRENT per-game row (0 when a
-        // player's first match in that game), BEFORE any delta applies.
-        const streakByUser = new Map(
-            existingStats.map((row) => [
-                row.userId,
-                {
-                    currentStreak: row.currentStreak,
-                    bestStreak: row.bestStreak,
-                },
-            ]),
-        );
         const unlockedByUser = new Map<string, Set<string>>();
         for (const row of alreadyUnlocked) {
             const set = unlockedByUser.get(row.userId) ?? new Set<string>();
@@ -164,20 +155,7 @@ export async function ingestMatchResult(
         const realPlayers = fresh.filter((p) => !p.userId.startsWith("guest-"));
 
         for (const participant of realPlayers) {
-            const streakState = streakByUser.get(participant.userId) ?? {
-                currentStreak: 0,
-                bestStreak: 0,
-            };
-            const deltas = applyProgression({
-                userId: participant.userId,
-                gameId: participant.gameId,
-                outcome: participant.outcome,
-                playerCount: participant.playerCount,
-                seat: participant.seat,
-                durationSeconds: participant.durationSeconds,
-                currentStreak: streakState.currentStreak,
-                bestStreak: streakState.bestStreak,
-            });
+            const deltas = applyProgression(participant);
 
             const profile = profileByUser.get(participant.userId);
             if (!profile) continue; // no gamer profile yet — skip silently
@@ -240,7 +218,7 @@ export async function ingestMatchResult(
                 .update(gameMatches)
                 .set({
                     seat: participant.seat ?? 0,
-                    ratingBefore: (stats?.rating ?? DEFAULT_RATING) - deltas.ratingDelta,
+                    ratingBefore: baseStats.rating,
                     ratingAfter: nextStats.rating,
                     xpEarned: deltas.xpEarned,
                 })
@@ -257,11 +235,8 @@ export async function ingestMatchResult(
                 if (owned.has(code)) continue;
                 const satisfied = rule({
                     deltas,
-                    gameStats: {
-                        gamesPlayed: nextStats.gamesPlayed,
-                        wins: nextStats.wins,
-                        currentStreak: nextStats.currentStreak,
-                    },
+                    profile: nextProfile,
+                    gameStats: nextStats,
                 });
                 if (!satisfied) continue;
 
@@ -309,6 +284,9 @@ export async function ingestMatchResult(
             );
         }
 
+        // Last: the matches of everybody are written.
+        await settleReferrals(tx, userIds);
+
         return outcomes;
     });
 }
@@ -334,13 +312,15 @@ export async function ensureProfilesForParticipants(
     if (missing.length === 0) return;
 
     const users = await db
-        .select({ id: user.id, name: user.name })
+        .select({ id: user.id, name: user.name, deletedAt: user.deletedAt })
         .from(user)
         .where(inArray(user.id, missing));
-    const nameByUser = new Map(users.map((row) => [row.id, row.name]));
+    const accounts = new Map(users.map((row) => [row.id, row]));
 
     for (const userId of missing) {
-        const name = nameByUser.get(userId) ?? "Player";
+        // A late result must not give a deleted account its profile back.
+        if (accounts.get(userId)?.deletedAt) continue;
+        const name = accounts.get(userId)?.name ?? "Player";
         const base = sanitizeGamerTag(name) || `player_${userId.slice(0, 6)}`;
         let username = base;
         for (let attempt = 1; attempt <= 5; attempt++) {
@@ -374,11 +354,18 @@ export async function getProfileByUserId(userId: string) {
     return rows[0] ?? null;
 }
 
+/** For the other players: an account being deleted is not found any more. */
 export async function getProfileByUsername(username: string) {
     const rows = await db
-        .select()
+        .select(getTableColumns(profiles))
         .from(profiles)
-        .where(sql`lower(${profiles.username}) = lower(${username})`)
+        .innerJoin(user, eq(user.id, profiles.userId))
+        .where(
+            and(
+                sql`lower(${profiles.username}) = lower(${username})`,
+                isNull(user.deletionRequestedAt),
+            ),
+        )
         .limit(1);
     return rows[0] ?? null;
 }
@@ -394,6 +381,49 @@ export async function isGamerTagAvailable(username: string, excludeUserId?: stri
     return excludeUserId !== undefined && rows[0].userId === excludeUserId;
 }
 
+/** How long a released gamerTag stays reserved for its previous owner. */
+const GAMERTAG_QUARANTINE_DAYS = 14;
+
+/** True when someone else gave this gamerTag up too recently to hand it out. */
+export async function isGamerTagReserved(username: string, userId?: string) {
+    const rows = await db
+        .select({ userId: profiles.userId })
+        .from(profiles)
+        .where(
+            sql`lower(${profiles.previousUsername}) = lower(${username})
+        and ${profiles.userId} <> ${userId ?? ""}
+        and ${profiles.usernameChangedAt} is not null
+        and ${profiles.usernameChangedAt} > now() - interval '${sql.raw(
+          String(GAMERTAG_QUARANTINE_DAYS),
+        )} days'`,
+        )
+        .limit(1);
+    return rows.length > 0;
+}
+
+/**
+ * True when nobody else holds this username: neither as a gamerTag, nor as
+ * a tag released recently, nor as the name of an account whose profile
+ * does not exist yet.
+ */
+export async function isUsernameFree(username: string, userId?: string) {
+    const [available, reserved, sameName] = await Promise.all([
+        isGamerTagAvailable(username, userId),
+        isGamerTagReserved(username, userId),
+        db
+            .select({ id: user.id })
+            .from(user)
+            .where(
+                and(
+                    sql`lower(${user.name}) = lower(${username})`,
+                    userId ? ne(user.id, userId) : undefined,
+                ),
+            )
+            .limit(1),
+    ]);
+    return available && !reserved && sameName.length === 0;
+}
+
 /**
  * Gameplay identity snapshot for the realtime token route (gamerTag +
  * avatar, keyed by the stable userId). Lives in this server-only
@@ -405,6 +435,8 @@ export async function getRealtimeIdentityForUser(userId: string) {
         .select({
             username: profiles.username,
             avatarUrl: profiles.avatarUrl,
+            countryCode: profiles.countryCode,
+            isPublic: profiles.isPublic,
         })
         .from(profiles)
         .where(eq(profiles.userId, userId))
@@ -421,7 +453,7 @@ export async function getGameStatsForUser(userId: string) {
         .orderBy(desc(gameStats.gamesPlayed));
 }
 
-/** Recent matches with opponent gamer tags resolved (for “contre @alex”). */
+/** Recent matches with the names of the opponents: « @alex », or « Joueur supprimé ». */
 export async function getRecentMatchesForUser(userId: string, limit = 8) {
     const rows = await db
         .select()
@@ -435,11 +467,15 @@ export async function getRecentMatchesForUser(userId: string, limit = 8) {
     ];
     const opponents = opponentIds.length
         ? await db
-              .select({ userId: profiles.userId, username: profiles.username })
-              .from(profiles)
-              .where(inArray(profiles.userId, opponentIds))
+              .select({
+                  userId: user.id,
+                  name: sql<string | null>`case when ${user.deletedAt} is null then '@' || ${profiles.username} else ${user.name} end`,
+              })
+              .from(user)
+              .leftJoin(profiles, eq(profiles.userId, user.id))
+              .where(inArray(user.id, opponentIds))
         : [];
-    const nameByUser = new Map(opponents.map((row) => [row.userId, row.username]));
+    const nameByUser = new Map(opponents.map((row) => [row.userId, row.name]));
 
     return rows.map((row) => ({
         ...row,
@@ -508,6 +544,9 @@ export async function ensureAchievementCatalogue(seeds: readonly AchievementSeed
 export async function ensureProfileForUser(userId: string, fallbackName: string) {
     const existing = await getProfileByUserId(userId);
     if (existing) return existing;
+
+    const [account] = await db.select({ deletedAt: user.deletedAt }).from(user).where(eq(user.id, userId));
+    if (account?.deletedAt) throw new Error("This account was deleted");
 
     const base = sanitizeGamerTag(fallbackName) || `player_${userId.slice(0, 6)}`;
     let username = base;

@@ -1,0 +1,1 @@
+ALTER TABLE "match_stakes" ADD COLUMN "split" integer[] DEFAULT '{100}' NOT NULL;

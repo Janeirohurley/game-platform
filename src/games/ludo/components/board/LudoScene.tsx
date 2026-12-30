@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { useFrame, useThree, type CanvasProps } from "@react-three/fiber";
 import { ContactShadows } from "@react-three/drei";
 
+import { HEX_MIN_PLAYER_COUNT } from "../../data/track";
+
 // La scène autour du plateau : une table de jeu en bois dans une pièce
 // sombre, éclairée par une lampe, avec des ombres et un peu de poussière
 // dans la lumière.
@@ -31,7 +33,7 @@ export const LUDO_CANVAS_PROPS: Partial<CanvasProps> = {
   // near 0.5 au lieu de 0.1 : bien plus de précision de profondeur pour les
   // couches fines du plateau (cases, étoiles, cadres), donc plus de
   // scintillement (z-fighting) à distance.
-  camera: { position: [0, 16, 16], fov: 60, near: 0.5, far: 200 },
+  camera: { position: [0, 10.5, 9.5], fov: 60, near: 0.5, far: 200 },
   // Le plateau se manipule au doigt (OrbitControls) : on neutralise les
   // gestes natifs du navigateur sur le canvas, sinon un glissement de caméra
   // déclenche un scroll, un zoom de page ou le « tirer pour rafraîchir ».
@@ -39,6 +41,14 @@ export const LUDO_CANVAS_PROPS: Partial<CanvasProps> = {
     gl.domElement.style.touchAction = "none";
   },
 };
+
+/** Garde le plateau entier dans la zone libre (voir `FrameCamera`). */
+const TARGET = [0, 0, 0] as const;
+export const ludoFraming = (playerCount: number) =>
+  // The six-armed board is wider than the classic one.
+  playerCount >= HEX_MIN_PLAYER_COUNT
+    ? { target: TARGET, minAspect: 1.15, minPull: 1.3 }
+    : { target: TARGET, minAspect: 0.95 };
 
 const TABLE_RADIUS = 22;
 /** Dessus de la table : juste sous le socle (dont le dessous est à -0.15). */

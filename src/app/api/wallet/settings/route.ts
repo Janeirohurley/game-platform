@@ -19,7 +19,7 @@ export async function GET(request: Request) {
       settings: {
         pointsCurrency: POINTS_CURRENCY,
         currency: settings.currency,
-        buyPointsPerUnit: settings.buyPointsPerUnit,
+        buyMinorPerPoint: settings.buyMinorPerPoint,
         sellMinorPerPoint: settings.sellMinorPerPoint,
         minWithdrawalPoints: settings.minWithdrawalPoints,
         minStakePoints: settings.minStakePoints,

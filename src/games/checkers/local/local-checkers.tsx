@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback } from "react";
-import { HugeiconsIcon } from "@hugeicons/react";
-import { RefreshIcon } from "@hugeicons/core-free-icons";
+import { useState } from "react";
 
-import { CheckersBoard } from "../components/checkers-board";
-import { GameStatus } from "../components/game-status";
-import { useCheckersSelection } from "../use-checkers-selection";
+import { LocalFrame } from "@/components/game-frame/local-frame";
+import { useEndSeen } from "@/components/game-frame/mood";
+
+import { endCard } from "../components/cards";
+import { CheckersFrame } from "../components/checkers-frame";
+import { SIDES } from "../labels";
+import { useCheckersView } from "../use-checkers-view";
 import { useLocalCheckers } from "./use-local-checkers";
 
-const LABELS = { white: "Blancs", black: "Noirs" } as const;
+const NAMES = { white: SIDES.white.name, black: SIDES.black.name };
 
 /**
  * Two players, one device, no server.
@@ -19,48 +21,51 @@ const LABELS = { white: "Blancs", black: "Noirs" } as const;
  * front of the same screen anyway.
  */
 export function LocalCheckers() {
-  const { state, lastMove, play, reset } = useLocalCheckers();
+  const { state, lastMove, play, reset, durationMs } = useLocalCheckers();
+  const [paused, setPaused] = useState(false);
 
-  const playing = state.outcome.kind === "playing";
-  const { from, pending, targets, movableFrom, rejected, select, reset: clearSelection } =
-    useCheckersSelection(state, playing, play);
-
-  const handleReset = useCallback(() => {
-    clearSelection();
-    reset();
-  }, [clearSelection, reset]);
+  const { outcome } = state;
+  const playing = outcome.kind === "playing";
+  const view = useCheckersView({
+    state,
+    playing,
+    canPlay: playing,
+    lastMove,
+    orientation: "white",
+    viewer: "both",
+    names: NAMES,
+    onMove: play,
+  });
+  const over = useEndSeen(!playing && !view.walking);
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <GameStatus
-        board={state.board}
-        turn={state.turn}
-        outcome={state.outcome}
-        labels={LABELS}
-        invalidHint={rejected !== null}
-      />
-
-      <CheckersBoard
-        board={state.board}
-        orientation="white"
-        from={from}
-        pending={pending}
-        targets={targets}
-        movableFrom={movableFrom}
-        rejected={rejected}
-        lastMove={lastMove}
-        disabled={!playing}
-        onSelect={select}
-      />
-
-      <button
-        type="button"
-        onClick={handleReset}
-        className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-5 text-sm font-semibold transition hover:bg-slate-950 hover:text-white dark:border-white/10 dark:hover:bg-white dark:hover:text-black"
-      >
-        <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={1.8} />
-        <span>{playing ? "Recommencer" : "Nouvelle partie"}</span>
-      </button>
-    </div>
+    <LocalFrame
+      frame={CheckersFrame}
+      slug="checkers"
+      paused={paused}
+      onPause={setPaused}
+      onRestart={reset}
+      keepsGame
+      end={
+        over && !playing
+          ? endCard(
+              {
+                winner: outcome.kind === "win" ? outcome.winner : null,
+                reason: outcome.reason,
+              },
+              { board: state.board, durationMs },
+            )
+          : null
+      }
+      players={(["white", "black"] as const).map((side) => ({
+        id: side,
+        name: NAMES[side],
+        ...view.seat(side),
+      }))}
+      actions={[view.action]}
+      card={view.card}
+    >
+      {view.board}
+    </LocalFrame>
   );
 }

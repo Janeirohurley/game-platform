@@ -9,6 +9,24 @@
  *   3. add one entry here.
  * The catalog page renders whatever this registry contains — nothing
  * is hardcoded in the page anymore.
+ *
+ * "Prépare ta partie" (`/games/<slug>/prepare`) is drawn from the same
+ * entry. The ways to play come from `playableOnline` and `localModes`, the
+ * table sizes from `minPlayers`, `maxPlayers` and `allowedPlayerCounts`.
+ * `setup` only adds what is special. Dominoes for 2 to 4, online or on one
+ * screen, need nothing more than:
+ *
+ *   { id: "dominos", slug: "dominos", title: "Dominos", description: "…",
+ *     category: "Board", minPlayers: 2, maxPlayers: 4, status: "live",
+ *     playableOnline: true, localModes: ["shared"] }
+ *
+ * and to add a choice, for instance the hand size on one screen:
+ *
+ *     setup: { shared: [{ id: "hand", label: "Dominos en main",
+ *       values: [{ value: 6 }, { value: 7 }], initial: 7 }] }
+ *
+ * `/games/<slug>/local` reads the choices with `useLocalLaunch`, and
+ * `PlayOnline` applies them by itself (see `lib/games/launch.ts`).
  */
 
 export const GAME_CATEGORIES = [
@@ -21,7 +39,44 @@ export const GAME_CATEGORIES = [
 
 export type GameCategory = (typeof GAME_CATEGORIES)[number];
 
+/** Shelf and filter names of the library (`/games`). */
+export const CATEGORY_LABELS: Record<GameCategory, string> = {
+  Board: "Plateau",
+  Arcade: "Arcade",
+  Strategy: "Stratégie",
+  Racing: "Course",
+  Puzzle: "Réflexion",
+};
+
 export type GameStatus = "live" | "coming-soon";
+
+export type ChoiceValue = number | string;
+
+export interface GameOption {
+  /**
+   * Handed to the game under this name. Online it must be a host setting
+   * the room accepts through `updateLobbySettings`. Two names also change
+   * the table: `level` is written under the computer, `color` is the seat
+   * you take (0 plays first).
+   */
+  id: string;
+  label: string;
+  /** The label defaults to the value. */
+  values: readonly { value: ChoiceValue; label?: string; hint?: string }[];
+  initial: ChoiceValue;
+  note?: string;
+}
+
+export interface GameSetup {
+  /** Seats in playing order. Generic colours without a name otherwise. */
+  seats?: readonly { name: string; color: string }[];
+  /** Local seats can each be a friend or a computer of one of these levels. */
+  seatLevel?: GameOption;
+  online?: readonly GameOption[];
+  shared?: readonly GameOption[];
+  /** `players` counts you and the computers. Alone when it is absent. */
+  solo?: { players?: readonly number[]; options?: readonly GameOption[] };
+}
 
 export interface GameEntry {
   /** Stable id — matches the realtime room name on the Colyseus server. */
@@ -29,6 +84,8 @@ export interface GameEntry {
   /** Route segment under /games. */
   slug: string;
   title: string;
+  /** French name, when it differs from `title`. */
+  name?: string;
   description: string;
   category: GameCategory;
   /** Player bounds for the realtime rooms (mirrors the server registry). */
@@ -56,6 +113,18 @@ export interface GameEntry {
   image?: string;
   /** Two-letter monogram used when no image is available. */
   icon?: string;
+  /** Color of the box in the library (hex). Derived from the id when absent. */
+  color?: string;
+  /** Square drawing on the box, under /public. Monogram when absent. */
+  art?: string;
+  /**
+   * What `/games/<slug>/local` offers: solo (against the computer or a
+   * score), several people on one screen. `minPlayers` cannot tell: it
+   * describes the online rooms.
+   */
+  localModes?: readonly ("solo" | "shared")[];
+  /** Special choices of "Prépare ta partie" (see the top of this file). */
+  setup?: GameSetup;
   /** Tailwind gradient for the fallback visual. */
   accent?: string;
   glow?: string;
@@ -70,7 +139,7 @@ export interface GameEntry {
 // GAME_IDS feeds the DB CHECK constraints (profiles, bots, stakes). Adding a
 // game here changes the generated DDL, so a migration must ship in the same
 // change — otherwise Drizzle and Postgres disagree.
-export const GAME_IDS = ["ludo", "checkers", "rally", "tetris", "chess"] as const;
+export const GAME_IDS = ["ludo", "checkers", "rally", "tetris", "chess", "ikibuguzo"] as const;
 
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -78,27 +147,120 @@ export function isGameId(value: string): value is GameId {
   return (GAME_IDS as readonly string[]).includes(value);
 }
 
+/**
+ * What the players of ikibuguzo agree on. The names are those of `Rules` in
+ * `games/ikibuguzo/engine.ts`, and of the settings of its room.
+ */
+const IKIBUGUZO_RULES: readonly GameOption[] = [
+  {
+    id: "prep",
+    label: "Préparation",
+    values: [
+      { value: "libre", label: "Libre", hint: "cachée à l’autre" },
+      { value: "quatre", label: "4 par trou", hint: "tout de suite" },
+    ],
+    initial: "libre",
+  },
+  {
+    id: "temps",
+    label: "Temps pour préparer",
+    values: [
+      { value: 30, label: "30 s" },
+      { value: 60, label: "60 s" },
+      { value: 90, label: "90 s" },
+    ],
+    initial: 60,
+  },
+  {
+    id: "prise",
+    label: "Pour prendre en face",
+    values: [
+      { value: "un", label: "Un trou plein", hint: "suffit" },
+      { value: "deux", label: "Les deux", hint: "doivent être pleins" },
+    ],
+    initial: "un",
+  },
+  {
+    id: "seul",
+    label: "Un caillou seul",
+    values: [
+      { value: "joue", label: "Se joue" },
+      { value: "non", label: "Ne se joue pas" },
+    ],
+    initial: "joue",
+  },
+  {
+    id: "manches",
+    label: "Manches",
+    values: [
+      { value: 2, label: "2", hint: "chacun commence" },
+      { value: 1, label: "1", hint: "plus court" },
+    ],
+    initial: 2,
+  },
+];
+
 export const GAMES: readonly GameEntry[] = [
   {
     id: "ludo",
     slug: "ludo",
     title: "Ludo",
     description:
-      "The classic race-to-home board game — play locally or in realtime online rooms with 2 to 6 players.",
+      "The classic race-to-home board game — play locally or in realtime online rooms with 2 to 8 players.",
     category: "Board",
     minPlayers: 2,
-    // Six is the size of the client colour palette in
+    // Eight is the size of the client colour palette in
     // `games/ludo/data/track.ts` (LUDO_PALETTE). Must stay equal to
     // the server's `maxPlayers` for the Ludo entry — the two registries
     // are hand-duplicated across separate repositories, so a table the
     // client offers but the server refuses would only fail at creation.
-    maxPlayers: 6,
-    allowedPlayerCounts: [2, 3, 4, 5, 6],
+    maxPlayers: 8,
+    allowedPlayerCounts: [2, 3, 4, 5, 6, 7, 8],
     // The only game with a brain today (bots/brain/ludo-bot-driver.ts).
     supportsBots: true,
     status: "live",
     playableOnline: true,
     image: "/covers/ludo.jpg",
+    color: "#24387f",
+    art: "/home/ludo.svg",
+    localModes: ["shared", "solo"],
+    setup: {
+      // LUDO_PALETTE order: the rank decides the colour.
+      seats: [
+        { name: "Jaune", color: "#f6b71c" },
+        { name: "Rouge", color: "#e23a2b" },
+        { name: "Bleu", color: "#1f7fe0" },
+        { name: "Vert", color: "#12a35a" },
+        { name: "Orange", color: "#f07f13" },
+        { name: "Violet", color: "#9a3fd0" },
+        { name: "Rose", color: "#ff74b4" },
+        { name: "Turquoise", color: "#12bfc4" },
+      ],
+      seatLevel: {
+        id: "level",
+        label: "Niveau",
+        values: [
+          { value: "easy", label: "Facile" },
+          { value: "normal", label: "Normal" },
+          { value: "hard", label: "Difficile" },
+        ],
+        initial: "normal",
+      },
+      online: [
+        {
+          id: "turnDurationMs",
+          label: "Temps par coup",
+          values: [
+            { value: 0, label: "Sans limite" },
+            { value: 30_000, label: "30 s" },
+            { value: 60_000, label: "60 s" },
+            { value: 90_000, label: "90 s" },
+          ],
+          initial: 30_000,
+        },
+      ],
+      solo: { players: [2, 3, 4, 5, 6, 7, 8] },
+    },
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",
     glow: "bg-cyan-400/20",
@@ -109,12 +271,22 @@ export const GAMES: readonly GameEntry[] = [
     title: "Checkers",
     description:
       "Le jeu de dames classique — capture obligatoire, rafles et promotion en dame. À deux sur un écran ou en ligne.",
-    category: "Strategy",
+    category: "Board",
     minPlayers: 2,
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
     image: "/covers/checkers.jpg",
+    name: "Dames",
+    color: "#7d2b18",
+    art: "/home/checkers.svg",
+    localModes: ["shared"],
+    setup: {
+      seats: [
+        { name: "Blancs", color: "#f3ead6" },
+        { name: "Rouges", color: "#e3261f" },
+      ],
+    },
     icon: "CH",
     accent: "from-amber-300 via-orange-500 to-rose-700",
     glow: "bg-amber-400/20",
@@ -132,6 +304,27 @@ export const GAMES: readonly GameEntry[] = [
     "playableOnline" : true,
     "icon" : "TE",
     "image" : "/covers/tetris.jpg",
+    color: "#4d59ee",
+    art: "/home/tetris.svg",
+    localModes: ["solo"],
+    setup: {
+      solo: {
+        options: [
+          {
+            id: "startLines",
+            label: "Lignes de départ",
+            values: Array.from({ length: 11 }, (_, value) => ({ value })),
+            initial: 0,
+          },
+          {
+            id: "startLevel",
+            label: "Vitesse",
+            values: Array.from({ length: 6 }, (_, i) => ({ value: i + 1 })),
+            initial: 1,
+          },
+        ],
+      },
+    },
     "accent" : "from-purple-300 via-pink-500 to-rose-700",
     "glow" : "bg-purple-400/20"
   },
@@ -146,7 +339,30 @@ export const GAMES: readonly GameEntry[] = [
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
-    image: "/Rally.jpg",
+    color: "#d95f14",
+    art: "/boxes/rally.svg",
+    localModes: ["solo"],
+    setup: {
+      seats: [
+        { name: "Rouge", color: "#d9553a" },
+        { name: "Vert", color: "#23865e" },
+      ],
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "chill", label: "Tranquille" },
+              { value: "club", label: "Club" },
+              { value: "pro", label: "Pro" },
+            ],
+            initial: "club",
+          },
+        ],
+      },
+    },
     icon: "RA",
     accent: "from-orange-300 via-red-500 to-emerald-800",
     glow: "bg-orange-400/20",
@@ -157,17 +373,104 @@ export const GAMES: readonly GameEntry[] = [
     title: "Chess",
     description:
       "Échecs 3D : deux joueurs sur un écran ou contre Stockfish. Règles complètes, promotion, roque et échec et mat.",
-    category: "Strategy",
+    category: "Board",
     minPlayers: 2,
     maxPlayers: 2,
     status: "live",
     playableOnline: true,
     image: "/covers/chess.jpg",
+    name: "Échecs",
+    color: "#1f4a3c",
+    art: "/boxes/chess.svg",
+    localModes: ["solo", "shared"],
+    setup: {
+      seats: [
+        { name: "Blancs", color: "#f3ead6" },
+        { name: "Noirs", color: "#3a3350" },
+      ],
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "color",
+            label: "Ta couleur",
+            values: [
+              { value: 0, label: "Blancs" },
+              { value: 1, label: "Noirs" },
+            ],
+            initial: 0,
+            note: "Les blancs commencent.",
+          },
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "chill", label: "Tranquille", hint: "pour débuter" },
+              { value: "club", label: "Club", hint: "pour progresser" },
+              { value: "pro", label: "Pro", hint: "comme avant" },
+            ],
+            initial: "club",
+          },
+        ],
+      },
+    },
     icon: "EC",
     accent: "from-stone-200 via-amber-300 to-amber-800",
     glow: "bg-amber-300/20",
   },
+  {
+    id: "ikibuguzo",
+    slug: "ikibuguzo",
+    title: "Ikibuguzo",
+    description:
+      "L’urubugu du Burundi : 32 trous, 64 cailloux. Range les tiens en secret, sème, et prends ceux de l’autre.",
+    category: "Board",
+    minPlayers: 2,
+    maxPlayers: 2,
+    status: "live",
+    playableOnline: true,
+    color: "#0e6673",
+    art: "/boxes/ikibuguzo.svg",
+    icon: "IK",
+    localModes: ["shared", "solo"],
+    setup: {
+      online: IKIBUGUZO_RULES,
+      shared: IKIBUGUZO_RULES,
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "tranquille", label: "Tranquille" },
+              { value: "club", label: "Club" },
+              { value: "pro", label: "Pro" },
+            ],
+            initial: "club",
+          },
+          ...IKIBUGUZO_RULES,
+        ],
+      },
+    },
+    accent: "from-amber-300 via-orange-600 to-violet-800",
+    glow: "bg-amber-400/20",
+  },
 ] as const;
+
+/** Name shown to players. */
+export function gameName(game: GameEntry): string {
+  return game.name ?? game.title;
+}
+
+/** "2 joueurs", "1 ou 2 joueurs", "2 à 6 joueurs". */
+export function playersLabel({ minPlayers, maxPlayers }: GameEntry): string {
+  if (maxPlayers === 1) return "1 joueur";
+  if (minPlayers === maxPlayers) return `${maxPlayers} joueurs`;
+
+  const link = maxPlayers - minPlayers === 1 ? "ou" : "à";
+  return `${minPlayers} ${link} ${maxPlayers} joueurs`;
+}
 
 /** All catalog entries, newest additions last. */
 export function listGames(): GameEntry[] {
@@ -214,7 +517,10 @@ export function isGamePlayableOnline(slug: string): boolean {
  */
 export function tablePlayerCounts(slug: string): number[] {
   const game = getGameBySlug(slug);
-  if (!game) return [2];
+  return game ? playerCounts(game) : [2];
+}
+
+export function playerCounts(game: GameEntry): number[] {
   if (game.allowedPlayerCounts && game.allowedPlayerCounts.length > 0) {
     return [...game.allowedPlayerCounts].sort((a, b) => a - b);
   }
@@ -224,9 +530,4 @@ export function tablePlayerCounts(slug: string): number[] {
   const min = Math.max(2, game.minPlayers);
   const max = Math.max(min, game.maxPlayers);
   return Array.from({ length: max - min + 1 }, (_, index) => min + index);
-}
-
-/** True when the realtime server can seat bots for this game. */
-export function gameSupportsBots(slug: string): boolean {
-  return Boolean(getGameBySlug(slug)?.supportsBots);
 }

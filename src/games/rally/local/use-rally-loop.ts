@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { clearGameState, loadGameState, saveGameState } from "@/lib/games/persistence";
 
-import { FIXED_STEP_SECONDS, PADDLE_RANGE } from "../engine/constants";
+import { Effects } from "../effects";
+import { FIXED_STEP_SECONDS, TABLE } from "../engine/constants";
 import { RallyMatch } from "../engine/rally-match";
 import type { Difficulty, RallyEvent, RallySave, RallySnapshot } from "../engine/types";
 
@@ -18,15 +19,20 @@ const SAVE_VERSION = 1;
 
 interface RallyLoop {
   match: RallyMatch;
+  /** What is drawn around the ball. */
+  effects: Effects;
+  /** The last ball has been watched: the end may be shown. */
+  settled: boolean;
   /** Mirrored a few times a second — enough for the scoreboard. */
   hud: RallySnapshot;
   lastPoint: { reason: string; side: 0 | 1 } | null;
   start: (level: Difficulty) => void;
   serve: () => void;
   togglePause: () => void;
-  /** Steer the paddle from a 0..1 position across the viewport. */
-  aimAtRatio: (ratio: number) => void;
-  nudge: (direction: -1 | 1) => void;
+  mustServe: () => boolean;
+  /** Steer the paddle to a place across the table, or by a step. */
+  aim: (x: number) => void;
+  nudge: (dx: number) => void;
   setPower: (down: boolean) => void;
 }
 
@@ -41,31 +47,56 @@ interface RallyLoop {
  * also frozen while hidden (the page is not being watched — same rule as
  * Tetris). A manual pause always wins over the automatic one.
  */
-export function useRallyLoop(level: Difficulty): RallyLoop {
+export function useRallyLoop(prepared: Difficulty | null): RallyLoop {
   const [lastPoint, setLastPoint] = useState<RallyLoop["lastPoint"]>(null);
+  const [settled, setSettled] = useState(true);
+  const [effects] = useState(() => new Effects());
 
   // The match is a mutable object created once. A lazy useState holds it
   // for the life of the component and, unlike a ref, is safe to read
   // while rendering. On the very first call we rehydrate a saved match
-  // (unless it was finished or never started) instead of a fresh one.
+  // (unless it was finished or never started), or start the one that was
+  // just prepared.
   const [match] = useState(() => {
+    let booting = true;
     const options = {
-      level,
+      level: prepared ?? "club",
       onEvent: (event: RallyEvent) => {
+        // Starting here emits events while React renders: nothing to show yet.
+        if (booting) return;
+        if (event.type === "hit") effects.hit(event.side === 0, event.side, event.powered);
+        if (event.type === "net") effects.net();
+        if (event.type === "bounce") effects.bounce({ ...event, y: TABLE.top });
         if (event.type === "point") {
           setLastPoint({ reason: event.reason, side: event.side });
+          setSettled(false);
+          // The engine has just kept a quarter of the speed.
+          const { ball } = booted;
+          effects.point(
+            { ...ball, vx: ball.vx * 4, vz: ball.vz * 4 },
+            event.side,
+            event.reason,
+            1,
+            event.matchOver,
+          );
         }
         if (event.type === "serve" || event.type === "start") {
           setLastPoint(null);
+          effects.serve(event.type === "serve" ? event.side : undefined);
         }
       },
     };
 
-    const saved = loadGameState<RallySave>(SAVE_KEY, SAVE_VERSION);
-    if (saved && saved.state !== "over" && saved.state !== "intro") {
-      return RallyMatch.restore(saved, options);
-    }
-    return new RallyMatch(options);
+    const saved = prepared
+      ? null
+      : loadGameState<RallySave>(SAVE_KEY, SAVE_VERSION);
+    const booted =
+      saved && saved.state !== "over" && saved.state !== "intro"
+        ? RallyMatch.restore(saved, options)
+        : new RallyMatch(options);
+    if (prepared) booted.start(prepared);
+    booting = false;
+    return booted;
   });
 
   const [hud, setHud] = useState<RallySnapshot>(() => match.snapshot());
@@ -86,6 +117,7 @@ export function useRallyLoop(level: Difficulty): RallyLoop {
 
       while (accumulator >= FIXED_STEP_SECONDS) {
         match.step(FIXED_STEP_SECONDS);
+        effects.step(FIXED_STEP_SECONDS, match.state, match.ball);
         accumulator -= FIXED_STEP_SECONDS;
       }
 
@@ -94,12 +126,13 @@ export function useRallyLoop(level: Difficulty): RallyLoop {
       if (sinceHud >= 0.1) {
         sinceHud = 0;
         setHud(match.snapshot());
+        setSettled(effects.settled());
       }
     };
 
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [match]);
+  }, [match, effects]);
 
   // Freeze the match when the tab is hidden, and resume it on return — unless
   // the player paused by hand, which always takes precedence. The engine is
@@ -151,19 +184,13 @@ export function useRallyLoop(level: Difficulty): RallyLoop {
     setHud(match.snapshot());
   }, [match]);
 
-  const aimAtRatio = useCallback(
-    (ratio: number) => {
-      match.setTarget((ratio * 2 - 1) * PADDLE_RANGE);
-    },
+  const mustServe = useCallback(
+    () => match.state === "ready" && match.server === 0,
     [match],
   );
 
-  const nudge = useCallback(
-    (direction: -1 | 1) => {
-      match.nudgeTarget((direction * 6) / 120);
-    },
-    [match],
-  );
+  const aim = useCallback((x: number) => match.setTarget(x), [match]);
+  const nudge = useCallback((dx: number) => match.nudgeTarget(dx), [match]);
 
   const setPower = useCallback(
     (down: boolean) => {
@@ -174,12 +201,15 @@ export function useRallyLoop(level: Difficulty): RallyLoop {
 
   return {
     match,
+    effects,
+    settled,
     hud,
     lastPoint,
     start,
     serve,
     togglePause,
-    aimAtRatio,
+    mustServe,
+    aim,
     nudge,
     setPower,
   };

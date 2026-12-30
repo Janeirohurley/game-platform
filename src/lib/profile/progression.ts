@@ -23,9 +23,8 @@ export interface ParticipantResult {
     playerCount: number;
     /** Seat index at match end (0 when the game does not use seats). */
     seat?: number;
-    /** Streak state BEFORE this match (read inside the transaction). */
-    currentStreak: number;
-    bestStreak: number;
+    /** Gone before the end; absent from an older game server. */
+    leftEarly?: boolean;
 }
 
 /** Per-participant deltas to persist for a finished match. */
@@ -35,10 +34,6 @@ export interface ParticipantDeltas {
     outcome: ParticipantResult["outcome"];
     xpEarned: number;
     ratingDelta: number;
-    /** Streak after this match (signed; negative = active loss streak). */
-    currentStreak: number;
-    /** True when the new streak's magnitude beats the stored best. */
-    isBestStreak: boolean;
     durationSeconds: number;
 }
 
@@ -95,8 +90,32 @@ export function nextStreak(
     return current;
 }
 
-export function isBestStreak(current: number, best: number): boolean {
-    return Math.abs(current) > Math.abs(best);
+/** Streaks replayed over a whole history, oldest first. Only wins make a best one. */
+export function replayStreaks(outcomes: readonly ParticipantResult["outcome"][]) {
+    let currentStreak = 0;
+    let bestStreak = 0;
+    for (const outcome of outcomes) {
+        currentStreak = nextStreak(currentStreak, outcome);
+        bestStreak = Math.max(bestStreak, currentStreak);
+    }
+    return { currentStreak, bestStreak };
+}
+
+/**
+ * The rating change of a recorded match. The oldest rows were written with
+ * the change already taken off `ratingBefore`, so it counted twice there:
+ * they are recognised by the rule, and shown right without being rewritten.
+ */
+export function ratingChange(match: {
+    outcome: ParticipantResult["outcome"];
+    playerCount: number;
+    ratingBefore: number;
+    ratingAfter: number;
+}): number {
+    if (match.ratingAfter === 0) return 0; // never rated
+    const change = ratingDelta(match.outcome, match.playerCount);
+    const doubled = match.ratingAfter !== Math.max(100, match.ratingBefore + change);
+    return match.ratingAfter - match.ratingBefore - (doubled ? change : 0);
 }
 
 /** Durations are server-measured but clamped defensively (4 h ceiling). */
@@ -108,15 +127,12 @@ function saneDuration(seconds: number): number {
 export function applyProgression(
     result: ParticipantResult,
 ): ParticipantDeltas {
-    const streak = nextStreak(result.currentStreak, result.outcome);
     return {
         userId: result.userId,
         gameId: result.gameId,
         outcome: result.outcome,
         xpEarned: matchXp(result.outcome, result.playerCount),
         ratingDelta: ratingDelta(result.outcome, result.playerCount),
-        currentStreak: streak,
-        isBestStreak: isBestStreak(streak, result.bestStreak),
         durationSeconds: saneDuration(result.durationSeconds),
     };
 }
@@ -149,6 +165,8 @@ export function nextProfileValues(
     totalPlaySeconds: number;
 } {
     const xp = profile.xp + deltas.xpEarned;
+    // Over every game, not only the last one played.
+    const currentStreak = nextStreak(profile.currentStreak, deltas.outcome);
     const outcomeCount = (outcome: ParticipantResult["outcome"]) =>
         deltas.outcome === outcome ? 1 : 0;
 
@@ -160,10 +178,8 @@ export function nextProfileValues(
         wins: profile.wins + outcomeCount("win"),
         losses: profile.losses + outcomeCount("loss"),
         draws: profile.draws + outcomeCount("draw"),
-        currentStreak: deltas.currentStreak,
-        bestStreak: deltas.isBestStreak
-            ? Math.abs(deltas.currentStreak)
-            : profile.bestStreak,
+        currentStreak,
+        bestStreak: Math.max(profile.bestStreak, currentStreak),
         totalPlaySeconds: profile.totalPlaySeconds + deltas.durationSeconds,
     };
 }
@@ -193,6 +209,7 @@ export function nextGameStatsValues(
 } {
     const outcomeCount = (outcome: ParticipantResult["outcome"]) =>
         deltas.outcome === outcome ? 1 : 0;
+    const currentStreak = nextStreak(stats.currentStreak, deltas.outcome);
 
     return {
         gamesPlayed: stats.gamesPlayed + 1,
@@ -200,10 +217,8 @@ export function nextGameStatsValues(
         losses: stats.losses + outcomeCount("loss"),
         draws: stats.draws + outcomeCount("draw"),
         rating: Math.max(100, stats.rating + deltas.ratingDelta),
-        currentStreak: deltas.currentStreak,
-        bestStreak: deltas.isBestStreak
-            ? Math.abs(deltas.currentStreak)
-            : stats.bestStreak,
+        currentStreak,
+        bestStreak: Math.max(stats.bestStreak, currentStreak),
         totalPlaySeconds: stats.totalPlaySeconds + deltas.durationSeconds,
     };
 }
@@ -215,12 +230,10 @@ export function nextGameStatsValues(
 export interface AchievementContext {
     /** Deltas computed for this match, for this participant. */
     deltas: ParticipantDeltas;
+    /** The freshly updated totals, over every game. */
+    profile: { gamesPlayed: number; currentStreak: number };
     /** The freshly updated per-game row. */
-    gameStats: {
-        gamesPlayed: number;
-        wins: number;
-        currentStreak: number;
-    };
+    gameStats: { gamesPlayed: number };
 }
 
 export type AchievementRule = (context: AchievementContext) => boolean;
@@ -233,11 +246,11 @@ export type AchievementRule = (context: AchievementContext) => boolean;
  */
 export const ACHIEVEMENT_RULES: Record<string, AchievementRule> = {
     "first-win": (c) => c.deltas.outcome === "win",
-    "ten-matches": (c) => c.gameStats.gamesPlayed >= 10,
-    "fifty-matches": (c) => c.gameStats.gamesPlayed >= 50,
-    "hundred-matches": (c) => c.gameStats.gamesPlayed >= 100,
-    "streak-3": (c) => c.gameStats.currentStreak >= 3,
-    "streak-10": (c) => c.gameStats.currentStreak >= 10,
+    "ten-matches": (c) => c.profile.gamesPlayed >= 10,
+    "fifty-matches": (c) => c.profile.gamesPlayed >= 50,
+    "hundred-matches": (c) => c.profile.gamesPlayed >= 100,
+    "streak-3": (c) => c.profile.currentStreak >= 3,
+    "streak-10": (c) => c.profile.currentStreak >= 10,
     "ludo-25": (c) =>
         c.deltas.gameId === "ludo" && c.gameStats.gamesPlayed >= 25,
     "checkers-25": (c) =>

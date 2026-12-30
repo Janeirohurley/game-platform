@@ -339,6 +339,9 @@ export const gameMatches = pgTable(
         /** Opponents' user ids — powers “Défaite contre @Alex”. */
         opponentIds: jsonb("opponent_ids"),
 
+        /** Gone before the end. Null on the matches older than this column. */
+        leftEarly: boolean("left_early"),
+
         playedAt: timestamp("played_at").defaultNow().notNull(),
     },
     (table) => [

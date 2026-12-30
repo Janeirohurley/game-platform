@@ -15,7 +15,7 @@
  * Dépendances : react, three >= 0.152.   npm i three && npm i -D @types/three
  */
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import * as THREE from "three";
 
@@ -488,6 +488,40 @@ function buildCard(o: BuildOptions, aniso: number): CardBuild {
 /*  Composant                                                             */
 /* ====================================================================== */
 
+const SUIT_SIGNS: Record<CardSuit, string> = { hearts: "♥", diamonds: "♦", clubs: "♣", spades: "♠" };
+
+/** Carte dessinée, montrée quand le navigateur n'a pas WebGL. */
+function StillCard({ rank, suit, back, backColor, inkColor }: {
+  rank: CardRank; suit: CardSuit; back: boolean; backColor: string; inkColor: string;
+}) {
+  const sign = `${SUIT_SIGNS[suit]}\uFE0E`;
+  const corner = (
+    <g fontSize="13" fontWeight="bold">
+      <text x="29" y="19">{rank}</text>
+      <text x="29" y="31">{sign}</text>
+    </g>
+  );
+  return (
+    <svg viewBox="0 0 100 110" className="size-full" aria-hidden textAnchor="middle" fontFamily={SERIF} fill={inkColor}>
+      <rect x="18" y="8" width="66" height="96" rx="6" opacity=".35" />
+      <rect x="17" y="5" width="66" height="96" rx="6" fill="#f8fafc" />
+      {back ? (
+        <g stroke="#fff" fill="none">
+          <rect x="21" y="9" width="58" height="88" rx="4" fill={backColor} />
+          <circle cx="50" cy="53" r="13" />
+          <path d="M50 43l7 10-7 10-7-10z" />
+        </g>
+      ) : (
+        <>
+          {corner}
+          <g transform="rotate(180 50 53)">{corner}</g>
+          <text x="50" y="68" fontSize="46">{sign}</text>
+        </>
+      )}
+    </svg>
+  );
+}
+
 interface LiveOptions {
   width: number; height: number;
   clickable: boolean; rotateSpeed: number; flipDuration: number;
@@ -530,6 +564,7 @@ export default function PlayingCard({
   onFlip,
 }: PlayingCardProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const sceneRef = useRef<SceneRefs | null>(null);
   const cardRef = useRef<CardBuild | null>(null);
   const flipRef = useRef<FlipState>({
@@ -597,10 +632,11 @@ export default function PlayingCard({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
-    } catch (err) {
-      console.error("PlayingCard : WebGL indisponible", err);
-      return undefined;
+    } catch {
+      const fallbackFrame = requestAnimationFrame(() => setUnavailable(true));
+      return () => cancelAnimationFrame(fallbackFrame);
     }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = NEUTRAL_TONE_MAPPING;
@@ -678,7 +714,6 @@ export default function PlayingCard({
     host.addEventListener("click", onClick);
 
     /* --- boucle --- */
-    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cA = new THREE.Color(), cB = new THREE.Color();
     const mix = (a: string, b: string, e: number, out: THREE.Color) => out.set(a).lerp(cB.set(b), e);
     let raf = 0, last = performance.now(), spin = 0, animating = false, fovNow = cam.fov;
@@ -693,7 +728,7 @@ export default function PlayingCard({
       const f = flipRef.current;
       let lift = 0, roll = 0;
       if (f.active) {
-        const p = clamp01((now - f.start) / Math.max(1, o.flipDuration));
+        const p = clamp01((now - f.start) / Math.max(1, reduce ? 0 : o.flipDuration));
         f.angle = f.from + (f.to - f.from) * easeInOutCubic(p);
         lift = Math.sin(Math.PI * p);
         roll = lift * 0.1 * (f.to > f.from ? -1 : 1);
@@ -704,7 +739,7 @@ export default function PlayingCard({
       const facing = Math.cos(yaw); // inverse l'inclinaison quand on voit le dos
 
       const k = 1 - Math.exp(-dt * 7);
-      const amount = clamp(o.tilt, 0, 2);
+      const amount = reduce ? 0 : clamp(o.tilt, 0, 2);
       tiltX += (targetX * amount - tiltX) * k;
       tiltY += (targetY * amount - tiltY) * k;
 
@@ -812,6 +847,10 @@ export default function PlayingCard({
         touchAction: "pan-y",
         ...style,
       }}
-    />
+    >
+      {unavailable && (
+        <StillCard rank={rank} suit={suit} back={flipped} backColor={backHex} inkColor={inkHex} />
+      )}
+    </div>
   );
 }

@@ -9,7 +9,7 @@
  *   - settleStakes pays the winner the pot MINUS rake (draws refund all).
  *
  * Skipped when DATABASE_URL is absent. Creates its own users/wallets and
- * removes them afterwards. JET is the internal stake token (no provider).
+ * removes them afterwards. They play in JET, a code nothing uses any more.
  */
 
 import "dotenv/config";
@@ -28,6 +28,7 @@ import {
   createMatchStake,
   holdStake,
   cancelHold,
+  refundForgottenStakes,
   voidStakes,
   settleStakes,
   getMatchStake,
@@ -38,10 +39,12 @@ const dbSuite = HAS_DB ? describe : describe.skip;
 
 const CURRENCY = "JET";
 const USER_A = `test-mstake-a-${randomUUID().slice(0, 12)}`;
+const USER_C = `test-mstake-c-${randomUUID().slice(0, 12)}`;
 const USER_B = `test-mstake-b-${randomUUID().slice(0, 12)}`;
 
 let walletA = "";
 let walletB = "";
+let walletC = "";
 
 function room(): string {
   return `room-${randomUUID().slice(0, 8)}`;
@@ -84,23 +87,25 @@ dbSuite("match-stakes service (database)", () => {
   beforeAll(async () => {
     await db.insert(user).values([
       { id: USER_A, name: "Stake A", email: `${USER_A}@example.test` },
+      { id: USER_C, name: "Stake C", email: `${USER_C}@example.test` },
       { id: USER_B, name: "Stake B", email: `${USER_B}@example.test` },
     ]);
     const { ensureWallet } = await import("../wallet");
     walletA = (await ensureWallet(USER_A, CURRENCY)).id;
     walletB = (await ensureWallet(USER_B, CURRENCY)).id;
+    walletC = (await ensureWallet(USER_C, CURRENCY)).id;
   }, 120_000);
 
   afterAll(async () => {
-    const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}))`;
+    const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}, ${USER_C}))`;
     const txScope = sql`(select id from wallet_transactions where wallet_id in ${walletsOf})`;
     const roomScope = sql`(select id from match_stakes where room_id like 'room-%')`;
     await db.delete(matchStakeHolds).where(sql`match_stake_id in ${roomScope}`);
     await db.delete(matchStakes).where(sql`room_id like 'room-%'`);
     await db.delete(ledgerEntries).where(sql`transaction_id in ${txScope}`);
     await db.delete(walletTransactions).where(sql`wallet_id in ${walletsOf}`);
-    await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B})`);
-    await db.delete(user).where(sql`id in (${USER_A}, ${USER_B})`);
+    await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B}, ${USER_C})`);
+    await db.delete(user).where(sql`id in (${USER_A}, ${USER_B}, ${USER_C})`);
   }, 120_000);
 
   test("createMatchStake is idempotent per room", async () => {
@@ -321,5 +326,80 @@ dbSuite("match-stakes service (database)", () => {
     expect(s!.status).toBe("settled");
     expect(s!.winnerUserId).toBe(USER_A);
     expect(s!.potMinor).toBe(200);
+  }, 120_000);
+
+  /** A match under way, the three of them having paid 100. */
+  async function running(split = [100]): Promise<string> {
+    const roomId = room();
+    await createMatchStake({ roomId, gameId: "ludo", currency: CURRENCY, stakeMinor: 100 });
+    for (const userId of [USER_A, USER_B, USER_C]) {
+      await holdStake({ userId, roomId, amountMinor: 100, currency: CURRENCY, idempotencyKey: "" });
+    }
+    await db
+      .update(matchStakes)
+      .set({ status: "playing", split, startedAt: new Date() })
+      .where(eq(matchStakes.roomId, roomId));
+    return roomId;
+  }
+  const balances = () => Promise.all([walletA, walletB, walletC].map((id) => getBalanceMinor(id)));
+  beforeAll(async () => {
+    for (const id of [walletA, walletB, walletC]) await fund(id, 1_000);
+  });
+  const change = async (before: number[]) =>
+    (await balances()).map((balance, i) => balance - before[i]);
+
+  test("the pot follows the percentages, the leaver gets nothing", async () => {
+    const before = await balances();
+    const roomId = await running([70, 30]);
+    const report = {
+      roomId,
+      outcomes: [
+        { userId: USER_C, outcome: "loss" as const },
+        { userId: USER_B, outcome: "win" as const, place: 1 },
+        { userId: USER_A, outcome: "loss" as const, place: 2 },
+      ],
+    };
+    const payouts = await settleStakes(report);
+    expect(await change(before)).toEqual([-10, 110, -100]);
+    expect(new Map(payouts.map((p) => [p.userId, p.amountMinor]))).toEqual(
+      new Map([[USER_A, 90], [USER_B, 210]]),
+    );
+    // Reported twice: same answer, nothing moves.
+    expect(await settleStakes(report)).toHaveLength(2);
+    expect(await change(before)).toEqual([-10, 110, -100]);
+  }, 120_000);
+
+  test("a stake the report ignores is given back, a leaver pays the even ones", async () => {
+    const before = await balances();
+    const roomId = await running();
+    await settleStakes({
+      roomId,
+      outcomes: [
+        { userId: USER_A, outcome: "loss" },
+        { userId: USER_B, outcome: "draw", place: 1 },
+      ],
+    });
+    expect(await change(before)).toEqual([-100, 100, 0]);
+  }, 120_000);
+
+  test("a player cannot take a running stake back, the server can", async () => {
+    const before = await balances();
+    const back = { userId: USER_C, roomId: await running(), idempotencyKey: "" };
+    await expect(cancelHold(back)).rejects.toThrow();
+    await cancelHold({ ...back, whilePlaying: true });
+    expect(await change(before)).toEqual([-100, -100, 0]);
+    await voidStakes(back.roomId);
+    expect(await change(before)).toEqual([0, 0, 0]);
+  }, 120_000);
+
+  test("a match forgotten by a dead server is given back", async () => {
+    const before = await balances();
+    const roomId = await running();
+    await db
+      .update(matchStakes)
+      .set({ startedAt: new Date(Date.now() - 13 * 3_600_000) })
+      .where(eq(matchStakes.roomId, roomId));
+    await refundForgottenStakes(USER_A);
+    expect(await change(before)).toEqual([0, 0, 0]);
   }, 120_000);
 });

@@ -1,209 +1,200 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
 import type { Room } from "@colyseus/sdk";
 
-import { ConsoleFit } from "../components/console/console-fit";
+import { HandChoice } from "@/components/game-frame/mood";
+import { useDesk } from "@/components/game-frame/use-desk";
+import { RulesIcon } from "@/components/game-frame/wooden-frame";
+import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
+import { whole } from "@/lib/games/paid";
+import { cn } from "cn";
+
+import { HowToPlay } from "../components/cards";
 import { TetrisConsole } from "../components/console/tetris-console";
+import { CONFETTI, useLeftHand } from "../components/screen";
+import { TetrisFrame } from "../components/tetris-frame";
+import styles from "../components/tetris.module.css";
 import { MiniBoard } from "./mini-board";
 import { ordinal, rankPlayers, viewToGame } from "./tetris-view";
+import type { TetrisPlayerView } from "./types";
 import { useConsoleInput } from "./use-console-input";
 import { useOnlineTetris } from "./use-online-tetris";
-import type { TetrisPlayerView } from "./types";
 
-interface TetrisRoomViewProps {
-  room: Room;
-  viewerUserId: string;
-  onLeave?: () => void;
-}
-
-/** `best` hors d'atteinte : la console n'affiche jamais « Max » en ligne. */
-const NO_RECORD = Number.MAX_SAFE_INTEGER;
+/** Une couleur de pion par place, jusqu'à dix. */
+const PLAYER_COLORS = [
+  "#4d59ee",
+  "#e0453a",
+  "#f0b429",
+  "#23a55a",
+  "#b04ad8",
+  "#f07a2a",
+  "#2ab3c9",
+  "#e86aa5",
+  "#8a5230",
+  "#8a93a8",
+];
 
 /**
  * Tetris en ligne : chacun joue SON plateau (même suite de pièces pour
  * tous), le dernier en vie gagne. La console du mode local affiche le
- * plateau du joueur ; les adversaires sont en miniature à côté.
+ * plateau du joueur ; ceux des adversaires sont à côté, en petit.
  *
- * Un spectateur (ou un joueur qui n'est plus en vie) peut cliquer sur un
- * petit plateau pour le suivre en grand.
+ * Qui ne joue pas (spectateur, éliminé) touche un adversaire pour le suivre
+ * en grand.
  */
-export function TetrisRoomView({ room, viewerUserId }: TetrisRoomViewProps) {
-  const { room: view, me, canPlay, send } = useOnlineTetris(room, viewerUserId);
-  const { pressed, dropped, handleKey } = useConsoleInput(canPlay, send);
-
-  const [followedId, setFollowedId] = useState<string | null>(null);
-
-  // On ne peut suivre quelqu'un que si on ne joue pas soi-même.
-  const iAmAlive = canPlay;
-  const ranking = rankPlayers(view.players);
-  const followed =
-    (!iAmAlive && view.players.find((p) => p.userId === followedId)) ||
-    (iAmAlive ? me : undefined) ||
-    me ||
-    ranking[0];
-
-  const showEliminated =
-    view.phase === "playing" && me !== undefined && me.status === "over";
-
-  // L'élimination se remarque mieux avec une alerte vocale discrète.
-  const announce = useRef("");
-  const [announcement, setAnnouncement] = useState("");
-  useEffect(() => {
-    const text = showEliminated ? `Éliminé, ${ordinal(me?.place ?? 0)} place.` : "";
-    if (text !== announce.current) {
-      announce.current = text;
-      setAnnouncement(text);
-    }
-  }, [showEliminated, me?.place]);
-
-  return (
-    <div className="relative flex h-full w-full flex-col items-center justify-center gap-3 overflow-hidden px-3 pt-16 pb-3 lg:flex-row lg:gap-8 lg:pt-3">
-      <div className="relative">
-        <ConsoleFit>
-          <TetrisConsole
-            game={viewToGame(followed)}
-            paused={false}
-            best={NO_RECORD}
-            soundOn={false}
-            pressed={pressed}
-            dropped={dropped}
-            onKey={handleKey}
-          />
-        </ConsoleFit>
-
-        {showEliminated && (
-          <div className="pointer-events-none absolute inset-x-0 top-1/3 flex justify-center">
-            <p className="rounded-xl bg-black/75 px-5 py-3 text-center text-white shadow-lg backdrop-blur">
-              <span className="block text-lg font-bold">Éliminé</span>
-              <span className="block text-sm text-white/70">
-                {ordinal(me?.place ?? 0)} place · tu peux suivre les autres
-              </span>
-            </p>
-          </div>
-        )}
-      </div>
-
-      <p className="sr-only" role="status" aria-live="polite">
-        {announcement}
-      </p>
-
-      {view.players.length > 1 && (
-        <aside
-          aria-label="Adversaires"
-          className="flex max-h-[28vh] w-full max-w-full flex-row gap-3 overflow-x-auto overflow-y-hidden pb-1 lg:max-h-[90vh] lg:w-auto lg:max-w-[230px] lg:flex-row lg:flex-wrap lg:justify-center lg:overflow-y-auto lg:overflow-x-hidden"
-        >
-          {ranking.map((player) => (
-            <OpponentCard
-              key={player.userId}
-              player={player}
-              isMe={player.userId === viewerUserId}
-              isFollowed={player.userId === followed?.userId}
-              canFollow={!iAmAlive}
-              onFollow={() => setFollowedId(player.userId)}
-            />
-          ))}
-        </aside>
-      )}
-
-      {view.phase === "finished" && (
-        <ResultOverlay
-          ranking={ranking}
-          winnerUserId={view.winnerUserId}
-          viewerUserId={viewerUserId}
-        />
-      )}
-    </div>
-  );
-}
-
-function OpponentCard({
-  player,
-  isMe,
-  isFollowed,
-  canFollow,
-  onFollow,
-}: {
-  player: TetrisPlayerView;
-  isMe: boolean;
-  isFollowed: boolean;
-  canFollow: boolean;
-  onFollow: () => void;
-}) {
-  const out = player.status === "over";
-  const body = (
-    <>
-      <MiniBoard player={player} dimmed={out} />
-      <span className="mt-1 block max-w-[72px] truncate text-[10px] font-semibold text-white/85">
-        {isMe ? "Toi" : player.name}
-      </span>
-      <span className="block text-[10px] tabular-nums text-white/55">
-        {out ? `${ordinal(player.place)}` : player.score}
-      </span>
-    </>
-  );
-
-  const className = `shrink-0 rounded-lg p-1.5 text-center ${
-    isFollowed ? "bg-white/15 ring-1 ring-sky-300/60" : "bg-black/35"
-  }`;
-
-  return canFollow ? (
-    <button
-      type="button"
-      onClick={onFollow}
-      aria-pressed={isFollowed}
-      className={`${className} transition hover:bg-white/15`}
-    >
-      {body}
-    </button>
-  ) : (
-    <div className={className}>{body}</div>
-  );
-}
-
-function ResultOverlay({
-  ranking,
-  winnerUserId,
+export function TetrisRoomView({
+  room,
   viewerUserId,
 }: {
-  ranking: TetrisPlayerView[];
-  winnerUserId: string;
+  room: Room;
   viewerUserId: string;
 }) {
-  const iWon = winnerUserId !== "" && winnerUserId === viewerUserId;
-  const winner = ranking.find((p) => p.userId === winnerUserId);
-  const title =
-    winnerUserId === ""
-      ? "Égalité"
-      : iWon
-        ? "Victoire !"
-        : `${winner?.name ?? "Un joueur"} gagne`;
+  const { room: view, me, canPlay, send } = useOnlineTetris(room, viewerUserId);
+  const { pressed, dropped, handleKey } = useConsoleInput(canPlay, send);
+  const { connection } = useMatch();
+  const [followedId, setFollowedId] = useState<string | null>(null);
+  const [rules, setRules] = useState(false);
+  const desk = useDesk();
+  const { leftHanded, toggle } = useLeftHand();
+
+  const ranking = rankPlayers(view.players);
+  const alive = ranking.filter((player) => player.status === "playing");
+  const running = view.phase === "playing";
+  // Sans choix, on regarde le premier.
+  const followed = canPlay
+    ? me
+    : (view.players.find(({ userId }) => userId === followedId) ??
+      (running || view.phase === "finished" ? ranking[0] : me));
+  const nameOf = (userId: string, name: string) =>
+    userId === viewerUserId ? "Toi" : name;
+  const winner = ranking.find(({ userId }) => userId === view.winnerUserId);
+  const out = me?.status === "over";
+  const watching =
+    followed && followed !== me ? `Tu regardes ${followed.name}. ` : "";
 
   return (
-    <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-neutral-900 p-5 text-white shadow-2xl">
-        <h2 className="text-center text-2xl font-bold">{title}</h2>
-        <ol className="mt-4 space-y-1.5">
-          {ranking.map((player, index) => (
-            <li
-              key={player.userId}
-              className="flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5 text-sm"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="w-7 shrink-0 text-white/50 tabular-nums">
-                  {ordinal(player.place || index + 1)}
-                </span>
-                <span className="truncate">
-                  {player.userId === viewerUserId ? "Toi" : player.name}
-                </span>
-              </span>
-              <span className="tabular-nums text-white/60">
-                {player.score}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
+    <OnlineFrame
+      frame={TetrisFrame}
+      playerDetails={(player, seat) => {
+        const state = view.players.find(
+          ({ userId }) => userId === player.userId,
+        );
+        const mine = player.userId === viewerUserId;
+        const fallen = state?.status === "over";
+        const place = fallen
+          ? state.place
+          : ranking.findIndex(({ userId }) => userId === player.userId) + 1;
+
+        return {
+          color: PLAYER_COLORS[seat % PLAYER_COLORS.length],
+          near: mine,
+          info:
+            state && (running || view.phase === "finished")
+              ? mine
+                ? `${ordinal(place)} sur ${view.players.length}`
+                : `${ordinal(place)} · ${whole(state.score)}`
+              : undefined,
+          board: state && <MiniBoard player={state} dimmed={fallen} />,
+          onFollow:
+            running && !canPlay
+              ? () => setFollowedId(player.userId)
+              : undefined,
+          followed: running && !canPlay && followed?.userId === player.userId,
+        };
+      }}
+      actions={[
+        { label: "Comment jouer", icon: RulesIcon, onClick: () => setRules(true) },
+      ]}
+      settings={
+        canPlay &&
+        !desk && <HandChoice label="Tourner" leftHanded={leftHanded} toggle={toggle} />
+      }
+      card={rules && <HowToPlay online onClose={() => setRules(false)} />}
+      end={
+        view.phase === "finished"
+          ? {
+              title: !winner
+                ? "Égalité"
+                : winner.userId === viewerUserId
+                  ? "Bien joué !"
+                  : `${winner.name} gagne`,
+              text: (
+                <ol className={styles.classement}>
+                  {ranking.map((player, index) => (
+                    <li
+                      key={player.userId}
+                      className={cn(
+                        player.userId === viewerUserId && styles.classementMoi,
+                      )}
+                    >
+                      <b>{ordinal(player.place || index + 1)}</b>
+                      <span>{nameOf(player.userId, player.name)}</span>
+                      {whole(player.score)}
+                    </li>
+                  ))}
+                </ol>
+              ),
+              // Ce jeu n'a pas de son en ligne.
+              mood: {
+                result: !winner ? "draw" : winner.userId === viewerUserId ? "won" : "lost",
+                colors: CONFETTI,
+                silent: true,
+              },
+            }
+          : null
+      }
+      bottom={
+        canPlay ? (
+          desk && (
+            <div className={styles.message}>
+              <p>
+                {alive.length > 1
+                  ? `Encore ${alive.length} en jeu`
+                  : "Tu es le dernier en jeu"}
+              </p>
+            </div>
+          )
+        ) : (
+          <div role="status" className={styles.message}>
+            <strong>
+              {out
+                ? desk
+                  ? "Éliminé."
+                  : `Tu finis ${ordinal(me.place)}`
+                : watching || "Touche un joueur"}
+            </strong>
+            <p>
+              {out && watching}
+              {alive.length > 1 && "Touche un autre joueur pour le suivre."}
+            </p>
+          </div>
+        )
+      }
+    >
+      <PlayerConsole
+        player={followed}
+        // Après une coupure, on ne compare pas avec ce qu'on voyait avant.
+        who={`${followed?.userId}:${connection.status}`}
+        pressed={pressed}
+        dropped={dropped}
+        onKey={handleKey}
+        disabled={!canPlay}
+        leftHanded={leftHanded}
+      />
+    </OnlineFrame>
   );
+}
+
+/** La console compare chaque vue à la précédente : la même tant que rien n'arrive. */
+function PlayerConsole({
+  player,
+  ...rest
+}: { player: TetrisPlayerView | undefined } & Omit<
+  ComponentProps<typeof TetrisConsole>,
+  "game"
+>) {
+  const game = useMemo(() => viewToGame(player), [player]);
+  return <TetrisConsole game={game} {...rest} />;
 }

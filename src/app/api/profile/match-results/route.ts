@@ -8,7 +8,8 @@ import {
     ensureAchievementCatalogue,
     ingestMatchResult,
 } from "@/lib/profile/queries";
-import { getMatchStake, settleStakes } from "@/lib/wallet/match-stakes";
+import { settleStakes } from "@/lib/wallet/match-stakes";
+import { settlePaidMatch } from "@/lib/wallet/paid-matches";
 
 /**
  * Realtime match-result ingestion.
@@ -31,14 +32,17 @@ import { getMatchStake, settleStakes } from "@/lib/wallet/match-stakes";
 const participantSchema = z.object({
     userId: z.string().min(1).max(64),
     outcome: z.enum(["win", "loss", "draw"]),
+    place: z.number().int().min(1).max(64).optional(),
     seat: z.number().int().min(0).max(255).optional(),
     durationSeconds: z.number().min(0).max(4 * 60 * 60).optional(),
+    leftEarly: z.boolean().optional(),
 });
 
 const ingestionSchema = z.object({
     gameId: z.string().refine(isGameId, "Unknown game id"),
     roomId: z.string().min(1).max(64),
-    participants: z.array(participantSchema).min(1).max(8),
+    // Ten at the largest table, plus everyone who left and was replaced.
+    participants: z.array(participantSchema).min(1).max(64),
 });
 
 export async function POST(request: Request) {
@@ -77,6 +81,12 @@ export async function POST(request: Request) {
     const { gameId, roomId, participants } = parsed.data;
 
     try {
+        // A paid match first: after its entries went back, nothing counts.
+        const paid = await settlePaidMatch({ roomId, outcomes: participants });
+        if (paid?.late) {
+            return NextResponse.json({ ingested: 0, outcomes: [], payouts: [] });
+        }
+
         // Reference data first (cheap, idempotent), then profiles, then
         // the transactional apply. Failures surface as 502 so the game
         // server knows nothing was recorded.
@@ -93,31 +103,17 @@ export async function POST(request: Request) {
                 playerCount: participants.length,
                 seat: participant.seat,
                 durationSeconds: participant.durationSeconds ?? 0,
-                currentStreak: 0, // replaced inside the transaction
-                bestStreak: 0,
+                leftEarly: participant.leftEarly,
             })),
         });
 
-        // Hook: if this was a staked match, settle it
-        try {
-            const stake = await getMatchStake(roomId);
-            if (stake) {
-                await settleStakes({
-                    roomId,
-                    outcomes: outcomes.map((o) => ({
-                        userId: o.userId,
-                        outcome: o.outcome as "win" | "loss" | "draw",
-                    })),
-                });
-            }
-        } catch (e) {
-            // Do not block profile ingestion if settlement fails; log for ops
-            console.error("[wallet] stake settlement failed:", e);
-        }
+        // Before answering: a failure here is retried by the game server, and
+        // the ingestion above ignores what it already counted.
+        const payouts =
+            paid?.payouts ??
+            (await settleStakes({ roomId, outcomes: participants }));
 
-        // The transaction re-reads real streak state; the placeholders
-        // above only satisfy the type. Outcomes carry the truth.
-        return NextResponse.json({ ingested: outcomes.length, outcomes });
+        return NextResponse.json({ ingested: outcomes.length, outcomes, payouts });
     } catch (error) {
         console.error("[profile] match ingestion failed:", error);
         return NextResponse.json(

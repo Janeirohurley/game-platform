@@ -28,7 +28,20 @@ export const WALLET_TRANSACTION_TYPES = [
    * reason. No provider, no external rail — see the admin console.
    */
   "adjustment",
+  /** The only movement that makes points, or takes them away for good. */
+  "recharge",
+  /** The points of a paid withdrawal come back to the account of the site. */
+  "withdrawal_paid",
+  /** Written once by the migration that opened the budget. */
+  "opening",
 ] as const;
+
+/** Movements between accounts of the site: no wallet of a player in them. */
+export const SITE_TRANSACTION_TYPES = [
+  "recharge",
+  "withdrawal_paid",
+  "opening",
+] as const satisfies readonly (typeof WALLET_TRANSACTION_TYPES)[number][];
 
 export type WalletTransactionType = (typeof WALLET_TRANSACTION_TYPES)[number];
 

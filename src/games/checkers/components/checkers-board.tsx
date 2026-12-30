@@ -5,7 +5,8 @@ import { ACESFilmicToneMapping } from "three";
 
 import { BOARD_SIZE, colOf, rowOf, squareIndex } from "../engine/board";
 import type { Board, Color } from "../engine/types";
-import { CheckersScene } from "./checkers-scene";
+import { FrameCamera } from "@/components/game-frame/frame-camera";
+import { CAMERA_TARGET, CheckersScene } from "./checkers-scene";
 
 interface CheckersBoardProps {
   board: Board;
@@ -56,18 +57,7 @@ export function CheckersBoard({
   const chainHead = pending.length > 0 ? pending[pending.length - 1] : from;
 
   return (
-    <div
-      className="relative w-full max-w-[min(96vw,52rem)] overflow-hidden rounded-md border border-[#4a2c20] bg-[#160f0d] shadow-[0_24px_54px_rgba(23,9,3,.46)]"
-    >
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_8%,rgba(255,202,113,.15),transparent_34%),linear-gradient(180deg,#1e0e09_0%,#0e0706_100%)]" />
-
-      <div
-        className="pointer-events-none absolute left-5 top-4 z-10 flex items-center gap-3 text-[10px] font-semibold tracking-[0.28em] text-amber-100/70 sm:left-7 sm:top-5"
-      >
-        <span className="size-1.5 rounded-full bg-amber-300 shadow-[0_0_12px_rgba(251,191,36,.85)]" />
-        SALON DES DAMES
-      </div>
-
+    <div className="absolute inset-0 bg-[#160f0d]">
       <div
         role="grid"
         aria-label="Damier"
@@ -124,7 +114,6 @@ export function CheckersBoard({
       )}
       </div>
 
-      <div className="relative aspect-[16/10] min-h-[20rem] sm:min-h-[28rem]">
         <Canvas
           shadows="percentage"
           dpr={[1, 2]}
@@ -140,6 +129,7 @@ export function CheckersBoard({
           }}
           className={disabled ? "cursor-default" : "cursor-pointer"}
         >
+          <FrameCamera target={CAMERA_TARGET} minAspect={1.05} />
           <CheckersScene
             board={board}
             orientation={orientation}
@@ -153,7 +143,6 @@ export function CheckersBoard({
             onSelect={onSelect}
           />
         </Canvas>
-      </div>
     </div>
   );
 }

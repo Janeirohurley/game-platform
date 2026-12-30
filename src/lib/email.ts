@@ -4,6 +4,7 @@ import type { Transporter } from "nodemailer";
 
 import { VerifyEmail } from "@/emails/verify-email";
 import { ResetPassword } from "@/emails/reset-password";
+import { DeleteAccount } from "@/emails/delete-account";
 import { MagicLinkEmail } from "@/emails/magic-link";
 
 const from =
@@ -113,7 +114,7 @@ export async function sendVerificationEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Verify your Game Arena email",
+    subject: "Vérifie ton e-mail pour Game Arena",
     react: VerifyEmail({
       username,
       verificationUrl: url,
@@ -132,11 +133,27 @@ export async function sendPasswordResetEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Reset your Game Arena password",
+    subject: "Change ton mot de passe Game Arena",
     react: ResetPassword({
       username,
       resetUrl: url,
     }),
+  });
+}
+
+export async function sendDeleteAccountEmail({
+  to,
+  username,
+  url,
+}: {
+  to: string;
+  username: string;
+  url: string;
+}) {
+  return sendEmail({
+    to,
+    subject: "Confirme la suppression de ton compte Game Arena",
+    react: DeleteAccount({ username, deleteUrl: url }),
   });
 }
 
@@ -152,7 +169,7 @@ export async function sendMagicLinkEmail({
 }) {
   return sendEmail({
     to,
-    subject: "Votre lien de connexion à Game Arena",
+    subject: "Ton lien de connexion à Game Arena",
     react: MagicLinkEmail({ url, username }),
   });
 }

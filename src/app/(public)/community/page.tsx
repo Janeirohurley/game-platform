@@ -1,348 +1,165 @@
-"use client";
-
-import Link from "next/link";
-import { HugeiconsIcon } from "@hugeicons/react";
-import {
-  ArrowRight01Icon,
-  ArrowUpRight01Icon,
-  GameController02Icon,
-  MapsGlobal01Icon,
-  UserGroupIcon,
-  Wifi01Icon,
-} from "@hugeicons/core-free-icons";
-
-import Navbar from "@/components/navbar";
-import GameUniverseBackground from "@/components/game-universe-background";
-import Dice from "@/components/dice";
+import type { Metadata } from "next";
 import Image from "next/image";
+import Link from "next/link";
+
+import ArcadeShell from "@/components/arcade-shell";
+import { FOCUS } from "@/components/arcade-styles";
 import { socialLinks } from "@/lib/social-config";
-import { listGames } from "@/lib/games/registry";
-const categoryCopy: Record<string, string> = {
-  Board: "Jeux de plateau intemporels, en local ou en ligne.",
-  Strategy: "Des duels où chaque coup compte.",
-  Arcade: "Parties rapides et rejouabilité immédiate.",
-  Action: "Rythme soutenu et réflexes.",
-  Puzzle: "Logique, résolution et défis cérébraux.",
+import { cn } from "cn";
+import { OpenTables } from "./open-tables";
+
+export const metadata: Metadata = {
+  title: "En ce moment",
+  description:
+    "Janeiro Hurley, le concepteur de Game Arena, et les tables ouvertes en ce moment.",
 };
 
-const dicePalettes = [
-  {
-    body: "#5bd8f3",
-    pip: "#07101b",
-    light: "#63dcff",
-  },
-  {
-    body: "#bd67ff",
-    pip: "#08040e",
-    light: "#c77dff",
-  },
-  {
-    body: "#ffad4d",
-    pip: "#161006",
-    light: "#ffb45c",
-  },
-];
+const LILITA = "font-(family-name:--font-lilita)";
+
+/** Every size follows `--d`, the diameter of the circle. */
+function Portrait() {
+  return (
+    <div className="relative mx-auto mt-[calc(var(--d)*0.1)] size-(--d)">
+      <div className="absolute inset-0 rounded-full bg-white p-[1.8%] shadow-[0_18px_40px_#14102b66]">
+        <div className="size-full rounded-full bg-[conic-gradient(#f6b71c_25%,#1f7fe0_0_50%,#e23a2b_0_75%,#12a35a_0)]" />
+      </div>
+
+      {/* Follows the circle at the bottom, open at the top for the head:
+          38.46% of this 130% box is the radius of the circle. */}
+      <div className="absolute inset-x-[1.8%] bottom-[1.8%] h-[125.32%] overflow-hidden rounded-b-[50%_38.46%]">
+        <Image
+          src="/concepter.png"
+          alt="Janeiro Hurley"
+          width={2048}
+          height={2048}
+          loading="eager"
+          fetchPriority="high"
+          sizes="(min-width: 1024px) 560px, 300px"
+          className="absolute bottom-0 left-1/2 w-[116%] max-w-none -translate-x-1/2"
+        />
+      </div>
+
+      <Image
+        src="/home/pawn-green.svg"
+        alt=""
+        width={80}
+        height={110}
+        className="absolute bottom-[-2%] left-[-7%] h-auto w-[18%]"
+      />
+      <Image
+        src="/home/pawn-yellow.svg"
+        alt=""
+        width={80}
+        height={110}
+        className="absolute bottom-[6%] right-[-9%] h-auto w-[16%]"
+      />
+      <Image
+        src="/home/dice.svg"
+        alt=""
+        width={100}
+        height={104}
+        className="absolute right-[-6%] top-[10%] h-auto w-[16%]"
+      />
+    </div>
+  );
+}
+
+function Socials() {
+  return (
+    <ul
+      aria-label="Réseaux sociaux de Janeiro Hurley"
+      className="mt-5 flex flex-wrap justify-center gap-2 md:grid md:grid-cols-3 md:gap-3 lg:mt-7"
+    >
+      {socialLinks.map(({ name, href, src }) => (
+        <li key={name}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(
+              "flex size-[49px] items-center justify-center gap-2.5 rounded-2xl bg-white font-semibold text-[#14102b] shadow-[0_4px_0_#a79fc9] transition-transform hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 md:h-[50px] md:w-full md:px-4",
+              FOCUS,
+            )}
+          >
+            <Image
+              src={src}
+              alt=""
+              width={24}
+              height={24}
+              className="size-6 object-contain"
+            />
+            <span className="sr-only md:not-sr-only">{name}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function CommunityPage() {
-  const games = listGames();
-  const categories = Array.from(new Set(games.map((game) => game.category)));
-  const onlineCount = games.filter((game) => game.playableOnline).length;
-
-  const communities = categories.map((category) => ({
-    category,
-    name: category,
-    description:
-      categoryCopy[category] ?? "Découvrez les jeux de cette catégorie.",
-    count: games.filter((game) => game.category === category).length,
-  }));
-
-  const stats = [
-    {
-      icon: GameController02Icon,
-      label: "Jeux disponibles",
-      value: String(games.length),
-    },
-    {
-      icon: Wifi01Icon,
-      label: "Jouables en ligne",
-      value: String(onlineCount),
-    },
-    {
-      icon: MapsGlobal01Icon,
-      label: "Catégories",
-      value: String(categories.length),
-    },
-    {
-      icon: GameController02Icon,
-      label: "Modes de jeu",
-      value: "2",
-    },
-  ];
-
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-950 dark:bg-[#05070b] dark:text-white">
-      <GameUniverseBackground />
-
-      <div className="relative z-20">
-        <Navbar />
-
-        {/* Dice */}
-        <div className="flex justify-center pt-5 sm:mt-25">
-          <div className="absolute right-8 top-4 size-28 sm:size-150">
-            <Dice
-              size={2.4}
-              clickable={false}
-              autoRotate
-              autoRotateSpeed={0.2}
-              style={{
-                minHeight: 0,
-                width: "100%",
-                height: "100%",
-              }}
-              colorAnimation={{
-                enabled: true,
-                duration: 4000,
-                palettes: dicePalettes,
-              }}
-            />
-          </div>
+    <ArcadeShell>
+      <section
+        id="creator"
+        className="mx-auto grid w-full max-w-[1520px] flex-1 content-center justify-items-center px-4 pb-8 pt-3 text-center [--d:244px] md:[--d:340px] lg:grid-cols-[47%_1fr] lg:justify-items-start lg:gap-x-11 lg:px-10 lg:pb-7 lg:pt-0 lg:text-left lg:[--d:min(34vw,54svh,560px)] xl:px-16"
+      >
+        <div className="lg:col-start-2 lg:self-end">
+          <p
+            lang="en"
+            className={cn(
+              LILITA,
+              "text-[22px] text-[#ffd54a] md:text-[28px] lg:text-[34px]",
+            )}
+          >
+            Behind Game Arena
+          </p>
+          <h1
+            className={cn(
+              LILITA,
+              "text-[44px] leading-[0.92] md:text-[64px] lg:text-[min(7.8vw,12.5svh,112px)]",
+            )}
+          >
+            Janeiro <br className="hidden lg:block" />
+            Hurley
+          </h1>
         </div>
 
-        {/* Hero */}
-        <section className="mx-auto max-w-7xl px-4 pb-20 pt-3 sm:px-6 lg:px-8">
-          <div className="max-w-3xl">
-            <h1 className="font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
-              Play together.
-              <br />
-              <span className="text-cyan-500 dark:text-cyan-300">
-                Meet your people.
-              </span>
-            </h1>
+        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:self-center lg:justify-self-center">
+          <Portrait />
+        </div>
 
-            <p className="mt-6 max-w-2xl text-sm leading-6 text-slate-500 sm:text-base dark:text-white/50">
-              See who&apos;s online, discover active groups and find players who
-              enjoy the same games as you.
-            </p>
+        <div className="mt-5 lg:col-start-2 lg:self-start">
+          <p className="text-xl font-semibold lg:text-2xl">
+            Le concepteur de Game Arena
+          </p>
+          <p className="mt-2 hidden max-w-[560px] text-lg text-[#d9d0ff] md:block">
+            Une idée simple : trouver un jeu, trouver quelqu’un, et jouer tout
+            de suite, sur tous les appareils.
+          </p>
+          <Socials />
+        </div>
+      </section>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-              <Link
-                href="/games"
-                className="inline-flex h-10 items-center justify-center rounded-md bg-slate-950 px-5 text-sm font-medium text-white transition hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
-              >
-                Find a game
-                <HugeiconsIcon
-                  icon={ArrowRight01Icon}
-                  size={16}
-                  strokeWidth={1.7}
-                  className="ml-2"
-                />
-              </Link>
-
-              <a
-                href="#communities"
-                className="inline-flex h-10 items-center justify-center rounded-md border border-slate-200 px-5 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:bg-white dark:border-white/10 dark:text-white/75 dark:hover:border-white/20 dark:hover:bg-white/[0.03]"
-              >
-                Voir les catégories
-              </a>
-            </div>
-          </div>
-        </section>
-
-        {/* Live statistics */}
-        <section className="overflow-hidden my-28  mx-auto max-w-7xl ">
-          <div className="relative flex overflow-hidden">
-            <div className="flex min-w-max animate-[community-marquee_32s_linear_infinite]">
-              {[...Array(2)].flatMap((_, copyIndex) =>
-                stats.map((stat, index) => (
-                  <div
-                    key={`${copyIndex}-${stat.label}-${index}`}
-                    className="flex shrink-0 items-center gap-3  px-6 py-5 dark:border-white/10 sm:px-8"
-                  >
-                    <HugeiconsIcon
-                      icon={stat.icon}
-                      size={18}
-                      strokeWidth={1.6}
-                      className="shrink-0 text-slate-400 dark:text-white/35"
-                    />
-
-                    <span className="text-xs text-slate-400 dark:text-white/35">
-                      {stat.label}
-                    </span>
-
-                    <span className="text-sm font-semibold tracking-tight text-slate-900 dark:text-white">
-                      {stat.value}
-                    </span>
-                  </div>
-                )),
-              )}
-            </div>
-          </div>
-
-          <style jsx>{`
-            @keyframes community-marquee {
-              from {
-                transform: translateX(0);
-              }
-
-              to {
-                transform: translateX(-50%);
-              }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-              .animate-\\[community-marquee_32s_linear_infinite\\] {
-                animation: none;
-              }
-            }
-          `}</style>
-        </section>
-
-        {/* Communities */}
-        <section
-          id="communities"
-          className="mx-auto max-w-7xl px-4 pb-24 sm:px-6 lg:px-8"
-        >
-          <div className="mb-8 max-w-2xl">
-            <p className="text-sm font-medium text-slate-400 dark:text-white/40">
-              Trouver votre groupe
-            </p>
-
-            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
-              Pôles de jeu
+      <section
+        aria-labelledby="tables"
+        className="border-t border-white/10 bg-[#1a1045]/70"
+      >
+        <div className="mx-auto w-full max-w-[1520px] px-4 pb-8 pt-4 lg:px-10 xl:px-16">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-4">
+            <h2 id="tables" className={cn(LILITA, "text-[28px]")}>
+              En ce moment
             </h2>
-
-            <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-white/40">
-              Parcourez les catégories du catalogue et trouvez votre style de jeu.
-            </p>
+            <p className="text-[#d9d0ff]">Les tables ouvertes</p>
+            <Link
+              href="/parties"
+              className={cn(FOCUS, "rounded font-bold text-[#ffd54a] hover:underline md:ml-auto")}
+            >
+              Voir toutes les parties
+            </Link>
           </div>
-
-          <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-            {communities.map((community) => (
-              <article key={community.name} className="">
-                <div className="flex items-start justify-between">
-                  <span
-                    className={`text-xs font-medium text-violet-300`}
-                  >
-                    {community.category}
-                  </span>
-
-                  <HugeiconsIcon
-                    icon={ArrowUpRight01Icon}
-                    size={16}
-                    strokeWidth={1.6}
-                    className="text-slate-300 dark:text-white/20"
-                  />
-                </div>
-
-                <h3 className="mt-4 text-lg font-semibold tracking-tight">
-                  {community.name}
-                </h3>
-
-                <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-white/40">
-                  {community.description}
-                </p>
-
-                <div className="mt-5 flex items-center gap-2 text-xs text-slate-400 dark:text-white/30">
-                  <HugeiconsIcon
-                    icon={GameController02Icon}
-                    size={14}
-                    strokeWidth={1.6}
-                  />
-                  {community.count} {community.count > 1 ? "jeux" : "jeu"}
-                </div>
-
-                <Link
-                  href="/games"
-                  className="mt-5 inline-block text-sm font-medium text-slate-700 transition hover:text-slate-950 dark:text-white/65 dark:hover:text-white"
-                >
-                  Explorer →
-                </Link>
-              </article>
-            ))}
-          </div>
-
-          <section
-            id="creator"
-            className="mx-auto max-w-7xl px-4 py-24 sm:px-6 lg:px-8"
-          >
-            <div className="grid items-center gap-12 lg:grid-cols-[480px_1fr] lg:gap-20">
-              {/* Portrait */}
-              <div className="relative mx-auto h-[600px] w-[480px] max-w-full overflow-hidden">
-                <Image
-                  src="/concepter.png"
-                  alt="Concepteur de Game Arena"
-                  fill
-                  priority
-                  className="object-contain"
-                  sizes="(max-width: 1024px) 90vw, 480px"
-                />
-              </div>
-
-              {/* Content */}
-              <div className="max-w-2xl">
-                <h2 className="mt-4 font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl">
-                  Behind
-                  <br />
-                  <span className="text-cyan-500 dark:text-cyan-300">
-                    Game Arena.
-                  </span>
-                </h2>
-
-                <p className="mt-6 text-base leading-7 text-slate-500 dark:text-white/45">
-                  Game Arena was created to make multiplayer gaming feel simple,
-                  immediate and social. The idea is straightforward: find a
-                  game, find someone to play with, and get into the match
-                  without unnecessary friction.
-                </p>
-
-                <p className="mt-4 text-base leading-7 text-slate-500 dark:text-white/45">
-                  The platform brings together public games, realtime
-                  matchmaking and a community built around playing together
-                  across devices.
-                </p>
-
-                <h2 className="mt-20 font-(family-name:--font-playwrite) text-5xl font-normal leading-[0.95] tracking-tight sm:text-6xl">
-                  <span className="text-cyan-500 dark:text-cyan-300">
-                    Janeiro Hurley.
-                  </span>
-                </h2>
-              </div>
-            </div>
-          </section>
-          <section>
-            <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-between">
-              <h3 className="text-sm font-medium tracking-tight">
-                Follow Janeirohurley
-              </h3>
-
-              <div className="flex items-center gap-5">
-                {socialLinks.map((social) => (
-                  <a
-                    key={social.name}
-                    href={social.href}
-                    target={
-                      social.href.startsWith("http") ? "_blank" : undefined
-                    }
-                    rel={
-                      social.href.startsWith("http") ? "noreferrer" : undefined
-                    }
-                    aria-label={social.name}
-                    className="text-slate-400 transition hover:text-slate-950 dark:text-white/40 dark:hover:text-white"
-                  >
-                    <Image
-                      src={social.src}
-                      alt={social.name}
-                      width={24}
-                      height={24}
-                      className="object-contain"
-                    />
-                  </a>
-                ))}
-              </div>
-            </div>
-          </section>
-        </section>
-      </div>
-    </main>
+          <OpenTables />
+        </div>
+      </section>
+    </ArcadeShell>
   );
 }

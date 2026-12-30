@@ -64,5 +64,6 @@ describe("livekitRoomName", () => {
   it("accepts plain opaque ids of any supported game", () => {
     expect(isValidGameRoomId("abc123")).toBe(true);
     expect(isValidGameRoomId("AbCdE")).toBe(true);
+    expect(isValidGameRoomId("a-B_9xYz-")).toBe(true);
   });
 });

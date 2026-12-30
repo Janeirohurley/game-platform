@@ -3,250 +3,260 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
+import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import {
   walletApi,
-  WalletApiError,
   type WalletSettingsDto,
   type WithdrawalRequestDto,
 } from "@/lib/wallet/api-client";
-import { money, showWalletError } from "./wallet-shared";
+import { payoutText, pointPrices } from "@/lib/wallet/prices";
+import { readMoney, type MoneyView } from "@/lib/wallet/rates";
+import { newId } from "@/lib/new-id";
+import { cn } from "cn";
+import {
+  CARD,
+  CARD_TITLE,
+  count,
+  errorText,
+  FIELD,
+  formatDate,
+  formatDay,
+  LILITA,
+  LINES,
+  Pill,
+  points,
+  wide,
+} from "./wallet-shared";
 
-const STATUS_LABELS: Record<
-  WithdrawalRequestDto["status"],
-  { label: string; variant: "outline" | "secondary" | "default" | "destructive" }
-> = {
-  pending: { label: "En attente", variant: "secondary" },
-  approved: { label: "Approuvée", variant: "default" },
-  paid: { label: "Payée", variant: "outline" },
-  rejected: { label: "Rejetée", variant: "destructive" },
-};
+const STATES = {
+  pending: { label: "En attente", tone: "wait" },
+  approved: { label: "Approuvée", tone: "plain" },
+  paid: { label: "Payée", tone: "good" },
+  rejected: { label: "Refusée", tone: "bad" },
+} as const;
 
-function formatDate(value: string | Date | null): string {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
+const NOTE_MAX = 240;
+const GREY = "text-[#6b6380]";
+const LABEL = "block text-[15px] leading-5 font-bold lg:text-[17px]";
+
+/** The line under the state: the reason of a refusal, the day of the payment… */
+function noteOf({ status, adminNote, userNote, paidAt }: WithdrawalRequestDto) {
+  if (status === "paid") return paidAt ? `Payée le ${formatDay(paidAt)}` : null;
+  if (status === "approved") return "Paiement en cours";
+  if (status === "pending") return userNote;
+  return adminNote ? `${adminNote.replace(/[.\s]+$/, "")}, points rendus` : "Points rendus";
 }
 
-/**
- * Withdrawal request — points are RESERVED immediately (debited from the
- * ledger in the same transaction as the request). An admin pays outside
- * the application, then approves and marks the request paid; a rejection
- * restores the exact amount.
- */
+/** The points leave the wallet with the request, and come back if it is refused. */
 export function WithdrawPointsPanel({
   settings,
-  balanceMinor,
+  view,
+  balance,
   requests,
   onChanged,
 }: {
   settings: WalletSettingsDto;
-  balanceMinor: number;
+  view: MoneyView | null;
+  balance: number;
   requests: WithdrawalRequestDto[];
   onChanged: () => void;
 }) {
-  const [pointsStr, setPointsStr] = useState("");
+  const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-  const idempotencyKey = useRef(crypto.randomUUID());
+  const [refusal, setRefusal] = useState<string | null>(null);
+  /** The same key until the server answers: a second send is not a second request. */
+  const idempotencyKey = useRef(newId());
 
-  const points = Number.parseInt(pointsStr.replace(/[^0-9]/g, ""), 10) || 0;
-  const estimateMinor =
-    Number.isSafeInteger(settings.sellMinorPerPoint * points) && points > 0
-      ? settings.sellMinorPerPoint * points
-      : 0;
+  const { minWithdrawalPoints: minimum, sellMinorPerPoint, currency } = settings;
+  const digits = typed.replace(/\s/g, "");
+  const wanted = /^\d+$/.test(digits) ? Number(digits) : NaN;
+  const worth = (amount: number) =>
+    Number.isSafeInteger(sellMinorPerPoint * amount)
+      ? wide(readMoney(sellMinorPerPoint * amount, currency, view))
+      : "—";
 
-  const belowMinimum = points > 0 && points < settings.minWithdrawalPoints;
-  const overBalance = points > 0 && points > balanceMinor;
-  const valid =
-    points >= settings.minWithdrawalPoints &&
-    points <= balanceMinor &&
-    Number.isSafeInteger(points);
+  let problem: string | null = null;
+  if (digits) {
+    if (!Number.isSafeInteger(wanted)) problem = "Écris un nombre entier.";
+    else if (wanted > balance) problem = `C’est plus que ton solde de ${points(balance)}.`;
+    else if (wanted < minimum) problem = `Le minimum est ${points(minimum)}.`;
+  }
+  const error = problem ?? refusal;
+  const ready = digits !== "" && !problem;
 
   async function submit() {
-    setFormError(null);
-    if (!valid) return;
+    if (!ready || submitting) return;
+    setRefusal(null);
     setSubmitting(true);
     try {
-      const result = await walletApi.createWithdrawalRequest({
-        points,
+      const { duplicate } = await walletApi.createWithdrawalRequest({
+        points: wanted,
         note: note.trim() || undefined,
         idempotencyKey: idempotencyKey.current,
       });
-      idempotencyKey.current = crypto.randomUUID();
-      setPointsStr("");
+      idempotencyKey.current = newId();
+      setTyped("");
       setNote("");
       toast.success(
-        result.duplicate
-          ? "Cette demande a déjà été enregistrée."
-          : "Demande envoyée — points réservés.",
+        duplicate
+          ? "Cette demande était déjà envoyée."
+          : "Demande envoyée. Tes points sont mis de côté.",
       );
       onChanged();
-    } catch (error) {
-      showWalletError(error);
-      if (error instanceof WalletApiError && error.code !== "rate_limited") {
-        setFormError(error.message);
-      }
+    } catch (reason) {
+      setRefusal(errorText(reason));
     } finally {
       setSubmitting(false);
     }
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Retirer des points</CardTitle>
-          <CardDescription>
-            Solde disponible : {money(balanceMinor, settings.pointsCurrency)}.
-            Les points sont réservés dès l&apos;envoi de la demande.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-4">
-          <div className="rounded-lg border bg-muted/40 p-4 text-sm">
-            <p>
-              Taux de retrait : 1 point ={" "}
-              {money(settings.sellMinorPerPoint, settings.currency)}. Retrait
-              minimum : {settings.minWithdrawalPoints.toLocaleString("fr-FR")}{" "}
-              points.
-            </p>
-          </div>
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:gap-8">
+      <form
+        className={cn(CARD, "pt-[18px] pb-9 lg:pt-8 lg:pb-7")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <h2 className={CARD_TITLE}>Retirer des points</h2>
+        <p className={cn(GREY, "mt-1.5 text-[15px] leading-5 lg:text-[17px] lg:leading-6")}>
+          Solde disponible : {points(balance)}
+        </p>
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="withdraw-points">Points à retirer</Label>
-            <Input
-              id="withdraw-points"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={String(settings.minWithdrawalPoints)}
-              value={pointsStr}
-              onChange={(event) => setPointsStr(event.target.value)}
-            />
-            {belowMinimum && (
-              <p className="text-xs text-destructive">
-                Minimum : {settings.minWithdrawalPoints.toLocaleString("fr-FR")}{" "}
-                points.
-              </p>
+        <label htmlFor="withdraw-points" className={cn(LABEL, "mt-3.5 lg:mt-5")}>
+          Points à retirer
+        </label>
+        <div className="relative mt-1.5">
+          <input
+            id="withdraw-points"
+            inputMode="numeric"
+            autoComplete="off"
+            value={typed}
+            aria-invalid={error !== null}
+            aria-describedby="withdraw-minimum withdraw-help"
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setRefusal(null);
+            }}
+            className={cn(
+              FIELD,
+              "h-[53px] pr-36 text-base font-bold lg:h-[60px] lg:pr-44 lg:text-[21px]",
             )}
-            {overBalance && (
-              <p className="text-xs text-destructive">
-                Ce montant dépasse votre solde disponible.
-              </p>
+          />
+          <span
+            id="withdraw-minimum"
+            className={cn(
+              GREY,
+              "pointer-events-none absolute inset-y-0 right-4 flex items-center text-[15px] lg:text-[17px]",
             )}
-          </div>
+          >
+            minimum {count(minimum)}
+          </span>
+        </div>
+        <p
+          id="withdraw-help"
+          aria-live="polite"
+          className={cn(
+            "mt-1 text-[13px] leading-5 lg:mt-1.5 lg:text-[15px]",
+            error ? "font-semibold text-[#a51d12]" : GREY,
+          )}
+        >
+          {error ?? wide(pointPrices(settings, view).sell)}
+        </p>
 
-          <div className="rounded-lg border p-4">
-            <p className="text-xs text-muted-foreground">Montant estimé</p>
-            <p className="mt-1 text-lg font-semibold tabular-nums">
-              {money(estimateMinor, settings.currency)}
+        <p className="mt-3 rounded-[14px] bg-[#f1edfb] px-4 py-[11px] lg:mt-4 lg:flex lg:h-[73px] lg:items-center lg:justify-between lg:rounded-[18px] lg:px-6 lg:py-0">
+          <span className={cn(GREY, "block text-[15px] leading-6 lg:text-[18px]")}>
+            Tu recevras environ
+          </span>
+          <strong
+            className={cn(LILITA, "block text-[24px] leading-7 font-normal lg:text-[32px]")}
+          >
+            {worth(ready ? wanted : 0)}
+          </strong>
+        </p>
+
+        <label htmlFor="withdraw-note" className={cn(LABEL, "mt-3 lg:mt-5")}>
+          Note, si tu veux
+        </label>
+        <textarea
+          id="withdraw-note"
+          maxLength={NOTE_MAX}
+          value={note}
+          placeholder="Numéro pour te payer, précisions"
+          onChange={(event) => setNote(event.target.value)}
+          className={cn(
+            FIELD,
+            "mt-1.5 block h-[77px] resize-none py-3 text-base leading-5 placeholder:text-[15px] lg:h-[83px] lg:text-[17px] lg:placeholder:text-[17px]",
+          )}
+        />
+        {note.length >= NOTE_MAX - 40 && (
+          <p className={cn(GREY, "mt-1 text-right text-sm")}>
+            {note.length} / {NOTE_MAX}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={!ready || submitting}
+          className={cn(
+            BUTTON,
+            BUTTON_YELLOW,
+            "mt-[22px] h-[54px] w-full cursor-pointer text-[23px] shadow-[0_5px_0_#b87c00] focus-visible:outline-[#5b3fd0] disabled:cursor-not-allowed disabled:bg-[#e4deef] disabled:bg-none disabled:text-[#9b90b8] disabled:shadow-none lg:mt-4 lg:h-[58px] lg:text-[26px]",
+          )}
+        >
+          {submitting ? "Envoi…" : "Demander le retrait"}
+        </button>
+      </form>
+
+      <div>
+        <section className={cn(CARD, "pt-[19px] pb-[26px] lg:pt-8 lg:pb-7")}>
+          <h2 className={CARD_TITLE}>Mes demandes</h2>
+          {requests.length === 0 ? (
+            <p className={cn(GREY, "mt-4 text-[15px] lg:text-[17px]")}>
+              Tu n’as encore rien demandé.
             </p>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="withdraw-note">Note (optionnelle)</Label>
-            <Textarea
-              id="withdraw-note"
-              value={note}
-              onChange={(event) => setNote(event.target.value)}
-              rows={2}
-              maxLength={240}
-              placeholder="Coordonnées de paiement, précisions…"
-            />
-          </div>
-
-          {formError && <p className="text-sm text-destructive">{formError}</p>}
-
-          <Button onClick={() => void submit()} disabled={!valid || submitting}>
-            {submitting ? "Envoi…" : "Demander le retrait"}
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Mes demandes</CardTitle>
-          <CardDescription>
-            En attente → approuvée → payée, ou rejetée (points restitués).
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead className="text-right">Points</TableHead>
-                  <TableHead className="hidden text-right sm:table-cell">
-                    Équivalent
-                  </TableHead>
-                  <TableHead>Statut</TableHead>
-                  <TableHead className="hidden md:table-cell">Motif</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {requests.map((request) => {
-                  const meta =
-                    STATUS_LABELS[request.status] ?? STATUS_LABELS.pending;
-                  return (
-                    <TableRow key={request.id}>
-                      <TableCell className="whitespace-nowrap text-sm">
-                        {formatDate(request.createdAt)}
-                      </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
-                        {request.amountMinor.toLocaleString("fr-FR")}
-                      </TableCell>
-                      <TableCell className="hidden text-right tabular-nums sm:table-cell">
-                        {money(
-                          settings.sellMinorPerPoint * request.amountMinor,
-                          settings.currency,
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={meta.variant}>{meta.label}</Badge>
-                      </TableCell>
-                      <TableCell className="hidden max-w-56 truncate text-xs text-muted-foreground md:table-cell">
-                        {request.adminNote ?? request.userNote ?? "—"}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-                {requests.length === 0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={5}
-                      className="py-8 text-center text-sm text-muted-foreground"
+          ) : (
+            <ul className={cn(LINES, "mt-1.5 lg:mt-0")}>
+              {requests.map((request) => {
+                const { label, tone } = STATES[request.status];
+                const money = wide(payoutText(request, settings, view));
+                return (
+                  <li
+                    key={request.id}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-[15px] first:pt-4 lg:grid-cols-[190px_minmax(0,1fr)_auto] lg:py-3.5"
+                  >
+                    <strong className="text-base lg:text-[19px]">
+                      {points(request.amountMinor)}
+                    </strong>
+                    <span className={cn(GREY, "text-[17px] max-lg:hidden")}>{money}</span>
+                    <span className="justify-self-end">
+                      <Pill tone={tone}>{label}</Pill>
+                    </span>
+                    <span
+                      className={cn(
+                        GREY,
+                        "col-span-full flex justify-between gap-4 text-[13px] leading-5 lg:text-[15px]",
+                      )}
                     >
-                      Aucune demande de retrait.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+                      <span className="shrink-0">
+                        {formatDate(request.createdAt)}
+                        <span className="lg:hidden">, {money}</span>
+                      </span>
+                      <span className="text-right wrap-anywhere">{noteOf(request)}</span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+        <p className="mt-5 pl-8 text-[17px] text-[#cfc4f3] max-lg:hidden">
+          En attente, approuvée, puis payée. Si elle est refusée, tes points te sont
+          rendus.
+        </p>
+      </div>
     </div>
   );
 }

@@ -127,6 +127,55 @@
       "when": 1794046123165,
       "tag": "0017_short_champions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798468026308,
+      "tag": "0018_match_stake_split",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798470880045,
+      "tag": "0019_point_prices",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798477796648,
+      "tag": "0020_referrals",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798487686114,
+      "tag": "0021_paid_matches",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798618862008,
+      "tag": "0022_ikibuguzo",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798633478310,
+      "tag": "0023_site_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798633839449,
+      "tag": "0024_account_deletion",
+      "breakpoints": true
     }
   ]
 }

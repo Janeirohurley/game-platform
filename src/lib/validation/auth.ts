@@ -1,59 +1,62 @@
 import { z } from "zod";
 
+export const usernameField = z
+  .string()
+  .trim()
+  .min(3, "Ton pseudo doit contenir au moins 3 caractères.")
+  .max(24, "Ton pseudo doit contenir au plus 24 caractères.")
+  .regex(/^[a-zA-Z0-9_]+$/, "Seulement des lettres sans accent, des chiffres et _.");
+
+const emailField = z
+  .email("Saisis une adresse e-mail valide.")
+  .transform((value) => value.trim().toLowerCase());
+
+const newPasswordField = z
+  .string()
+  .min(8, "Ton mot de passe doit contenir au moins 8 caractères.")
+  .max(128, "Ton mot de passe doit contenir au plus 128 caractères.");
+
+const acceptedLegalField = z.boolean().refine((value) => value, {
+  error: "Accepte les conditions et la politique de confidentialité pour continuer.",
+});
+
+export const chooseUsernameSchema = z.object({
+  username: usernameField,
+  acceptedLegal: acceptedLegalField,
+});
+
+export type ChooseUsernameInput = z.infer<typeof chooseUsernameSchema>;
+
 export const signUpSchema = z
   .object({
-    username: z
-      .string()
-      .trim()
-      .min(3, "Username must contain at least 3 characters.")
-      .max(24, "Username must contain at most 24 characters.")
-      .regex(
-        /^[a-zA-Z0-9_]+$/,
-        "Username can only contain letters, numbers and underscores.",
-      ),
+    username: usernameField,
 
-    email: z
-      .email("Please enter a valid email address.")
-      .transform((value) => value.trim().toLowerCase()),
+    email: emailField,
 
-    password: z
-      .string()
-      .min(8, "Password must contain at least 8 characters.")
-      .max(128, "Password must contain at most 128 characters."),
+    password: newPasswordField,
 
     confirmPassword: z.string(),
 
-    acceptedLegal: z
-      .boolean()
-      .refine((value) => value == true, {
-        error:
-          "You must accept the Terms of Service and Privacy Policy.",
-
-      }),
+    acceptedLegal: acceptedLegalField,
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
-    message: "Passwords do not match.",
+    message: "Les deux mots de passe sont différents.",
   });
 
 export type SignUpInput = z.infer<typeof signUpSchema>;
 
 export const signInSchema = z.object({
-  email: z
-    .email("Please enter a valid email address.")
-    .transform((value) => value.trim().toLowerCase()),
+  email: emailField,
 
-  password: z.string().min(1, "Password is required."),
+  password: z.string().min(1, "Saisis ton mot de passe."),
   rememberMe: z.boolean(),
-
 });
 
 export type SignInInput = z.infer<typeof signInSchema>;
 
 export const forgotPasswordSchema = z.object({
-  email: z
-    .email("Please enter a valid email address.")
-    .transform((value) => value.trim().toLowerCase()),
+  email: emailField,
 });
 
 export type ForgotPasswordInput = z.infer<
@@ -62,16 +65,13 @@ export type ForgotPasswordInput = z.infer<
 
 export const resetPasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, "Password must contain at least 8 characters.")
-      .max(128, "Password must contain at most 128 characters."),
+    password: newPasswordField,
 
     confirmPassword: z.string(),
   })
   .refine((data) => data.password === data.confirmPassword, {
     path: ["confirmPassword"],
-    message: "Passwords do not match.",
+    message: "Les deux mots de passe sont différents.",
   });
 
 export type ResetPasswordInput = z.infer<
@@ -79,9 +79,7 @@ export type ResetPasswordInput = z.infer<
 >;
 
 export const verifyEmailSchema = z.object({
-  email: z
-    .email("Please enter a valid email address.")
-    .transform((value) => value.trim().toLowerCase()),
+  email: emailField,
 });
 
 export type VerifyEmailInput = z.infer<
@@ -96,28 +94,16 @@ export type VerifyEmailInput = z.infer<
  * magic-link plugin accepts a `name` used only when it registers a brand
  * new account (an existing account keeps its name).
  */
-const magicLinkEmail = z
-  .email("Veuillez saisir une adresse e-mail valide.")
-  .transform((value) => value.trim().toLowerCase());
-
 export const magicLinkSignInSchema = z.object({
-  email: magicLinkEmail,
+  email: emailField,
 });
 
 export type MagicLinkSignInInput = z.infer<typeof magicLinkSignInSchema>;
 
 export const magicLinkSignUpSchema = z.object({
-  email: magicLinkEmail,
-
-  name: z
-    .string()
-    .trim()
-    .min(3, "Le pseudo doit contenir au moins 3 caractères.")
-    .max(24, "Le pseudo doit contenir au plus 24 caractères.")
-    .regex(
-      /^[a-zA-Z0-9_]+$/,
-      "Le pseudo ne peut contenir que des lettres, des chiffres et des underscores.",
-    ),
+  email: emailField,
+  name: usernameField,
+  acceptedLegal: acceptedLegalField,
 });
 
 export type MagicLinkSignUpInput = z.infer<typeof magicLinkSignUpSchema>;

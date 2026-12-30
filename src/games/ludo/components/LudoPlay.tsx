@@ -1,31 +1,34 @@
 "use client";
 
-import { Canvas } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { FastForward } from "lucide-react";
 import { useRef, useState, useEffect, useCallback } from "react";
-import type { GamePiece, GameState, Player } from "../types/game";
+import type { GameState } from "../types/game";
 import { getTrack } from "../utils/positionUtils";
-import { destinationOf } from "../utils/rules";
+import { destinationOf, legalMoves } from "../utils/rules";
 import { withMove, withRoll } from "../engine/turns";
 import { DEFAULT_PLAYER_COUNT } from "../data/track";
-import { themeFor } from "../data/boardTheme";
-import LudoBoard from "./board/LudoBoard";
-import LudoScene, { LUDO_CANVAS_PROPS } from "./board/LudoScene";
-import CameraController from "./camera/CameraController";
-import BlockedMessageNotification from "./camera/BlockedMessageNotification";
-import GameUI from "./ui/GameUI";
-import PlayerSetup from "./ui/PlayerSetup";
-import CameraPanel from "./ui/CameraPanel";
+import { ofName } from "@/lib/games/paid";
+import { LudoFrame } from "./ludo-frame";
+import { AUTO_PLAY_SECONDS, useAutoPlay } from "./ui/use-auto-play";
+import { useLudoShow } from "../use-ludo-show";
+import { useLudoView, type LudoCard } from "../use-ludo-view";
+import { BackToSetup } from "@/components/back-to-setup";
+import { Announcement } from "@/components/game-frame/game-frame";
+import { LocalFrame } from "@/components/game-frame/local-frame";
+import { BOT_DIFFICULTY_LABELS } from "../bot/types";
 import { useLudoBot } from "../bot/use-ludo-bot";
-import { playSound } from "@/lib/sounds";
+import { useEndSeen } from "@/components/game-frame/mood";
 import { useDocumentVisible } from "@/hooks/use-document-visible";
+import { useLocalLaunch } from "@/lib/games/launch";
 import { clearGameState, loadGameState, saveGameState } from "@/lib/games/persistence";
+import type { Launch } from "@/lib/games/setup";
+import { playersFromLaunch } from "../local-players";
 
 /** Clé + version de la sauvegarde (reprise après rafraîchissement). */
 const SAVE_KEY = "arena:ludo:local";
 const SAVE_VERSION = 1;
 
-/** Table vierge : l'écran de configuration des joueurs. */
+/** Table vierge : rien n'a encore été choisi. */
 function emptyGame(): GameState {
   return {
     players: [],
@@ -44,11 +47,24 @@ function emptyGame(): GameState {
 }
 
 /**
- * Reprend une table enregistrée si elle était en cours, sinon ouvre l'écran de
- * configuration. L'horloge du tour repart de maintenant : le joueur n'était pas
+ * Ouvre la table préparée sur « Prépare ta partie », ou reprend celle qui était
+ * en cours, sinon laisse une table vierge. L'horloge du tour repart de maintenant : le joueur n'était pas
  * là pendant le chargement, le délai d'auto-play ne doit pas avoir expiré.
  */
-function bootLudoGame(): GameState {
+function bootLudoGame(launch: Launch | null): GameState {
+  if (launch) {
+    const players = playersFromLaunch(launch);
+    return {
+      ...emptyGame(),
+      players,
+      gamePhase: "playing",
+      turnStartTime: Date.now(),
+      // La taille de la table EST le nombre de joueurs : c'est elle qui
+      // pilote la géométrie du plateau, les décalages de départ et les
+      // colonnes maison.
+      playerCount: players.length,
+    };
+  }
   const saved = loadGameState<GameState>(SAVE_KEY, SAVE_VERSION);
   if (saved?.gamePhase === "playing" && saved.players.length > 0) {
     return { ...saved, winner: null, turnStartTime: Date.now() };
@@ -56,26 +72,45 @@ function bootLudoGame(): GameState {
   return emptyGame();
 }
 
+/** Les mêmes joueurs, tous les pions rentrés. */
+function restartGame({ players, autoPlayEnabled }: GameState): GameState {
+  return {
+    ...emptyGame(),
+    autoPlayEnabled,
+    gamePhase: "playing",
+    turnStartTime: Date.now(),
+    playerCount: players.length,
+    players: players.map((player) => ({
+      ...player,
+      pieces: player.pieces.map((piece) => ({
+        ...piece,
+        position: -1,
+        isSelected: false,
+        canMove: false,
+      })),
+    })),
+  };
+}
+
 // Main Play component
 export default function LudoPlay() {
-  const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [showBlockedMessage, setShowBlockedMessage] = useState(false);
-  const [resetCamera, setResetCamera] = useState(false);
-  const [cameraView, setCameraView] = useState<string | null>(null);
-  const [gameState, setGameState] = useState<GameState>(bootLudoGame);
+  const [paused, setPaused] = useState(false);
+  const [card, setCard] = useState<LudoCard>(null);
+  const launch = useLocalLaunch("ludo");
+  const [gameState, setGameState] = useState<GameState>(() =>
+    bootLudoGame(launch),
+  );
 
-  // Valeurs les plus récentes pour le gestionnaire clavier global, lié une
-  // seule fois : sans ça il lirait un état figé entre deux rendus.
-  const gameStateRef = useRef(gameState);
-  useEffect(() => {
-    gameStateRef.current = gameState;
-  }, [gameState]);
-
-  const ludoBoardRef = useRef<{
-    throwDice: () => void;
-    throwDiceWithValue: (value?: number) => void;
-    isDiceAnimating: boolean;
-  }>(null);
+  const { players, currentPlayerIndex, diceValue, playerCount } = gameState;
+  const current = players[currentPlayerIndex];
+  // Ce que l'œil suit (dé, pas du pion) : la partie, elle, est déjà plus loin.
+  const show = useLudoShow(
+    players,
+    getTrack(playerCount).finishedPosition,
+    diceValue,
+  );
+  const { throwDice, busy } = show;
 
   // Un lancer est « en vol » entre le clic et le résultat de l'animation.
   // Tant qu'il l'est, tout nouveau lancer est refusé : c'est ce qui ferme la
@@ -99,33 +134,14 @@ export default function LudoPlay() {
   // Tour d'un bot ? Les commandes HUMAINES (lancer, clic de pion) sont
   // alors neutralisées : seul le pilote du bot agit, pour éviter qu'un
   // joueur ne joue « à la place » de l'IA ou ne double les coups.
-  const isBotTurn = gameState.players[gameState.currentPlayerIndex]?.isBot ?? false;
+  const isBotTurn = current?.isBot ?? false;
 
   // Game Logic Functions
-  const initializeGame = (players: Player[]) => {
-    setGameState({
-      players,
-      currentPlayerIndex: 0,
-      diceValue: null,
-      gamePhase: "playing",
-      winner: null,
-      lastRoll: null,
-      canRollAgain: false,
-      turnStartTime: Date.now(),
-      autoPlayEnabled: true,
-      // La taille de la table EST le nombre de joueurs : c'est elle qui
-      // pilote la géométrie du plateau, les décalages de départ et les
-      // colonnes maison.
-      playerCount: players.length,
-    });
-  };
-
   // Applique un coup par INDEX de pion chez le joueur courant. Le moteur
   // (`engine/turns.ts`) décide du reste : capture, victoire, tour suivant ou
   // tour supplémentaire. Un seul chemin pour l'humain et pour le bot, donc
   // les mêmes règles et les mêmes contrôles.
   const applyMoveIndex = (pieceIndex: number) => {
-    playSound("pieceMove");
     setGameState((prev) =>
       withMove(prev, prev.currentPlayerIndex, pieceIndex, Date.now()),
     );
@@ -135,14 +151,26 @@ export default function LudoPlay() {
   // directement ; l'humain passe par `handleRollDice`, bloqué pendant le tour
   // d'un bot. Un lancer déjà en vol est refusé, donc on ne peut pas relancer
   // pendant l'animation et fausser le tour.
-  const beginRoll = useCallback((specificValue?: number) => {
-    const board = ludoBoardRef.current;
-    if (!board || board.isDiceAnimating) return;
-    if (rollPendingRef.current) return;
-    rollPendingRef.current = true;
-    playSound("diceRoll");
-    board.throwDiceWithValue(specificValue);
-  }, []);
+  const beginRoll = useCallback(
+    (specificValue?: number) => {
+      if (busy || !current || rollPendingRef.current) return;
+      rollPendingRef.current = true;
+      const value = specificValue || Math.floor(Math.random() * 6) + 1;
+      const nothing =
+        legalMoves(
+          playerCount,
+          current.color,
+          current.pieces.map(({ position }, index) => ({ index, position })),
+          value,
+        ).length === 0;
+      // Le résultat n'est appliqué qu'une fois le dé posé, et une seule fois.
+      throwDice({ player: current.id, value, nothing }, () => {
+        rollPendingRef.current = false;
+        setGameState((prev) => withRoll(prev, value, Date.now()));
+      });
+    },
+    [busy, current, playerCount, throwDice],
+  );
 
   const rollDice = useCallback(() => beginRoll(), [beginRoll]);
 
@@ -151,18 +179,8 @@ export default function LudoPlay() {
     beginRoll();
   }, [isBotTurn, beginRoll]);
 
-  const handlePieceClick = (piece: GamePiece) => {
-    if (isBotTurn) return;
-    if (!piece.canMove || gameState.diceValue === null) return;
-    const pieceIndex = gameState.players[
-      gameState.currentPlayerIndex
-    ]?.pieces.findIndex((candidate) => candidate.id === piece.id);
-    if (pieceIndex === undefined || pieceIndex < 0) return;
-    applyMoveIndex(pieceIndex);
-  };
-
-  // Même coup, déclenché depuis le sélecteur de pion (bouton HTML). Mêmes
-  // gardes que le clic 3D : tour d'un bot exclu, pion jouable requis, dé posé.
+  // Coup d'un humain, depuis un pion ou son bouton. Gardes : tour d'un bot
+  // exclu, pion jouable requis, dé posé.
   const handlePieceIndexSelect = (pieceIndex: number) => {
     if (isBotTurn) return;
     const piece =
@@ -179,12 +197,6 @@ export default function LudoPlay() {
     if (!piece?.canMove || gameState.diceValue === null) return;
     applyMoveIndex(pieceIndex);
   };
-
-  // Référence au dernier sélecteur de pion, pour le raccourci clavier.
-  const selectPieceRef = useRef(handlePieceIndexSelect);
-  useEffect(() => {
-    selectPieceRef.current = handlePieceIndexSelect;
-  });
 
   // Auto-play (humain inactif). Le tour d'un bot est piloté par
   // `useLudoBot` : l'auto-play ne s'en mêle pas, sinon deux pilotes
@@ -233,107 +245,6 @@ export default function LudoPlay() {
     applyMoveIndex(priority.index);
   };
 
-  // Résultat du dé, émis par l'animation du plateau. C'est le SEUL canal
-  // d'entrée d'un lancer : un résultat n'est accepté que si un lancer est en
-  // vol, donc un même lancer ne peut pas être appliqué deux fois. On applique
-  // immédiatement (plus de `setTimeout`) : plus de fenêtre pendant laquelle
-  // un résultat retardé s'appliquait au mauvais joueur.
-  const handleDiceResult = (value: number) => {
-    if (!rollPendingRef.current) return;
-    rollPendingRef.current = false;
-    setGameState((prev) => withRoll(prev, value, Date.now()));
-  };
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      // Check if dice is currently animating - if so, show blocked message and ignore key presses
-      if (ludoBoardRef.current?.isDiceAnimating) {
-        setShowBlockedMessage(true);
-        setTimeout(() => setShowBlockedMessage(false), 2000);
-        return;
-      }
-
-      if (event.code === "Space") {
-        event.preventDefault();
-        setIsSpacePressed((prev) => !prev); // Toggle instead of just setting to true
-      }
-
-      // Handle R key for camera reset
-      // if (event.code === 'KeyR') {
-      //   event.preventDefault()
-      //   console.log('Resetting camera to initial position')
-      //   setResetCamera(true)
-      //   setCameraView(null)
-      //   setTimeout(() => setResetCamera(false), 100) // Reset flag after brief moment
-      // }
-
-      // Handle Enter key for random dice throw
-      if (event.code === "Enter" || event.code === "NumpadEnter") {
-        event.preventDefault();
-        if (gameState.gamePhase === "playing") {
-          handleRollDice();
-        }
-      }
-
-      // Touches 1-6. Deux usages selon l'état :
-      //   - un dé attend d'être joué : la touche N choisit le N-ième pion
-      //     jouable, dans l'ordre du sélecteur à l'écran ;
-      //   - aucun dé posé : la touche force une valeur (débogage / compat).
-      // On passe par les mêmes fonctions que les boutons, jamais à côté.
-      const key = event.key;
-      const code = event.code;
-      const keyCode = event.keyCode;
-
-      if (gameState.gamePhase === "playing" && !isBotTurn) {
-        const digit = [1, 2, 3, 4, 5, 6].find(
-          (value) =>
-            key === String(value) ||
-            code === `Digit${value}` ||
-            code === `Numpad${value}` ||
-            keyCode === 48 + value,
-        );
-
-        if (digit !== undefined) {
-          const state = gameStateRef.current;
-          if (state.diceValue !== null) {
-            // Choix d'un pion : ne JAMAIS relancer tant qu'un dé attend.
-            event.preventDefault();
-            const movable = state.players[state.currentPlayerIndex]?.pieces
-              .map((piece, index) => ({ piece, index }))
-              .filter((entry) => entry.piece.canMove);
-            const choice = movable?.[digit - 1];
-            if (choice) selectPieceRef.current(choice.index);
-          } else {
-            // Force la valeur : le résultat viendra de l'animation, comme
-            // un clic. Appeler `handleDiceResult` ici doublerait le lancer.
-            event.preventDefault();
-            beginRoll(digit);
-          }
-        }
-      }
-    };
-//Remplacer
-  //   const handleKeyUp = (event: KeyboardEvent) => {
-  //     // Space key now works as toggle, no need for keyup handler
-  //     // Keeping this function for potential future use
-  //   };
-
-  //   window.addEventListener("keydown", handleKeyDown);
-  //   window.addEventListener("keyup", handleKeyUp);
-
-  //   return () => {
-  //     window.removeEventListener("keydown", handleKeyDown);
-  //     window.removeEventListener("keyup", handleKeyUp);
-  //   };
-  // }, [gameState.gamePhase]);
-//fin remplacer
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [gameState.gamePhase, isBotTurn, handleRollDice, beginRoll]);
-
   // « C'est à toi » : un souffle de vibration quand la main passe à un siège
   // humain. Les sièges IA ne vibrent pas, et l'API est absente de bien des
   // navigateurs (iOS) — on la sollicite sans jamais la supposer présente.
@@ -349,134 +260,124 @@ export default function LudoPlay() {
     }
   }, [gameState.currentPlayerIndex, gameState.gamePhase, gameState.players]);
 
+  // Une fenêtre ouverte arrête le temps et les robots, comme la pause. Le dé et
+  // les pions finissent leur mouvement avant le coup suivant.
+  const running = visible && !paused && !card && !busy;
+
   // Pilote les sièges IA de la partie locale. Ne fait rien s'il n'y a pas
   // de bot assis (voir `use-ludo-bot.ts`).
   useLudoBot(gameState, {
-    enabled: gameState.gamePhase === "playing" && visible,
+    enabled: gameState.gamePhase === "playing" && running,
     onRoll: rollDice,
     onMove: handleBotMove,
   });
 
-  // Handle camera view changes. Le son du bouton est joué par `CameraPanel`.
-  const handleCameraView = (view: string) => {
-    setCameraView(view);
-    setResetCamera(false);
-    setTimeout(() => setCameraView(null), 100); // Reset flag after brief moment
-  };
+  const secondsLeft = useAutoPlay({
+    startTime: gameState.turnStartTime,
+    enabled:
+      gameState.autoPlayEnabled &&
+      !isBotTurn &&
+      gameState.gamePhase === "playing",
+    running,
+    onAutoPlay: performAutoPlay,
+  });
 
-  // Recentre la caméra et coupe la rotation automatique.
-  const handleResetCamera = () => {
-    setResetCamera(true);
-    setCameraView(null);
-    setIsSpacePressed(false);
-    setTimeout(() => setResetCamera(false), 100);
-  };
+  const humans = players.filter(({ isBot }) => !isBot).length;
+  const view = useLudoView({
+    players,
+    current,
+    dice: diceValue,
+    playerCount,
+    phase: gameState.gamePhase,
+    show,
+    who: ({ isBot }) => (isBot ? "theirs" : humans > 1 ? "shared" : "mine"),
+    isMe: ({ isBot }) => !isBot && humans === 1,
+    byName: false,
+    canAct: !isBotTurn,
+    paused,
+    card,
+    onCard: setCard,
+    secondsLeft,
+    secondsTotal: AUTO_PLAY_SECONDS,
+    onRoll: handleRollDice,
+    onMove: handlePieceIndexSelect,
+    onDigit: beginRoll,
+    onBusyKey: () => {
+      setShowBlockedMessage(true);
+      setTimeout(() => setShowBlockedMessage(false), 2000);
+    },
+  });
+
+  const { winner } = gameState;
+  const over = useEndSeen(winner !== null && !busy);
+
+  if (gameState.gamePhase === "setup") return <BackToSetup slug="ludo" />;
 
   return (
-    <div
-      className="w-full h-full overflow-hidden relative"
-      style={{ backgroundColor: "#333333" }}
-    >
-      {/* Player Setup Modal */}
-      {gameState.gamePhase === "setup" && (
-        <PlayerSetup onGameStart={initializeGame} />
-      )}
-
-      {/* Game UI */}
-      {gameState.gamePhase === "playing" && (
-        <GameUI
-          gameState={gameState}
-          isBotTurn={isBotTurn}
-          onRollDice={handleRollDice}
-          onAutoPlay={performAutoPlay}
-          onSelectPiece={handlePieceIndexSelect}
-          onToggleAutoPlay={() =>
+    <LocalFrame
+      frame={LudoFrame}
+      slug="ludo"
+      seats={playerCount}
+      paused={paused}
+      onPause={setPaused}
+      onRestart={() => {
+        // Un dé encore en l'air ne compte pas pour la nouvelle partie.
+        rollPendingRef.current = false;
+        show.reset();
+        setGameState(restartGame);
+      }}
+      keepsGame
+      pauseCard={{ content: view.standings }}
+      end={
+        winner && over
+          ? {
+              title:
+                winner.name === "Toi" ? "Bien joué !" : `${winner.name} gagne !`,
+              text: (
+                <>
+                  {winner.name === "Toi"
+                    ? "Tes 4 pions sont arrivés."
+                    : `Les 4 pions ${ofName(winner.name)} sont arrivés.`}
+                  {view.standings}
+                </>
+              ),
+              image: view.winnerImage(winner),
+              mood: view.endMood(winner.isBot ? "lost" : "won"),
+            }
+          : null
+      }
+      players={players.map((player) => ({
+        id: player.id,
+        name: player.name,
+        info: player.isBot
+          ? BOT_DIFFICULTY_LABELS[player.botDifficulty ?? "normal"]
+          : undefined,
+        ...view.seat(player),
+      }))}
+      actions={[
+        {
+          label: gameState.autoPlayEnabled
+            ? "Lancer automatique : oui"
+            : "Lancer automatique : non",
+          icon: FastForward,
+          pressed: gameState.autoPlayEnabled,
+          onClick: () =>
             setGameState((prev) => ({
               ...prev,
               autoPlayEnabled: !prev.autoPlayEnabled,
-            }))
-          }
-        />
-      )}
-
-      {/* Winner Announcement */}
-      {gameState.gamePhase === "finished" && gameState.winner && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl bg-black/70 p-6 text-center text-white shadow-2xl ring-1 ring-white/10">
-            <p className="text-xs font-semibold uppercase tracking-wide text-white/60">
-              Partie terminée
-            </p>
-            <h2 className="mt-2 text-2xl font-bold">Victoire !</h2>
-            <div className="mt-4 flex items-center justify-center gap-3">
-              <span
-                className="h-8 w-8 shrink-0 rounded-full ring-2 ring-white/40"
-                style={{
-                  backgroundColor:
-                    themeFor(getTrack(gameState.playerCount).shape).players[
-                      gameState.winner.color
-                    ],
-                }}
-              />
-              <span className="text-xl font-semibold">
-                {gameState.winner.name} remporte la partie
-              </span>
-            </div>
-            <button
-              onClick={() => {
-                playSound("buttonClick");
-                window.location.reload();
-              }}
-              className="mt-6 w-full rounded-xl bg-blue-500 px-6 py-3 font-semibold text-white transition-colors hover:bg-blue-600"
-            >
-              Rejouer
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* LUDO_CANVAS_PROPS : ombres, dpr jusqu'à 2x (écrans 4K), MSAA, plan
-          proche à 0.5 contre le scintillement. */}
-      <Canvas {...LUDO_CANVAS_PROPS}>
-        {/* Décor de jeu : table en bois, lumières, ombres, poussière. Il
-            remplace les lumières ad hoc et l'ancien LudoArena (grille de
-            débogage / planche coupée). */}
-        <LudoScene playerCount={gameState.playerCount} />
-
-        {/* Ludo Board */}
-        <LudoBoard
-          ref={ludoBoardRef}
-          gameState={gameState}
-          onPieceClick={handlePieceClick}
-          onDiceResult={handleDiceResult}
-        />
-
-        {/* Controls */}
-        <OrbitControls
-          enablePan={true}
-          enableZoom={true}
-          enableRotate={!isSpacePressed}
-          minDistance={8}
-          maxDistance={40}
-        />
-
-        {/* Camera controller */}
-        <CameraController
-          isSpacePressed={isSpacePressed}
-          resetCamera={resetCamera}
-          cameraView={cameraView}
-        />
-
-        {/* Camera-facing blocked message notification */}
-        {showBlockedMessage && <BlockedMessageNotification />}
-      </Canvas>
-
-      {/* Commandes caméra — repliées, en haut à droite. */}
-      <CameraPanel
-        onView={handleCameraView}
-        autoRotate={isSpacePressed}
-        onToggleAutoRotate={() => setIsSpacePressed((value) => !value)}
-        onReset={handleResetCamera}
-      />
-    </div>
+              turnStartTime: Date.now(),
+            })),
+        },
+        ...view.actions,
+      ]}
+      announcement={
+        showBlockedMessage && (
+          <Announcement>Le dé roule déjà, attends un peu.</Announcement>
+        )
+      }
+      card={view.card}
+    >
+      {view.board}
+    </LocalFrame>
   );
 }

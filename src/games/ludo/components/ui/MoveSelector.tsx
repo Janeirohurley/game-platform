@@ -4,7 +4,11 @@ import type { GameState } from "../../types/game";
 import { destinationOf } from "../../utils/rules";
 import { getTrack } from "../../utils/positionUtils";
 import { themeFor } from "../../data/boardTheme";
+import { BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
+import { giveKeysBack } from "@/components/game-frame/game-frame";
+import { Pawn } from "@/components/pawn";
 import { playSound } from "@/lib/sounds";
+import { cn } from "cn";
 
 // Sélection précise du pion à jouer.
 //
@@ -38,58 +42,50 @@ function MoveSelector({
   const palette = themeFor(track.shape).players;
 
   const labelFor = (index: number, position: number) => {
-    if (position === -1) return "Sortir de la base";
+    if (position === -1) return "Sortir";
     const destination = destinationOf(
       { index, position },
       dice,
       track.finishedPosition,
     );
     if (destination === null) return "Avancer";
-    if (destination === track.finishedPosition) return "Entrer au centre";
+    if (destination === track.finishedPosition) return "Au centre";
     if (destination >= track.homeColumnStart) {
-      return `Couloir — case ${destination - track.homeColumnStart + 1}`;
+      return `Couloir ${destination - track.homeColumnStart + 1}`;
     }
-    return `Piste — case ${destination}`;
+    return `Case ${destination}`;
   };
 
   return (
-    <div className="space-y-1.5">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-white/60">
-        {movable.length > 1 ? "Choisir un pion" : "Jouer ce pion"}
-      </div>
-      <div
-        className="grid gap-1.5"
-        style={{
-          gridTemplateColumns: `repeat(${Math.min(movable.length, 2)}, minmax(0, 1fr))`,
-        }}
-      >
-        {movable.map(({ piece, index }) => (
-          <button
-            key={piece.id}
-            type="button"
-            onClick={() => {
-              playSound("buttonClick");
-              onSelectPiece(index);
-            }}
-            className="flex min-h-[56px] items-center gap-2.5 rounded-xl bg-white/10 px-3 py-2 text-left ring-1 ring-white/20 transition-colors hover:bg-white/20 active:scale-[0.98]"
-          >
-            <span
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-bold text-white shadow-inner ring-2 ring-white/50"
-              style={{ backgroundColor: palette[player.color] }}
-            >
-              {index + 1}
+    <div
+      role="group"
+      aria-label={movable.length > 1 ? "Choisis un pion" : "Joue ce pion"}
+      className="pointer-events-auto flex w-full max-w-[560px] justify-center gap-2"
+    >
+      {movable.map(({ piece, index }) => (
+        <button
+          key={piece.id}
+          type="button"
+          onClick={(event) => {
+            giveKeysBack(event);
+            playSound("buttonClick");
+            onSelectPiece(index);
+          }}
+          className={cn(
+            BUTTON_YELLOW,
+            FOCUS,
+            "mb-1.5 flex h-[54px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-2xl px-1.5 text-left sm:gap-2 text-[#14102b] sm:max-w-[190px]",
+          )}
+        >
+          <Pawn color={palette[player.color]} className="h-7 shrink-0 sm:h-9" />
+          <span className="min-w-0 leading-tight">
+            <span className="block text-[15px] font-bold whitespace-nowrap">Pion {index + 1}</span>
+            <span className="block truncate text-[13px]">
+              {labelFor(index, piece.position)}
             </span>
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold leading-tight">
-                Pion {index + 1}
-              </span>
-              <span className="block truncate text-[11px] text-white/70">
-                {labelFor(index, piece.position)}
-              </span>
-            </span>
-          </button>
-        ))}
-      </div>
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

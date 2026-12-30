@@ -1,146 +1,93 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ExternalLinkIcon } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatPlaytime, formatRelativeTime } from "@/lib/admin/format";
-import { getGamesOverview } from "@/lib/admin/queries";
+import { BUTTON_MAUVE, count, FOCUS, GameIcon, List, NameLines, PageHeader, Pill, SMALL } from "@/components/admin/ui";
+import { agoText, formatDuration } from "@/lib/admin/format";
+import { getGamesOverview, type AdminGameRow } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
+import { gameName, isGamePlayableOnline, playersLabel } from "@/lib/games/registry";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
   title: "Jeux — Administration",
 };
 
-/**
- * Phase 5 — the games collection as a TABLE (the admin console treats
- * tables as first-class for any comparable entity). Rows = registry
- * entries (the catalogue has no games table by design) merged with
- * REAL aggregates from game_stats / game_matches; games nobody played
- * show honest zeros instead of disappearing. Pure server component.
- */
+function State({ game }: { game: AdminGameRow["game"] }) {
+  if (game.status !== "live") return <Pill tone="grey">Bientôt</Pill>;
+  return isGamePlayableOnline(game.slug) ? <Pill tone="green">En ligne</Pill> : <Pill tone="yellow">Hors ligne</Pill>;
+}
+
+/** The games of the catalogue; one nobody played shows zeros. */
 export default async function AdminGamesPage() {
   await requireAdminSession();
+  const rows = await getGamesOverview();
+  const online = rows.filter(({ game }) => isGamePlayableOnline(game.slug)).length;
+  const summary = `${rows.length} jeux, ${online === rows.length ? "tous jouables" : `${online} jouable${online > 1 ? "s" : ""}`} en ligne`;
 
-  const games = await getGamesOverview();
-  const totalMatches = games.reduce((sum, game) => sum + game.matches, 0);
+  const who = ({ game }: AdminGameRow) => (
+    <span className="flex min-w-0 items-center gap-3">
+      <GameIcon game={game.id} />
+      <NameLines name={gameName(game)}>{playersLabel(game)}</NameLines>
+    </span>
+  );
+  const fact = (label: string, value: string) => (
+    <span className="flex justify-between gap-4 pl-[50px] text-[14.5px] leading-[23px]">
+      <span className="text-[#6b6380]">{label}</span>
+      <strong className="tabular-nums">{value}</strong>
+    </span>
+  );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Jeux</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {games.length} jeux du registre — {totalMatches.toLocaleString("fr-FR")} match
-          {totalMatches > 1 ? "s" : ""} ingérés toutes plateformes confondues.
-        </p>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border">
-        <Table className="min-w-full">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Jeu</TableHead>
-              <TableHead>Slug</TableHead>
-              <TableHead>Statut</TableHead>
-              <TableHead className="text-right">Joueurs</TableHead>
-              <TableHead className="text-right">Matchs</TableHead>
-              <TableHead className="text-right">Bilan</TableHead>
-              <TableHead className="text-right">Rating moyen</TableHead>
-              <TableHead>Temps cumulé</TableHead>
-              <TableHead>Dernier match</TableHead>
-              <TableHead>En ligne</TableHead>
-              <TableHead>
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {games.map((game) => {
-              const decided = game.wins + game.losses + game.draws;
-              return (
-                <TableRow key={game.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ${game.accent} font-heading text-[10px] font-bold text-white`}
-                      >
-                        {game.icon}
-                      </span>
-                      <div>
-                        <p className="text-sm font-medium">{game.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {game.category} · {game.minPlayers}–{game.maxPlayers} joueurs
-                        </p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <code className="text-xs text-muted-foreground">{game.slug}</code>
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      className={
-                        game.status === "live"
-                          ? "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10! border-0 shadow-none"
-                          : "bg-muted! text-muted-foreground! hover:bg-muted! border-0 shadow-none"
-                      }
-                    >
-                      {game.status === "live" ? "en ligne" : "bientôt"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{game.players}</TableCell>
-                  <TableCell className="text-right tabular-nums">{game.matches}</TableCell>
-                  <TableCell className="text-right text-xs tabular-nums">
-                    {decided > 0 ? (
-                      <>
-                        <span className="text-chart-2">{game.wins}V</span>
-                        {" · "}
-                        <span className="text-destructive">{game.losses}D</span>
-                        {game.draws > 0 && (
-                          <span className="text-muted-foreground"> · {game.draws}N</span>
-                        )}
-                      </>
-                    ) : (
-                      "—"
-                    )}
-                  </TableCell>
-                  <TableCell className="text-right text-xs tabular-nums">
-                    {game.avgRating === null
-                      ? "—"
-                      : Math.round(game.avgRating).toLocaleString("fr-FR")}
-                  </TableCell>
-                  <TableCell className="text-xs">
-                    {formatPlaytime(game.totalPlaySeconds)}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {game.lastPlayedAt ? formatRelativeTime(game.lastPlayedAt) : "—"}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {game.playableOnline ? "oui" : "non"}
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      render={<Link href={`/games/${game.slug}`} aria-label={`Fiche publique de ${game.title}`} />}
-                    >
-                      <ExternalLinkIcon />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
-    </div>
+    <>
+      <PageHeader title="Jeux" subtitle={`${summary}.`} phoneSubtitle={summary} />
+      <List
+        label="Jeux"
+        rows={rows}
+        rowKey={({ game }) => game.id}
+        rowClass="h-[68px]"
+        columns={[
+          { title: "Jeu", className: "w-[20%]", cell: who },
+          { title: "État", cell: ({ game }) => <State game={game} /> },
+          { title: "Parties", className: "text-right font-semibold tabular-nums", cell: (row) => count(row.matches) },
+          { title: "Joueurs", className: "text-right font-semibold tabular-nums", cell: (row) => count(row.players) },
+          {
+            title: "Cote moyenne",
+            className: "text-right font-semibold tabular-nums",
+            cell: (row) => (row.avgRating === null ? "—" : count(Math.round(row.avgRating))),
+          },
+          { title: "Temps joué", className: "text-right font-semibold tabular-nums", cell: (row) => formatDuration(row.seconds) },
+          {
+            title: "Dernière partie",
+            className: "text-right text-[#6b6380]",
+            cell: (row) => (row.lastPlayedAt ? agoText(row.lastPlayedAt) : "jamais"),
+          },
+          {
+            title: "",
+            className: "w-32 text-right",
+            cell: ({ game }) => (
+              <Link href={`/games/${game.slug}`} className={cn(BUTTON_MAUVE, SMALL)} aria-label={`Voir la page de ${gameName(game)}`}>
+                Voir la page
+              </Link>
+            ),
+          },
+        ]}
+        block={(row) => (
+          <Link href={`/games/${row.game.slug}`} className={cn("block rounded-lg py-3.5", FOCUS)}>
+            <span className="mb-1.5 flex items-center justify-between gap-3">
+              {who(row)}
+              <State game={row.game} />
+            </span>
+            {fact("Parties", count(row.matches))}
+            {fact("Joueurs", count(row.players))}
+            {row.avgRating !== null && fact("Cote moyenne", count(Math.round(row.avgRating)))}
+            {row.seconds > 0 && fact("Temps joué", formatDuration(row.seconds))}
+            {row.lastPlayedAt && fact("Dernière partie", agoText(row.lastPlayedAt))}
+          </Link>
+        )}
+      />
+      <p className="mt-4 rounded-[14px] bg-[#f1edfb] px-5 py-3.5 text-[14.5px] leading-5 font-semibold lg:text-[15px]">
+        Une partie compte une seule fois, même quand six joueurs y participent.
+      </p>
+    </>
   );
 }

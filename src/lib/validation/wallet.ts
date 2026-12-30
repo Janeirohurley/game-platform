@@ -12,7 +12,7 @@ import { z } from "zod";
 
 import { isGameId } from "@/lib/games/registry";
 import { MAX_AMOUNT_MINOR } from "@/lib/wallet/money";
-import { SUPPORTED_CURRENCY_CODES } from "@/lib/wallet/currencies";
+import { MONEY_CODES, SUPPORTED_CURRENCY_CODES } from "@/lib/wallet/currencies";
 import {
   WALLET_TRANSACTION_STATUSES,
   WALLET_TRANSACTION_TYPES,
@@ -77,16 +77,51 @@ export const stakeCancelSchema = z.object({
 
 export type StakeCancelInput = z.infer<typeof stakeCancelSchema>;
 
-/** Room → platform: open a match stake (POST /api/internal/match-stakes). */
-export const matchStakeCreateSchema = z.object({
-  roomId: z.string().min(1).max(64),
-  gameId: z.string().refine(isGameId, "Unknown game id"),
-  currency: currencySchema,
-  stakeMinor: amountSchema,
-  rakeBps: z.number().int().min(0).max(10_000).optional(),
-});
+const roomIdSchema = z.string().min(1).max(64);
+const seatIdSchema = z.string().min(8).max(64);
 
-export type MatchStakeCreateInput = z.infer<typeof matchStakeCreateSchema>;
+/**
+ * What the game server says about a paid match. Never an amount to win: only
+ * who sits, who leaves, and the price each player agreed to.
+ */
+export const paidMatchActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("open"),
+    roomId: roomIdSchema,
+    gameId: z.string().refine(isGameId, "Unknown game id"),
+    amount: amountSchema,
+    unit: z.literal("points"),
+    split: z.array(z.number()).max(10),
+    players: z.number().int().min(2).max(10),
+    userId: z.string().min(1).max(64),
+    seatId: seatIdSchema,
+  }),
+  z.object({
+    action: z.literal("enter"),
+    roomId: roomIdSchema,
+    amount: amountSchema,
+    userId: z.string().min(1).max(64),
+    seatId: seatIdSchema,
+    hostId: z.string().max(64),
+  }),
+  z.object({ action: z.literal("leave"), roomId: roomIdSchema, seatId: seatIdSchema }),
+  z.object({
+    action: z.literal("start"),
+    roomId: roomIdSchema,
+    seatIds: z.array(seatIdSchema).min(2).max(10),
+  }),
+  z.object({
+    action: z.literal("void"),
+    roomId: roomIdSchema,
+    reason: z.enum(["closed", "outage", "abandoned"]),
+  }),
+  z.object({
+    action: z.literal("check"),
+    rooms: z
+      .array(z.object({ roomId: roomIdSchema, seatIds: z.array(seatIdSchema).max(10) }))
+      .max(10_000),
+  }),
+]);
 
 // ---------------------------------------------------------------------------
 // Manual points — the provider-free replacement surface.
@@ -101,29 +136,66 @@ export const withdrawalRequestSchema = z.object({
 
 export type WithdrawalRequestInput = z.infer<typeof withdrawalRequestSchema>;
 
-/** Admin manual credit/debit (mandatory reason). */
-export const adminAdjustPointsSchema = z.object({
+const adminReasonSchema = z
+  .string()
+  .trim()
+  .min(3, "A reason is required")
+  .max(240, "Reason is too long");
+
+const adjustment = {
   targetUserId: z.string().min(1).max(64),
   amount: amountSchema,
-  direction: z.enum(["credit", "debit"]),
-  reason: z
-    .string()
-    .trim()
-    .min(3, "A reason is required")
-    .max(240, "Reason is too long"),
-});
+  idempotencyKey: idempotencyKeySchema,
+};
+
+/**
+ * Admin manual credit/debit. A sale has a price, in the currency of the
+ * tariffs the administrator saw, and may go without a reason; the others have
+ * a reason and no price. Points are taken back only by a correction.
+ */
+export const adminAdjustPointsSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    ...adjustment,
+    kind: z.literal("sale"),
+    direction: z.literal("credit"),
+    moneyMinor: amountSchema,
+    currency: z.enum(MONEY_CODES),
+    reason: z.string().trim().max(240, "Reason is too long").transform((reason) => reason || "Vente"),
+  }),
+  z.strictObject({ ...adjustment, kind: z.literal("gift"), direction: z.literal("credit"), reason: adminReasonSchema }),
+  z.strictObject({ ...adjustment, kind: z.literal("correction"), direction: z.enum(["credit", "debit"]), reason: adminReasonSchema }),
+]);
 
 export type AdminAdjustPointsInput = z.infer<typeof adminAdjustPointsSchema>;
 
+/** The only way to make points, or to take a recharge back. */
+export const budgetRechargeSchema = z.object({
+  amount: amountSchema,
+  direction: z.enum(["add", "remove"]),
+  reason: adminReasonSchema,
+  idempotencyKey: idempotencyKeySchema,
+});
+
+/** « Budget bas » at this number of points or under; null: no warning. */
+export const budgetAlertSchema = z.object({ alert: amountSchema.nullable() });
+
 /** Admin tariff update. */
 export const walletSettingsUpdateSchema = z.object({
-  currency: currencySchema,
-  buyPointsPerUnit: z.number().int().positive().max(1_000_000),
+  currency: z.enum(MONEY_CODES),
+  buyMinorPerPoint: z.number().int().positive().max(1_000_000).nullable(),
   sellMinorPerPoint: z.number().int().positive().max(1_000_000),
   minWithdrawalPoints: amountSchema,
+  contactInstructions: z.string().trim().max(2000),
+});
+
+/** The rules of the paid matches; null is « not chosen yet ». */
+export const paidSettingsSchema = z.object({
+  paidOpen: z.boolean(),
+  paidRakeBps: z.number().int().min(0).max(9_999).nullable(),
+  paidReturnSeconds: z.union([z.literal(30), z.literal(120)]).nullable(),
   minStakePoints: amountSchema,
   maxStakePoints: amountSchema,
-  contactInstructions: z.string().trim().max(2000),
+  paidQuickPrices: z.array(amountSchema).max(3),
 });
 
 export type WalletSettingsUpdateInput = z.infer<

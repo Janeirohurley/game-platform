@@ -10,7 +10,12 @@ type ParticleLayer = {
   baseSize: number;
 };
 
-export default function GameUniverseBackground() {
+export default function GameUniverseBackground({
+  onDark = false,
+}: {
+  /** The page behind is dark whatever the theme: keep the light stars. */
+  onDark?: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Invisible jusqu'à la première image WebGL : on évite ainsi d'afficher une
   // frame figée (particules immobiles) le temps que le rendu démarre ; le
@@ -35,12 +40,21 @@ export default function GameUniverseBackground() {
 
     camera.position.set(0, 0, 15);
 
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        alpha: true,
+        antialias: true,
+        powerPreference: "high-performance",
+      });
+    } catch {
+      // No WebGL: the canvas stays invisible, the page keeps its background.
+      return;
+    }
+
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.setPixelRatio(
@@ -53,6 +67,7 @@ export default function GameUniverseBackground() {
     // ---------------------------------------------------------------------------
 
     const isDarkMode = () =>
+      onDark ||
       document.documentElement.classList.contains("dark");
 
     const lerp = (
@@ -248,6 +263,14 @@ export default function GameUniverseBackground() {
 
     const themeObserver = new MutationObserver(() => {
       updateThemeTargets();
+
+      if (still) {
+        currentColors.stars.copy(targetColors.stars);
+        currentColors.cyan.copy(targetColors.cyan);
+        currentColors.violet.copy(targetColors.violet);
+        currentColors.distant.copy(targetColors.distant);
+        animate();
+      }
     });
 
     themeObserver.observe(
@@ -317,8 +340,13 @@ export default function GameUniverseBackground() {
 
     resize();
 
-    const resizeObserver =
-      new ResizeObserver(resize);
+    const resizeObserver = new ResizeObserver(() => {
+      resize();
+
+      if (still) {
+        animate();
+      }
+    });
 
     resizeObserver.observe(canvas);
 
@@ -333,8 +361,10 @@ export default function GameUniverseBackground() {
     let animationFrame = 0;
 
     const animate = () => {
-      animationFrame =
-        requestAnimationFrame(animate);
+      // Reduced motion: a single picture, drawn again only when needed.
+      if (!still) {
+        animationFrame = requestAnimationFrame(animate);
+      }
 
       timer.update();
 
@@ -522,7 +552,7 @@ export default function GameUniverseBackground() {
 
       renderer.dispose();
     };
-  }, []);
+  }, [onDark]);
 
   return (
     <canvas

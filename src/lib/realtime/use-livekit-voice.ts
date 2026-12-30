@@ -382,7 +382,7 @@ export function useLiveKitVoice(
             : response.status === 403
               ? "Tu ne fais pas partie de cette partie."
               : response.status === 503
-                ? "Vérification de la room impossible — réessaie."
+                ? "On n’a pas pu vérifier ta table. Réessaie."
                 : "Le service vocal est indisponible.";
         throw new Error(message);
       }
@@ -509,12 +509,35 @@ export function useLiveKitVoice(
   // ------------------------------------------------------------------
   // Auto-listen on arrival.
   // ------------------------------------------------------------------
+  // The media token is refused to someone whose request is still waiting:
+  // listen once the server lists them, seated or watching.
+  const admitted =
+    viewerUserId === "" ||
+    canSpeak ||
+    (snapshot?.spectators.some(({ userId }) => userId === viewerUserId) ??
+      false);
   const autoEngagedRef = useRef(false);
   useEffect(() => {
-    if (!autoListen || autoEngagedRef.current || !snapshot) return;
-    autoEngagedRef.current = true;
+    if (!autoListen || autoEngagedRef.current || !snapshot || !admitted) {
+      return;
+    }
+    // Deferred: the cleanup of a mount React replays at once would stop the
+    // connection for good.
+    const timer = window.setTimeout(() => {
+      autoEngagedRef.current = true;
+      void engage();
+    });
+    return () => window.clearTimeout(timer);
+  }, [autoListen, snapshot, admitted, engage]);
+
+  // A spectator who gets a seat holds a listen-only token: take a new one.
+  useEffect(() => {
+    const lk = lkRoomRef.current;
+    if (!canSpeak || status !== "connected" || !lk) return;
+    if (lk.localParticipant.permissions?.canPublish !== false) return;
+    stop();
     void engage();
-  }, [autoListen, snapshot, engage]);
+  }, [canSpeak, status, stop, engage]);
 
   // ------------------------------------------------------------------
   // Toggles — the independent controls of the spec.
@@ -625,12 +648,16 @@ export function useLiveKitVoice(
 
   // On media-room entry, announce the logical state so rosters agree
   // from the start (the schema default is muted=true; an engaging
-  // player is not).
+  // player is not). Again when the server lost it: some games rebuild
+  // their players at the start.
+  const listedMuted = snapshot?.players.find(
+    ({ userId }) => userId === viewerUserId,
+  )?.voiceMuted;
   useEffect(() => {
     if (status === "connected" && canSpeak && !muted && !adminMuted) {
       room.send("voice:mute", { muted: false });
     }
-  }, [status, canSpeak, muted, adminMuted, room]);
+  }, [status, canSpeak, muted, adminMuted, listedMuted, room]);
 
   // ------------------------------------------------------------------
   // Roster: media participants joined with lobby players for names,

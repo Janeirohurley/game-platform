@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { freeSeats, rankQuickPlayCandidates } from "./quick-play";
+import { freeSeats, rankQuickPlayCandidates, seatsToTakeOver } from "./quick-play";
 import type { RoomListing } from "./types";
 
 function listing(
@@ -115,4 +115,20 @@ test("no joinable table at all yields an empty ranking", () => {
       listing("bare"),
     ]),
   ).toEqual([]);
+});
+
+test("a deserted table is never proposed: nobody could accept", () => {
+  const empty = listing("a", { targetPlayers: 2, players: 0 });
+  const waiting = listing("b", { targetPlayers: 4, players: 1 });
+
+  expect(freeSeats(empty)).toBeNull();
+  expect(rankQuickPlayCandidates([empty, waiting])).toEqual([waiting]);
+});
+
+test("a seat left in a running match can be taken over, but not by quick play", () => {
+  const room = listing("a", { phase: "playing", targetPlayers: 4, players: 2 });
+  expect(seatsToTakeOver(room.metadata!)).toBe(2);
+  expect(rankQuickPlayCandidates([room])).toEqual([]);
+  expect(seatsToTakeOver({ ...room.metadata!, gameId: "tetris" })).toBe(0);
+  expect(seatsToTakeOver({ ...room.metadata!, players: 4 })).toBe(0);
 });

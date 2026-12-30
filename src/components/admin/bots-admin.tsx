@@ -1,69 +1,9 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
-import {
-  BotIcon,
-  EllipsisVerticalIcon,
-  Link2Icon,
-  PencilIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { useEffect, useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import type {
-  AdminBotListRow,
-  AttachableAccountRow,
-} from "@/lib/admin/bot-queries";
 import {
   bindBotAction,
   createBotAction,
@@ -72,11 +12,35 @@ import {
   searchAccountsAction,
   updateBotAction,
 } from "@/lib/admin/bot-actions";
-import type { BotMode } from "@/lib/db/schema/bots";
+import type { AdminBotListRow, AttachableAccountRow } from "@/lib/admin/bot-queries";
+import { parseInteger } from "@/lib/admin/url-params";
+import type { BotDifficulty, BotMode } from "@/lib/db/schema/bots";
+import { cn } from "cn";
+import { AdminIcon } from "./icons";
+import { Modal, ModalActions, useAdminAction } from "./modal";
+import {
+  BLOCK,
+  BUTTON_MAUVE,
+  BUTTON_YELLOW,
+  Choices,
+  count,
+  FIELD,
+  FOCUS,
+  gameLabel,
+  HINT,
+  LABEL,
+  LINES,
+  LINK,
+  List,
+  Pill,
+  SMALL,
+  TALL,
+  Who,
+  type Tone,
+} from "./ui";
+import { ConfirmWindow, MENU, MenuAction, MORE_BUTTON } from "./user-row-actions";
 
-type GameOption = { id: string; title: string };
-
-const DIFFICULTIES = [
+const LEVELS = [
   { value: "easy", label: "Facile" },
   { value: "normal", label: "Normal" },
   { value: "hard", label: "Difficile" },
@@ -85,291 +49,407 @@ const DIFFICULTIES = [
 const KNOBS = [
   { value: "0.25", label: "Faible" },
   { value: "0.5", label: "Moyenne" },
-  { value: "0.75", label: "Élevée" },
+  { value: "0.75", label: "Forte" },
 ] as const;
+type Knob = (typeof KNOBS)[number]["value"];
 
-function difficultyLabel(value: string): string {
-  return DIFFICULTIES.find((d) => d.value === value)?.label ?? value;
-}
+const STATES: Record<AdminBotListRow["status"], { label: string; tone: Tone }> = {
+  idle: { label: "Disponible", tone: "green" },
+  in_match: { label: "En partie", tone: "yellow" },
+  disabled: { label: "Éteint", tone: "grey" },
+};
 
-function knobToString(value: number): string {
-  if (value <= 0.375) return "0.25";
-  if (value >= 0.625) return "0.75";
-  return "0.5";
-}
+/** A robot without its own settings plays with 0.5. */
+const knob = (value = 0.5): Knob => (value <= 0.375 ? "0.25" : value >= 0.625 ? "0.75" : "0.5");
+const labelOf = <Value extends string>(options: readonly { value: Value; label: string }[], value: Value) =>
+  options.find((option) => option.value === value)?.label ?? value;
 
-/** Table + all console dialogs. One client island; the page stays server. */
-export function BotsAdmin({
-  rows,
-  games,
-}: {
-  rows: AdminBotListRow[];
-  games: GameOption[];
-}) {
-  const [createOpen, setCreateOpen] = useState(false);
-  const [refillOpen, setRefillOpen] = useState(false);
-  const [dialog, setDialog] = useState<
-    { kind: "edit" | "bind" | "delete"; bot: AdminBotListRow } | null
-  >(null);
+const nameOf = (bot: AdminBotListRow) => bot.gamerTag ?? bot.displayName ?? bot.label ?? "Robot";
+const roleOf = (bot: AdminBotListRow) => (bot.mode === "pool" ? "En réserve" : `Joue pour ${nameOf(bot)}`);
+
+type Kind = "edit" | "bind" | "delete";
+
+/** The robots of the page and their windows. */
+export function BotsList({ rows }: { rows: AdminBotListRow[] }) {
+  const [open, setOpen] = useState<{ kind: Kind; bot: AdminBotListRow } | null>(null);
+  const close = () => setOpen(null);
+
+  const who = (bot: AdminBotListRow, details: string) => (
+    <Who robot name={nameOf(bot)}>
+      {[details, bot.label !== nameOf(bot) && bot.label].filter(Boolean).join(", ")}
+    </Who>
+  );
+  const state = (bot: AdminBotListRow) => <Pill tone={STATES[bot.status].tone}>{STATES[bot.status].label}</Pill>;
+  const menu = (bot: AdminBotListRow, edit: boolean) => (
+    <DropdownMenuContent align="end" className={MENU}>
+      {edit && (
+        <MenuAction icon="rates" onClick={() => setOpen({ kind: "edit", bot })}>
+          Régler
+        </MenuAction>
+      )}
+      <MenuAction icon="player" onClick={() => setOpen({ kind: "bind", bot })}>
+        Jouer pour un compte
+      </MenuAction>
+      <MenuAction icon="close" danger onClick={() => setOpen({ kind: "delete", bot })}>
+        Supprimer
+      </MenuAction>
+    </DropdownMenuContent>
+  );
 
   return (
     <>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          {rows.length} bot{rows.length > 1 ? "s" : ""} sur cette page.
-        </p>
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => setRefillOpen(true)}
-          >
-            <RefreshCwIcon />
-            Réapprovisionner
-          </Button>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <PlusIcon />
-            Nouveau bot
-          </Button>
-        </div>
-      </div>
-
-      <div className="rounded-xl border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Bot</TableHead>
-              <TableHead>Jeu</TableHead>
-              <TableHead>Mode</TableHead>
-              <TableHead>Raisonnement</TableHead>
-              <TableHead>Stratégie</TableHead>
-              <TableHead>Statut</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={7}
-                  className="h-24 text-center text-muted-foreground"
+      <List
+        label="Robots"
+        rows={rows}
+        rowKey={(bot) => bot.id}
+        rowClass="h-16"
+        columns={[
+          { title: "Robot", className: "w-[27%]", cell: (bot) => who(bot, gameLabel(bot.gameId)) },
+          { title: "Rôle", className: "font-medium", cell: roleOf },
+          { title: "Niveau", className: "font-medium", cell: (bot) => labelOf(LEVELS, bot.difficulty) },
+          {
+            title: "Audace",
+            className: "font-medium",
+            cell: (bot) => (
+              <span title={`Prudence : ${labelOf(KNOBS, knob(bot.config?.caution)).toLowerCase()}`}>
+                {labelOf(KNOBS, knob(bot.config?.aggression))}
+              </span>
+            ),
+          },
+          { title: "État", cell: state },
+          {
+            title: "",
+            className: "w-36",
+            cell: (bot) => (
+              <span className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  aria-label={`Régler ${nameOf(bot)}`}
+                  onClick={() => setOpen({ kind: "edit", bot })}
+                  className={cn(BUTTON_MAUVE, SMALL)}
                 >
-                  Aucun bot ne correspond à ces filtres.
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((bot) => (
-                <TableRow key={bot.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-8 items-center justify-center rounded-full bg-muted">
-                        <BotIcon className="size-4 text-muted-foreground" />
-                      </span>
-                      <div>
-                        <p className="text-sm font-medium">
-                          {bot.label ?? bot.displayName ?? bot.gamerTag ?? "—"}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          @{bot.gamerTag ?? "—"}
-                          {bot.ownerEmail ? ` · ${bot.ownerEmail}` : ""}
-                        </p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {games.find((g) => g.id === bot.gameId)?.title ?? bot.gameId}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={bot.mode === "attached" ? "default" : "outline"}
-                    >
-                      {bot.mode === "attached" ? "Rattaché" : "Réserve"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {difficultyLabel(bot.difficulty)}
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {bot.config
-                      ? `agg ${bot.config.aggression.toFixed(2)} · prudence ${bot.config.caution.toFixed(2)}`
-                      : "défaut"}
-                  </TableCell>
-                  <TableCell>
-                    <StatusBadge status={bot.status} />
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <RowActions bot={bot} onOpen={setDialog} />
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      <CreateBotDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        games={games}
+                  Régler
+                </button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger aria-label={`Autres actions pour ${nameOf(bot)}`} className={MORE_BUTTON}>
+                    <AdminIcon name="more" />
+                  </DropdownMenuTrigger>
+                  {menu(bot, false)}
+                </DropdownMenu>
+              </span>
+            ),
+          },
+        ]}
+        block={(bot) => (
+          <DropdownMenu>
+            <DropdownMenuTrigger className={cn("block w-full cursor-pointer rounded-lg py-3.5 text-left data-popup-open:bg-[#f1edfb]", FOCUS)}>
+              <span className="flex items-center justify-between gap-3">
+                {who(bot, `${gameLabel(bot.gameId)}, ${roleOf(bot).replace(/^\w/, (letter) => letter.toLowerCase())}`)}
+                {state(bot)}
+              </span>
+              <span className="mt-1.5 flex justify-between gap-3 pl-12 text-[14.5px]">
+                <span className="text-[#6b6380]">Niveau et audace</span>
+                <strong>
+                  {labelOf(LEVELS, bot.difficulty)}, {labelOf(KNOBS, knob(bot.config?.aggression)).toLowerCase()}
+                </strong>
+              </span>
+            </DropdownMenuTrigger>
+            {menu(bot, true)}
+          </DropdownMenu>
+        )}
       />
-
-      <RefillPoolDialog
-        open={refillOpen}
-        onOpenChange={setRefillOpen}
-        games={games}
-      />
-
-      {dialog?.kind === "edit" && (
-        <EditBotDialog
-          bot={dialog.bot}
-          onOpenChange={(open) => !open && setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "bind" && (
-        <BindBotDialog
-          bot={dialog.bot}
-          onOpenChange={(open) => !open && setDialog(null)}
-        />
-      )}
-      {dialog?.kind === "delete" && (
-        <DeleteBotDialog
-          bot={dialog.bot}
-          onOpenChange={(open) => !open && setDialog(null)}
+      {open?.kind === "edit" && <BotWindow bot={open.bot} games={[]} onClose={close} />}
+      {open?.kind === "bind" && <BindWindow bot={open.bot} onClose={close} />}
+      {open?.kind === "delete" && (
+        <ConfirmWindow
+          title={`Supprimer ${nameOf(open.bot)} ?`}
+          text={
+            open.bot.mode === "pool"
+              ? "Le compte créé pour ce robot disparaît avec lui."
+              : `Le compte ${nameOf(open.bot)} reste. Seul le robot disparaît.`
+          }
+          button="Supprimer"
+          danger
+          action={() => deleteBotAction({ botId: open.bot.id })}
+          onClose={close}
         />
       )}
     </>
   );
 }
 
-function StatusBadge({ status }: { status: AdminBotListRow["status"] }) {
-  if (status === "in_match") {
-    return (
-      <Badge variant="secondary" className="bg-amber-500/15 text-amber-600">
-        En partie
-      </Badge>
-    );
-  }
-  if (status === "disabled") {
-    return <Badge variant="destructive">Désactivé</Badge>;
-  }
+/** « Remplir la réserve » and « Nouveau robot » */
+export function BotButtons({ games }: { games: string[] }) {
+  const [open, setOpen] = useState<"create" | "fill" | null>(null);
+  const close = () => setOpen(null);
   return (
-    <Badge variant="outline" className="text-emerald-600">
-      Disponible
-    </Badge>
+    <div className="grid grid-cols-2 gap-2 lg:flex lg:gap-3">
+      <button type="button" onClick={() => setOpen("fill")} className={cn(BUTTON_MAUVE, TALL, "px-3 lg:h-11 lg:px-5")}>
+        Remplir la réserve
+      </button>
+      <button type="button" onClick={() => setOpen("create")} className={cn(BUTTON_YELLOW, TALL, "max-lg:order-first px-3 lg:h-[42px] lg:px-5")}>
+        Nouveau robot
+      </button>
+      {open === "create" && <BotWindow games={games} onClose={close} />}
+      {open === "fill" && <FillWindow games={games} onClose={close} />}
+    </div>
   );
 }
 
-function RowActions({
-  bot,
-  onOpen,
-}: {
-  bot: AdminBotListRow;
-  onOpen: (d: { kind: "edit" | "bind" | "delete"; bot: AdminBotListRow }) => void;
-}) {
+function GameField({ games, value, onChange }: { games: string[]; value: string; onChange: (value: string) => void }) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={`Actions pour ${bot.gamerTag ?? bot.id}`}
-          />
-        }
-      >
-        <EllipsisVerticalIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="truncate">
-            {bot.label ?? bot.gamerTag ?? bot.id}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => onOpen({ kind: "edit", bot })}>
-            <PencilIcon />
-            Modifier
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onOpen({ kind: "bind", bot })}>
-            <Link2Icon />
-            Rattacher à un compte
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => onOpen({ kind: "delete", bot })}>
-            <Trash2Icon />
-            Supprimer
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function StrategyFields({
-  aggression,
-  caution,
-  onAggression,
-  onCaution,
-}: {
-  aggression: string;
-  caution: string;
-  onAggression: (value: string) => void;
-  onCaution: (value: string) => void;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-4">
-      <div className="space-y-1.5">
-        <Label>Agressivité</Label>
-        <Select value={aggression} onValueChange={(v) => onAggression(String(v))}>
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KNOBS.map((k) => (
-              <SelectItem key={k.value} value={k.value}>
-                {k.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <Label>Prudence</Label>
-        <Select value={caution} onValueChange={(v) => onCaution(String(v))}>
-          <SelectTrigger className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {KNOBS.map((k) => (
-              <SelectItem key={k.value} value={k.value}>
-                {k.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+    <div>
+      <label htmlFor="bot-game" className={LABEL}>
+        Jeu
+      </label>
+      <div className="relative mt-2">
+        <select
+          id="bot-game"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn(FIELD, "h-12 cursor-pointer appearance-none pr-9")}
+        >
+          {games.map((game) => (
+            <option key={game} value={game}>
+              {gameLabel(game)}
+            </option>
+          ))}
+        </select>
+        <AdminIcon name="open" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#6b6380]" />
       </div>
     </div>
   );
 }
 
-function AccountPicker({ onSelect }: { onSelect: (a: AttachableAccountRow) => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<AttachableAccountRow[]>([]);
-  const [searching, setSearching] = useState(false);
+function TextField({
+  id,
+  label,
+  value,
+  onChange,
+  placeholder,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <input
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        className={cn(FIELD, "mt-2 h-12")}
+      />
+    </div>
+  );
+}
+
+/** A new robot, or the settings of one. */
+function BotWindow({ bot, games, onClose }: { bot?: AdminBotListRow; games: string[]; onClose: () => void }) {
+  const [mode, setMode] = useState<BotMode>("pool");
+  const [gameId, setGameId] = useState(games[0] ?? "");
+  const [difficulty, setDifficulty] = useState<BotDifficulty>(bot?.difficulty ?? "normal");
+  const [aggression, setAggression] = useState(knob(bot?.config?.aggression));
+  const [caution, setCaution] = useState(knob(bot?.config?.caution));
+  const [label, setLabel] = useState(bot?.label ?? "");
+  const [displayName, setDisplayName] = useState("");
+  const [gamerTag, setGamerTag] = useState("");
+  const [enabled, setEnabled] = useState(bot?.status !== "disabled");
+  const [account, setAccount] = useState<AttachableAccountRow | null>(null);
+  const [more, setMore] = useState(false);
+  const { pending, error, run } = useAdminAction({ inWindow: true });
+
+  const attached = mode === "attached";
+  const settings = {
+    difficulty,
+    label: label.trim() || null,
+    config: { aggression: Number(aggression), caution: Number(caution) },
+  };
+  const optional = cn("grid gap-4 md:grid-cols-2", !more && "max-md:hidden");
+
+  return (
+    <Modal wide title={bot ? `Régler ${nameOf(bot)}` : "Nouveau robot"} subtitle={bot && gameLabel(bot.gameId)} onClose={onClose}>
+      <form
+        className="mt-4 grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(
+            () =>
+              bot
+                ? updateBotAction({ botId: bot.id, enabled, ...settings })
+                : createBotAction({
+                    gameId,
+                    mode,
+                    ...settings,
+                    displayName: attached ? undefined : displayName.trim() || undefined,
+                    gamerTag: attached ? undefined : gamerTag.trim() || undefined,
+                    targetUserId: attached ? account?.id : undefined,
+                  }),
+            onClose,
+          );
+        }}
+      >
+        {!bot && (
+          <>
+            <Choices
+              label="À quoi il sert"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "pool", label: <><span className="md:hidden">Réserve</span><span className="max-md:hidden">En réserve pour les tables</span></> },
+                { value: "attached", label: <><span className="md:hidden">Remplace un joueur</span><span className="max-md:hidden">Joue pour un compte</span></> },
+              ]}
+            />
+            {attached && <AccountPicker account={account} onChange={setAccount} />}
+            <div className={cn("grid gap-4", !attached && "md:grid-cols-2")}>
+              <GameField games={games} value={gameId} onChange={setGameId} />
+              {!attached && (
+                <div className={cn(!more && "max-md:hidden")}>
+                  <TextField id="bot-name" label="Nom affiché, au choix" value={displayName} onChange={setDisplayName} placeholder="Créé tout seul si vide" />
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        <Choices label="Niveau" value={difficulty} onChange={setDifficulty} options={LEVELS} />
+        <div className="grid gap-4 md:grid-cols-2">
+          <Choices label="Audace" value={aggression} onChange={setAggression} options={KNOBS} />
+          <Choices label="Prudence" value={caution} onChange={setCaution} options={KNOBS} />
+        </div>
+        {!more && (
+          <button
+            type="button"
+            onClick={() => setMore(true)}
+            className={cn(LINK, "flex min-h-11 cursor-pointer items-center justify-between text-left text-[15px] md:hidden")}
+          >
+            {bot || attached ? "Note pour toi, au choix" : "Nom, pseudo et note, au choix"}
+            <AdminIcon name="open" />
+          </button>
+        )}
+        <div className={optional}>
+          {!bot && !attached && (
+            <TextField id="bot-tag" label="Pseudo, au choix" value={gamerTag} onChange={setGamerTag} placeholder="Créé tout seul si vide" />
+          )}
+          <div className={cn((bot || attached) && "md:col-span-2")}>
+            <TextField id="bot-label" label="Note pour toi, au choix" value={label} onChange={setLabel} placeholder="Robot du soir" />
+          </div>
+        </div>
+        {bot && (
+          <div className="flex items-center justify-between gap-4 rounded-xl bg-[#f1edfb] px-4 py-3">
+            <label htmlFor="bot-enabled" className="min-w-0 flex-1 cursor-pointer text-[15.5px] font-bold">
+              Actif
+              <span className={cn(HINT, "block font-medium")}>Éteint, il n’entre plus dans aucune partie.</span>
+            </label>
+            <Switch id="bot-enabled" checked={enabled} onCheckedChange={setEnabled} />
+          </div>
+        )}
+        <div className="-mt-3">
+          <ModalActions onClose={onClose} pending={pending} error={error} disabled={!bot && attached && !account}>
+            {bot ? "Enregistrer" : "Créer le robot"}
+          </ModalActions>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function FillWindow({ games, onClose }: { games: string[]; onClose: () => void }) {
+  const [gameId, setGameId] = useState(games[0] ?? "");
+  const [text, setText] = useState("5");
+  const { pending, error, run } = useAdminAction({ inWindow: true });
+  const amount = parseInteger(text);
+  const valid = amount >= 1 && amount <= 32;
+
+  return (
+    <Modal title="Remplir la réserve" subtitle="Crée plusieurs robots d’un coup, prêts pour les tables." onClose={onClose}>
+      <form
+        className="mt-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void run(() => provisionBotsAction({ gameId, count: amount }), onClose);
+        }}
+      >
+        <div className="grid gap-4">
+          <GameField games={games} value={gameId} onChange={setGameId} />
+          <div>
+            <label htmlFor="bot-count" className={LABEL}>
+              Combien ?
+            </label>
+            <input
+              id="bot-count"
+              inputMode="numeric"
+              autoComplete="off"
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              aria-invalid={!valid}
+              aria-describedby="bot-count-hint"
+              className={cn(FIELD, "mt-2 h-12")}
+            />
+            <p id="bot-count-hint" className={cn(HINT, "mt-1.5", !valid && "font-semibold text-[#a92318]")}>
+              Entre 1 et 32.
+            </p>
+          </div>
+        </div>
+        <ModalActions onClose={onClose} pending={pending} error={error} disabled={!valid}>
+          {valid ? `Créer ${count(amount)} robot${amount > 1 ? "s" : ""}` : "Créer"}
+        </ModalActions>
+      </form>
+    </Modal>
+  );
+}
+
+function BindWindow({ bot, onClose }: { bot: AdminBotListRow; onClose: () => void }) {
+  const [account, setAccount] = useState<AttachableAccountRow | null>(null);
+  const { pending, error, run } = useAdminAction({ inWindow: true });
+  return (
+    <Modal
+      title="Jouer pour un compte"
+      subtitle={`Le robot jouera à la place de ce compte. Le compte ${nameOf(bot)} ne change pas.`}
+      onClose={onClose}
+    >
+      <form
+        className="mt-5"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (account) void run(() => bindBotAction({ botId: bot.id, targetUserId: account.id }), onClose);
+        }}
+      >
+        <AccountPicker account={account} onChange={setAccount} />
+        <ModalActions onClose={onClose} pending={pending} error={error} disabled={!account}>
+          Confirmer
+        </ModalActions>
+      </form>
+    </Modal>
+  );
+}
+
+const accountName = (account: AttachableAccountRow) => account.gamerTag ?? account.name ?? "Sans nom";
+
+/** Finds one account, from two letters. */
+function AccountPicker({
+  account,
+  onChange,
+}: {
+  account: AttachableAccountRow | null;
+  onChange: (account: AttachableAccountRow | null) => void;
+}) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState<{ query: string; rows: AttachableAccountRow[] } | null>(null);
+  const query = text.trim();
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed.length < 2) return;
+    if (query.length < 2) return;
     let cancelled = false;
     const timer = setTimeout(async () => {
-      if (cancelled) return;
-      setSearching(true);
-      try {
-        const rows = await searchAccountsAction(trimmed);
-        if (!cancelled) setResults(rows);
-      } catch {
-        if (!cancelled) setResults([]);
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
+      const rows = await searchAccountsAction(query).catch(() => []);
+      if (!cancelled) setFound({ query, rows });
     }, 250);
     return () => {
       cancelled = true;
@@ -377,559 +457,58 @@ function AccountPicker({ onSelect }: { onSelect: (a: AttachableAccountRow) => vo
     };
   }, [query]);
 
+  const line = (one: AttachableAccountRow) => (
+    <Who robot={one.isBot} name={accountName(one)}>
+      {one.isBot ? "Robot" : one.email}
+    </Who>
+  );
+
+  if (account) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl bg-[#f1edfb] px-3.5 py-2.5">
+        {line(account)}
+        <button type="button" onClick={() => onChange(null)} className={cn(BUTTON_MAUVE, SMALL)}>
+          Changer
+        </button>
+      </div>
+    );
+  }
   return (
-    <div className="space-y-2">
-      <Input
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="Rechercher un compte (nom, e-mail, tag)…"
+    <div>
+      <label htmlFor="bot-account" className={LABEL}>
+        Quel compte ?
+      </label>
+      <input
+        id="bot-account"
+        autoComplete="off"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        placeholder="Pseudo, nom ou adresse mail"
+        className={cn(FIELD, "mt-2 h-12")}
       />
-      {searching && <p className="text-xs text-muted-foreground">Recherche…</p>}
-      {!searching && results.length > 0 && (
-        <div className="max-h-48 overflow-auto rounded-lg border">
-          {results.map((account) => (
-            <button
-              key={account.id}
-              type="button"
-              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-muted"
-              onClick={() => onSelect(account)}
-            >
-              <span>
-                {account.name ?? account.gamerTag ?? account.email ?? account.id}
-              </span>
-              {account.isBot ? <Badge variant="outline">compte bot</Badge> : null}
-            </button>
-          ))}
-        </div>
-      )}
-      {!searching && query.trim().length >= 2 && results.length === 0 && (
-        <p className="text-xs text-muted-foreground">Aucun compte trouvé.</p>
-      )}
-    </div>
-  );
-}
-
-function ChosenAccount({
-  account,
-  onClear,
-}: {
-  account: AttachableAccountRow;
-  onClear: () => void;
-}) {
-  return (
-    <div className="flex items-center justify-between rounded-lg border p-2 text-sm">
-      <span>
-        {account.name ?? account.gamerTag ?? account.email}
-        {account.gamerTag ? (
-          <span className="text-muted-foreground"> · @{account.gamerTag}</span>
-        ) : null}
-      </span>
-      <Button variant="ghost" size="sm" type="button" onClick={onClear}>
-        Changer
-      </Button>
-    </div>
-  );
-}
-
-function RefillPoolDialog({
-  open,
-  onOpenChange,
-  games,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  games: GameOption[];
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [gameId, setGameId] = useState(games[0]?.id ?? "ludo");
-  const [count, setCount] = useState("5");
-
-  const submit = () => {
-    const parsed = Number.parseInt(count, 10);
-    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 32) {
-      toast.error("Indiquez un nombre entre 1 et 32.");
-      return;
-    }
-    startTransition(async () => {
-      const result = await provisionBotsAction({ gameId, count: parsed });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-        onOpenChange(false);
-      } else {
-        toast.error(result.message);
-      }
-    });
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Réapprovisionner la réserve</DialogTitle>
-          <DialogDescription>
-            Crée des bots inertes en réserve pour un jeu. Ils sont prêts à être
-            réclamés par une nouvelle table — aucun compte réel n&apos;est touché.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label>Jeu</Label>
-            <Select value={gameId} onValueChange={(v) => setGameId(String(v))}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {games.map((game) => (
-                  <SelectItem key={game.id} value={game.id}>
-                    {game.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="refill-count">Nombre</Label>
-            <Input
-              id="refill-count"
-              type="number"
-              min={1}
-              max={32}
-              value={count}
-              onChange={(event) => setCount(event.target.value)}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Annuler
-          </Button>
-          <Button disabled={pending} onClick={submit}>
-            {pending ? "Ajout…" : "Ajouter"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function CreateBotDialog({
-  open,
-  onOpenChange,
-  games,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  games: GameOption[];
-}) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [gameId, setGameId] = useState(games[0]?.id ?? "ludo");
-  const [mode, setMode] = useState<BotMode>("pool");
-  const [difficulty, setDifficulty] = useState<string>("normal");
-  const [label, setLabel] = useState("");
-  const [displayName, setDisplayName] = useState("");
-  const [gamerTag, setGamerTag] = useState("");
-  const [aggression, setAggression] = useState("0.5");
-  const [caution, setCaution] = useState("0.5");
-  const [account, setAccount] = useState<AttachableAccountRow | null>(null);
-
-  const reset = () => {
-    setGameId(games[0]?.id ?? "ludo");
-    setMode("pool");
-    setDifficulty("normal");
-    setLabel("");
-    setDisplayName("");
-    setGamerTag("");
-    setAggression("0.5");
-    setCaution("0.5");
-    setAccount(null);
-  };
-
-  const submit = () => {
-    if (mode === "attached" && !account) {
-      toast.error("Choisissez le compte à rattacher.");
-      return;
-    }
-    startTransition(async () => {
-      const result = await createBotAction({
-        gameId,
-        mode,
-        difficulty: difficulty as "easy" | "normal" | "hard",
-        label: label.trim() || null,
-        config: { aggression: Number(aggression), caution: Number(caution) },
-        displayName: displayName.trim() || undefined,
-        gamerTag: gamerTag.trim() || undefined,
-        targetUserId: account?.id,
-      });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-        onOpenChange(false);
-        reset();
-      } else {
-        toast.error(result.message);
-      }
-    });
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) reset();
-      }}
-    >
-      <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Nouveau bot</DialogTitle>
-          <DialogDescription>
-            Un bot est un cerveau. En réserve, il joue un compte inerte ;
-            rattaché, il joue à la place d&apos;un compte existant.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label>Jeu</Label>
-              <Select value={gameId} onValueChange={(v) => setGameId(String(v))}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {games.map((game) => (
-                    <SelectItem key={game.id} value={game.id}>
-                      {game.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Mode</Label>
-              <Select
-                value={mode}
-                onValueChange={(v) => setMode(v as BotMode)}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="pool">Réserve autonome</SelectItem>
-                  <SelectItem value="attached">Rattaché à un compte</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Raisonnement</Label>
-            <Select
-              value={difficulty}
-              onValueChange={(v) => setDifficulty(String(v))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DIFFICULTIES.map((d) => (
-                  <SelectItem key={d.value} value={d.value}>
-                    {d.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <StrategyFields
-            aggression={aggression}
-            caution={caution}
-            onAggression={setAggression}
-            onCaution={setCaution}
-          />
-
-          <div className="space-y-1.5">
-            <Label htmlFor="create-label">Libellé (optionnel)</Label>
-            <Input
-              id="create-label"
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              placeholder="Nom interne du bot"
-            />
-          </div>
-
-          {mode === "attached" ? (
-            <div className="space-y-1.5">
-              <Label>Compte à rattacher</Label>
-              {account ? (
-                <ChosenAccount account={account} onClear={() => setAccount(null)} />
-              ) : (
-                <AccountPicker onSelect={setAccount} />
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="create-name">Nom affiché (optionnel)</Label>
-                <Input
-                  id="create-name"
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  placeholder="Généré si vide"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="create-tag">Gamer tag (optionnel)</Label>
-                <Input
-                  id="create-tag"
-                  value={gamerTag}
-                  onChange={(event) => setGamerTag(event.target.value)}
-                  placeholder="Généré si vide"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={pending}
-            onClick={() => onOpenChange(false)}
-          >
-            Annuler
-          </Button>
-          <Button disabled={pending} onClick={submit}>
-            {pending ? "Création…" : "Créer"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function EditBotDialog({
-  bot,
-  onOpenChange,
-}: {
-  bot: AdminBotListRow;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [label, setLabel] = useState(bot.label ?? "");
-  const [difficulty, setDifficulty] = useState<string>(bot.difficulty);
-  const [aggression, setAggression] = useState(
-    knobToString(bot.config?.aggression ?? 0.5),
-  );
-  const [caution, setCaution] = useState(
-    knobToString(bot.config?.caution ?? 0.5),
-  );
-  const [enabled, setEnabled] = useState(bot.status !== "disabled");
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
-
-  const submit = () => {
-    startTransition(async () => {
-      const result = await updateBotAction({
-        botId: bot.id,
-        label: label.trim() || null,
-        difficulty: difficulty as "easy" | "normal" | "hard",
-        config: { aggression: Number(aggression), caution: Number(caution) },
-        enabled,
-      });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-        onOpenChange(false);
-      } else {
-        toast.error(result.message);
-      }
-    });
-  };
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-auto">
-        <DialogHeader>
-          <DialogTitle>
-            Modifier {bot.label ?? bot.gamerTag ?? bot.id}
-          </DialogTitle>
-          <DialogDescription>
-            Raisonnement et stratégie du cerveau. Désactiver le retire de la
-            réserve sans supprimer son compte.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="edit-label">Libellé</Label>
-            <Input
-              id="edit-label"
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              placeholder="Nom interne du bot"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Raisonnement</Label>
-            <Select
-              value={difficulty}
-              onValueChange={(v) => setDifficulty(String(v))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DIFFICULTIES.map((d) => (
-                  <SelectItem key={d.value} value={d.value}>
-                    {d.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <StrategyFields
-            aggression={aggression}
-            caution={caution}
-            onAggression={setAggression}
-            onCaution={setCaution}
-          />
-          <div className="flex items-center justify-between rounded-lg border p-3">
-            <div>
-              <Label htmlFor="edit-enabled">Actif</Label>
-              <p className="text-xs text-muted-foreground">
-                Un bot inactif n&apos;est jamais réclamé par une partie.
-              </p>
-            </div>
-            <Switch
-              id="edit-enabled"
-              checked={enabled}
-              onCheckedChange={setEnabled}
-            />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Annuler
-          </Button>
-          <Button disabled={pending} onClick={submit}>
-            {pending ? "Enregistrement…" : "Enregistrer"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function BindBotDialog({
-  bot,
-  onOpenChange,
-}: {
-  bot: AdminBotListRow;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [account, setAccount] = useState<AttachableAccountRow | null>(null);
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
-
-  const submit = () => {
-    if (!account) return;
-    startTransition(async () => {
-      const result = await bindBotAction({
-        botId: bot.id,
-        targetUserId: account.id,
-      });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-        onOpenChange(false);
-      } else {
-        toast.error(result.message);
-      }
-    });
-  };
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Rattacher à un compte</DialogTitle>
-          <DialogDescription>
-            Le cerveau jouera à la place de ce compte. Le compte que le bot
-            pilotait avant reste intact.
-          </DialogDescription>
-        </DialogHeader>
-        {account ? (
-          <ChosenAccount account={account} onClear={() => setAccount(null)} />
+      <div aria-live="polite">
+        {query.length < 2 ? (
+          <p className={cn(HINT, "mt-1.5")}>Écris au moins deux lettres.</p>
+        ) : found?.query !== query ? (
+          <p className={cn(HINT, "mt-1.5")}>On cherche…</p>
+        ) : found.rows.length === 0 ? (
+          <p className={cn(HINT, "mt-1.5")}>Aucun compte libre ne porte ce nom.</p>
         ) : (
-          <AccountPicker onSelect={setAccount} />
+          <ul className={cn(BLOCK, LINES, "mt-2 max-h-52 overflow-y-auto px-2")}>
+            {found.rows.map((one) => (
+              <li key={one.id}>
+                <button
+                  type="button"
+                  onClick={() => onChange(one)}
+                  className={cn("w-full cursor-pointer rounded-lg px-1.5 py-2 hover:bg-[#f1edfb]", FOCUS)}
+                >
+                  {line(one)}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Annuler
-          </Button>
-          <Button disabled={pending || !account} onClick={submit}>
-            {pending ? "Rattachement…" : "Rattacher"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function DeleteBotDialog({
-  bot,
-  onOpenChange,
-}: {
-  bot: AdminBotListRow;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const [pending, startTransition] = useTransition();
-  const router = useRouter();
-
-  const submit = () => {
-    startTransition(async () => {
-      const result = await deleteBotAction({ botId: bot.id });
-      if (result.ok) {
-        toast.success(result.message);
-        router.refresh();
-        onOpenChange(false);
-      } else {
-        toast.error(result.message);
-      }
-    });
-  };
-
-  return (
-    <AlertDialog open onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            Supprimer {bot.label ?? bot.gamerTag ?? bot.id} ?
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {bot.mode === "pool"
-              ? "Le compte inerte créé pour ce bot sera supprimé avec lui."
-              : "Le compte rattaché est conservé — seul le cerveau est retiré."}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Annuler</AlertDialogCancel>
-          <AlertDialogAction
-            className="bg-destructive text-white hover:bg-destructive/90"
-            disabled={pending}
-            onClick={(event) => {
-              event.preventDefault();
-              submit();
-            }}
-          >
-            {pending ? "Suppression…" : "Supprimer"}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      </div>
+    </div>
   );
 }

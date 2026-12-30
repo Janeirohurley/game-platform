@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 
 import { createInitialBoard, decodeBoard } from "../engine/board";
-import type { Color, GameOutcome, GameState, Move } from "../engine/types";
+import type { Color, GameState, Move } from "../engine/types";
+import { SIDES, type CheckersEnd, type EndReason } from "../labels";
 
 interface CheckersRoomState {
   board?: string;
@@ -15,13 +16,13 @@ interface CheckersRoomState {
   outcome?: string;
   outcomeReason?: string;
   winnerUserId?: string;
-  players?: Map<string, { userId: string; name: string; color: string }>;
+  players?: Map<string, { userId: string; name: string; color: string; seat: number }>;
 }
 
 export interface OnlineCheckers {
   /** Engine view of the server's authoritative board. */
   state: GameState;
-  /** The colour the viewer plays, or null while seats are unassigned. */
+  /** The colour the viewer plays or will play; null for a spectator. */
   viewerColor: Color | null;
   /** True when it is the viewer's turn and the game is running. */
   canPlay: boolean;
@@ -30,26 +31,47 @@ export interface OnlineCheckers {
   lastMove: readonly number[];
   /** Secondes restantes du tour, calculees par le serveur. */
   turnSecondsLeft: number;
+  /** The result as the server gives it, reason included; null while playing. */
+  end: CheckersEnd | null;
+  /** When it ended, on the clock of this device; 0 before. */
+  endedAt: number;
   /** Send a move intent. The server decides whether it happens. */
   sendMove: (move: Move) => void;
 }
 
-const FALLBACK_LABELS: Record<Color, string> = {
-  white: "Blancs",
-  black: "Noirs",
-};
+interface Seated {
+  name: string;
+  color: Color;
+}
 
-function readOutcome(state: CheckersRoomState, colors: Record<string, Color>): GameOutcome {
-  if (state.outcome === "draw") return { kind: "draw", reason: "idle-plies" };
-  if (state.outcome === "win") {
-    const winner = state.winnerUserId ? colors[state.winnerUserId] : undefined;
-    // `timeout` and `forfeit` are room-level reasons the engine's type
-    // does not carry; they surface through the banner as a plain win.
-    const reason =
-      state.outcomeReason === "no-moves" ? "no-moves" : "captured-all";
-    return { kind: "win", winner: winner ?? "white", reason };
-  }
-  return { kind: "playing" };
+/** The first seat plays White; the server writes the colours at the start. */
+function readSeats(state: CheckersRoomState): Record<string, Seated> {
+  const players = state.players ? [...state.players.values()] : [];
+  return Object.fromEntries(
+    players
+      .sort((a, b) => a.seat - b.seat)
+      .map(({ userId, name, color }, index) => [
+        userId,
+        {
+          name,
+          color: (color || (index === 0 ? "white" : "black")) as Color,
+        },
+      ]),
+  );
+}
+
+function readEnd(
+  state: CheckersRoomState,
+  seats: Record<string, Seated>,
+): CheckersEnd | null {
+  if (state.outcome !== "win" && state.outcome !== "draw") return null;
+  return {
+    winner:
+      state.outcome === "win"
+        ? (seats[state.winnerUserId ?? ""]?.color ?? "white")
+        : null,
+    reason: state.outcomeReason as EndReason,
+  };
 }
 
 /**
@@ -69,8 +91,22 @@ export function useOnlineCheckers(
   );
   const [lastMove, setLastMove] = useState<readonly number[]>([]);
 
+  /** Everyone of the match: who left first is still named at the end. */
+  const [seats, setSeats] = useState<Record<string, Seated>>(() =>
+    readSeats(room.state as unknown as CheckersRoomState),
+  );
+  const [endedAt, setEndedAt] = useState(0);
+
   useEffect(() => {
-    const sync = () => setRaw({ ...(room.state as unknown as CheckersRoomState) });
+    const sync = () => {
+      const next = { ...(room.state as unknown as CheckersRoomState) };
+      const now = readSeats(next);
+      setRaw(next);
+      setSeats((old) => (next.board ? { ...old, ...now } : now));
+      if (next.outcome === "win" || next.outcome === "draw") {
+        setEndedAt((old) => old || Date.now());
+      }
+    };
     sync();
     room.onStateChange(sync);
 
@@ -85,17 +121,12 @@ export function useOnlineCheckers(
     );
   }, [room]);
 
-  const players = raw.players ? [...raw.players.values()] : [];
-  const colorByUser: Record<string, Color> = {};
-  const labels = { ...FALLBACK_LABELS };
-
-  for (const player of players) {
-    if (player.color !== "white" && player.color !== "black") continue;
-    colorByUser[player.userId] = player.color;
-    labels[player.color] = player.name || FALLBACK_LABELS[player.color];
+  const labels = { white: SIDES.white.name, black: SIDES.black.name };
+  for (const { name, color } of Object.values(seats)) {
+    if (name) labels[color] = name;
   }
-
-  const viewerColor = colorByUser[viewerUserId] ?? null;
+  const viewerColor = seats[viewerUserId]?.color ?? null;
+  const end = readEnd(raw, seats);
   const turn: Color = raw.turnColor === "black" ? "black" : "white";
 
   const state: GameState = {
@@ -104,11 +135,13 @@ export function useOnlineCheckers(
     board: raw.board ? decodeBoard(raw.board) : createInitialBoard(),
     turn,
     idlePlies: raw.idlePlies ?? 0,
-    outcome: readOutcome(raw, colorByUser),
+    // The engine only lights up the squares here. The end is `end`: it knows
+    // reasons the engine does not (time, departure).
+    outcome: { kind: "playing" },
   };
 
   const canPlay =
-    state.outcome.kind === "playing" &&
+    end === null &&
     Boolean(viewerColor) &&
     raw.currentTurn === viewerUserId;
 
@@ -130,6 +163,8 @@ export function useOnlineCheckers(
     labels,
     lastMove,
     turnSecondsLeft: raw.turnSecondsLeft ?? 0,
+    end,
+    endedAt,
     sendMove,
   };
 }

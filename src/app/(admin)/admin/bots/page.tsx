@@ -1,231 +1,103 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
-import { BotsAdmin } from "@/components/admin/bots-admin";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-} from "@/components/ui/pagination";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { BotButtons, BotsList } from "@/components/admin/bots-admin";
+import { Filters, SearchField, SelectField } from "@/components/admin/filters";
+import { count, gameLabel, NoResult, PageHeader, Pager } from "@/components/admin/ui";
 import { listBotsAdmin } from "@/lib/admin/bot-queries";
 import { requireAdminSession } from "@/lib/admin/session";
-import { parsePositiveInt } from "@/lib/admin/url-params";
+import { hrefWith, readParams, type RawParams } from "@/lib/admin/url-params";
 import { BOT_MODES, BOT_STATUSES } from "@/lib/db/schema/bots";
-import { GAMES, GAME_IDS } from "@/lib/games/registry";
+import { GAME_IDS } from "@/lib/games/registry";
 
 export const metadata: Metadata = {
-  title: "Bots — Administration",
+  title: "Robots — Administration",
 };
 
-const PAGE_SIZE = 12;
+const PAGE_SIZE = 20;
+const PATH = "/admin/bots";
 
-const MODE_LABELS: Record<string, string> = {
-  pool: "Réserve autonome",
-  attached: "Rattaché à un compte",
+/** « le Ludo », « les Échecs » */
+const theGame = (id: string) => {
+  const name = gameLabel(id);
+  return `${name.endsWith("s") && id !== "tetris" ? "les" : "le"} ${name}`;
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  idle: "Disponible",
-  in_match: "En partie",
-  disabled: "Désactivé",
-};
-
-/**
- * Bot control plane — the console where brains are authored, retuned,
- * attached to real accounts, and retired. All mutations go through the
- * audited server actions; this page only reads (server-side, paginated)
- * and renders one client island for the dialogs.
- */
-export default async function AdminBotsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    page?: string;
-    q?: string;
-    game?: string;
-    mode?: string;
-    status?: string;
-  }>;
-}) {
+/** Changes go through the audited actions; this page only reads. */
+export default async function AdminBotsPage({ searchParams }: { searchParams: RawParams }) {
   await requireAdminSession();
+  const { page, text, oneOf } = await readParams(searchParams);
+  const search = text("q");
+  const game = oneOf("game", GAME_IDS);
+  const mode = oneOf("mode", BOT_MODES);
+  const status = oneOf("status", BOT_STATUSES);
 
-  const params = await searchParams;
-  const page = parsePositiveInt(params.page, 1);
-  const q = params.q?.trim() ?? "";
-  const game = (GAME_IDS as readonly string[]).includes(params.game ?? "")
-    ? (params.game as string)
-    : "all";
-  const mode = (BOT_MODES as readonly string[]).includes(params.mode ?? "")
-    ? (params.mode as string)
-    : "all";
-  const status = (BOT_STATUSES as readonly string[]).includes(params.status ?? "")
-    ? (params.status as string)
-    : "all";
+  const list = await listBotsAdmin({ page, pageSize: PAGE_SIZE, search, gameId: game, mode, status });
+  const filters = { q: search, game, mode, status };
 
-  const list = await listBotsAdmin({
-    page,
-    pageSize: PAGE_SIZE,
-    search: q || undefined,
-    gameId: game === "all" ? undefined : game,
-    mode: mode === "all" ? undefined : (mode as (typeof BOT_MODES)[number]),
-    status:
-      status === "all" ? undefined : (status as (typeof BOT_STATUSES)[number]),
-  });
-
-  const hasFilters =
-    Boolean(q) || game !== "all" || mode !== "all" || status !== "all";
-
-  const pageHref = (p: number) => {
-    const query = new URLSearchParams();
-    if (q) query.set("q", q);
-    if (game !== "all") query.set("game", game);
-    if (mode !== "all") query.set("mode", mode);
-    if (status !== "all") query.set("status", status);
-    if (p > 1) query.set("page", String(p));
-    const qs = query.toString();
-    return qs ? `/admin/bots?${qs}` : "/admin/bots";
-  };
-
-  const games = GAMES.map((game) => ({ id: game.id, title: game.title }));
-  const available = Object.entries(list.availableByGame);
+  const ready = GAME_IDS.filter((id) => list.availableByGame[id]);
+  const none = GAME_IDS.length - ready.length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Bots</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Créez des cerveaux, réglez leur raisonnement et leur stratégie, et
-          rattachez-les à un compte réel pour qu&apos;ils jouent à sa place.
-        </p>
+    <>
+      <PageHeader
+        title="Robots"
+        subtitle="Ils complètent les tables, ou jouent à la place d’un compte."
+        phoneSubtitle="Ils complètent les tables"
+      />
+
+      <div className="mb-3 flex flex-col-reverse gap-2.5 lg:mb-4 xl:flex-row xl:items-center xl:gap-4">
+        <Filters action={PATH} className="grid flex-1 grid-cols-2 gap-2 lg:grid-cols-[minmax(0,3fr)_repeat(3,minmax(0,2fr))] lg:gap-3">
+          <SearchField value={search} placeholder="Nom ou compte" className="max-lg:col-span-2" />
+          <SelectField
+            name="game"
+            label="Jeu"
+            value={game ?? ""}
+            options={[{ value: "", label: "Tous les jeux" }, ...GAME_IDS.map((id) => ({ value: id, label: gameLabel(id) }))]}
+          />
+          <SelectField
+            name="status"
+            label="État"
+            value={status ?? ""}
+            options={[
+              { value: "", label: "Tous les états" },
+              { value: "idle", label: "Disponible" },
+              { value: "in_match", label: "En partie" },
+              { value: "disabled", label: "Éteint" },
+            ]}
+          />
+          <SelectField
+            name="mode"
+            label="Rôle"
+            value={mode ?? ""}
+            className="max-lg:col-span-2"
+            options={[
+              { value: "", label: "Tous les rôles" },
+              { value: "pool", label: "En réserve" },
+              { value: "attached", label: "Joue pour un compte" },
+            ]}
+          />
+        </Filters>
+        <BotButtons games={[...GAME_IDS]} />
       </div>
 
-      {available.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Réserve disponible :</span>
-          {available.map(([gameId, count]) => (
-            <Badge key={gameId} variant="outline">
-              {games.find((g) => g.id === gameId)?.title ?? gameId} · {count}
-            </Badge>
-          ))}
-        </div>
+      <p className="mb-3 rounded-[14px] bg-[#f1edfb] px-4 py-3.5 text-[14.5px] leading-5 font-semibold lg:mb-4 lg:px-5 lg:text-[15px]">
+        {ready.length === 0
+          ? "Aucun robot disponible tout de suite. Remplis la réserve pour compléter les tables."
+          : `Disponibles tout de suite : ${ready.map((id) => `${count(list.availableByGame[id])} pour ${theGame(id)}`).join(", ")}.${
+              none > 1 ? " Les autres jeux n’en ont pas." : none === 1 ? " L’autre jeu n’en a pas." : ""
+            }`}
+      </p>
+
+      {list.rows.length === 0 ? (
+        <NoResult filtered={Boolean(search || game || mode || status)} clearHref={PATH} icon="robot" title="Aucun robot" notFound="Aucun robot trouvé">
+          Crée le premier avec « Nouveau robot ».
+        </NoResult>
+      ) : (
+        <>
+          <BotsList rows={list.rows} />
+          <Pager page={page} pageSize={PAGE_SIZE} total={list.total} href={(to) => hrefWith(PATH, { ...filters, page: to })} />
+        </>
       )}
-
-      <form method="GET" className="flex flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          name="q"
-          defaultValue={params.q ?? ""}
-          placeholder="Libellé, tag, e-mail…"
-          className="w-full sm:w-64"
-        />
-        <Select name="game" defaultValue={game}>
-          <SelectTrigger className="w-40" aria-label="Filtrer par jeu">
-            <SelectValue placeholder="Tous les jeux" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tous les jeux</SelectItem>
-            {GAME_IDS.map((id) => (
-              <SelectItem key={id} value={id}>
-                {games.find((g) => g.id === id)?.title ?? id}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select name="mode" defaultValue={mode}>
-          <SelectTrigger className="w-48" aria-label="Filtrer par mode">
-            <SelectValue placeholder="Tous les modes" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tous les modes</SelectItem>
-            {BOT_MODES.map((value) => (
-              <SelectItem key={value} value={value}>
-                {MODE_LABELS[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select name="status" defaultValue={status}>
-          <SelectTrigger className="w-40" aria-label="Filtrer par statut">
-            <SelectValue placeholder="Tous les statuts" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tous les statuts</SelectItem>
-            {BOT_STATUSES.map((value) => (
-              <SelectItem key={value} value={value}>
-                {STATUS_LABELS[value]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button type="submit" size="sm" variant="outline">
-          Filtrer
-        </Button>
-        {hasFilters && (
-          <Button render={<Link href="/admin/bots" />} size="sm" variant="ghost">
-            Réinitialiser
-          </Button>
-        )}
-      </form>
-
-      <BotsAdmin rows={list.rows} games={games} />
-
-      {list.totalPages > 1 && (
-        <Pagination>
-          <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                text="Précédent"
-                href={list.page > 1 ? pageHref(list.page - 1) : undefined}
-                aria-disabled={list.page <= 1}
-                className={list.page <= 1 ? "pointer-events-none opacity-50" : ""}
-              />
-            </PaginationItem>
-            {Array.from({ length: list.totalPages }, (_, i) => i + 1)
-              .filter(
-                (p) =>
-                  p === 1 ||
-                  p === list.totalPages ||
-                  Math.abs(p - list.page) <= 1,
-              )
-              .map((p) => (
-                <PaginationItem key={p}>
-                  <PaginationLink href={pageHref(p)} isActive={p === list.page}>
-                    {p}
-                  </PaginationLink>
-                </PaginationItem>
-              ))}
-            <PaginationItem>
-              <PaginationNext
-                text="Suivant"
-                href={
-                  list.page < list.totalPages
-                    ? pageHref(list.page + 1)
-                    : undefined
-                }
-                aria-disabled={list.page >= list.totalPages}
-                className={
-                  list.page >= list.totalPages
-                    ? "pointer-events-none opacity-50"
-                    : ""
-                }
-              />
-            </PaginationItem>
-          </PaginationContent>
-        </Pagination>
-      )}
-    </div>
+    </>
   );
 }

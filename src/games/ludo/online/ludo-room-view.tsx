@@ -3,19 +3,10 @@
 import { useEffect, useState } from "react";
 import type { Room } from "@colyseus/sdk";
 
-import { MatchScreen } from "@/components/realtime/match";
+import { GameLoading } from "@/components/game-frame/game-loading";
 import type { LudoPlayerView } from "@/lib/realtime/types";
 
 import { OnlineLudoPlay, type ServerLudoSnapshot } from "./online-ludo-play";
-
-export interface LudoRoomViewProps {
-  room: Room;
-  viewerUserId: string;
-  joinMode: "play" | "watch";
-  onRoomReconnected: (room: Room) => void;
-  /** Fired after a confirmed leave (the double-confirmation lives in the match screen). */
-  onLeft: () => void;
-}
 
 function readState(room: Room): ServerLudoSnapshot | null {
   const state = room.state as unknown as
@@ -31,6 +22,7 @@ function readState(room: Room): ServerLudoSnapshot | null {
         currentTurn: string;
         diceValue: number;
         turnDeadline: number;
+        turnDurationMs?: number;
         winnerUserId: string;
       }
     | undefined;
@@ -55,24 +47,19 @@ function readState(room: Room): ServerLudoSnapshot | null {
     currentTurn: state.currentTurn,
     diceValue: state.diceValue,
     turnDeadline: state.turnDeadline,
+    turnDurationMs: state.turnDurationMs ?? 0,
     winnerUserId: state.winnerUserId,
   };
 }
 
-/**
- * The Ludo match screen: the 3D board as the primary visual, wrapped by
- * the GENERIC match shell (HUD top-left, join requests bottom-left,
- * quit/close top-right, pending/spectator banners, chat bottom-right).
- * The Ludo module only contributes its own state reading and its board;
- * every room concern lives in the shared components (spec section 17).
- */
+/** Reads the state of a Ludo table for the board. */
 export function LudoRoomView({
   room,
   viewerUserId,
-  joinMode,
-  onRoomReconnected,
-  onLeft,
-}: LudoRoomViewProps) {
+}: {
+  room: Room;
+  viewerUserId: string;
+}) {
   const [game, setGame] = useState<ServerLudoSnapshot | null>(() =>
     readState(room),
   );
@@ -110,32 +97,8 @@ export function LudoRoomView({
     };
   }, [room]);
 
-  if (!game) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-neutral-950 p-6">
-        <p className="text-sm text-neutral-400" role="status">
-          Synchronisation avec la room…
-        </p>
-      </div>
-    );
-  }
-
+  if (!game) return <GameLoading />;
   return (
-    <MatchScreen
-      room={room}
-      gameId={game.gameId}
-      viewerUserId={viewerUserId}
-      joinMode={joinMode}
-      onRoomReconnected={onRoomReconnected}
-      backHref="/games/ludo/play"
-      backLabel="Retour au Ludo"
-      onLeft={onLeft}
-    >
-      <OnlineLudoPlay
-        room={room}
-        snapshot={game}
-        viewerUserId={viewerUserId}
-      />
-    </MatchScreen>
+    <OnlineLudoPlay room={room} snapshot={game} viewerUserId={viewerUserId} />
   );
 }

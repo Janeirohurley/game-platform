@@ -18,7 +18,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
-import { withdrawalRequests } from "@/lib/db/schema/points";
+import { walletSettings, withdrawalRequests } from "@/lib/db/schema/points";
 import {
   ledgerEntries,
   wallets,
@@ -28,6 +28,7 @@ import { WalletError } from "../errors";
 import { getBalanceMinor } from "../ledger";
 import { POINTS_CURRENCY } from "../points-types";
 import { adjustUserPoints } from "../admin-adjustments";
+import { rechargeBudget } from "../budget";
 import { ensureWallet } from "../wallet";
 import {
   createWithdrawalRequest,
@@ -57,6 +58,7 @@ function idem(): string {
 
 dbSuite("manual points (database)", () => {
   beforeAll(async () => {
+    await rechargeBudget({ amountMinor: 10_000, direction: "add", reason: "test", adminId: ADMIN, idempotencyKey: USER });
     await db.insert(user).values({
       id: USER,
       name: "Points Test",
@@ -74,18 +76,10 @@ dbSuite("manual points (database)", () => {
 
   afterAll(async () => {
     if (originalSettings) {
-      await updateWalletSettings({
-        currency: originalSettings.currency,
-        buyPointsPerUnit: originalSettings.buyPointsPerUnit,
-        sellMinorPerPoint: originalSettings.sellMinorPerPoint,
-        minWithdrawalPoints: originalSettings.minWithdrawalPoints,
-        minStakePoints: originalSettings.minStakePoints,
-        maxStakePoints: originalSettings.maxStakePoints,
-        contactInstructions: originalSettings.contactInstructions,
-        updatedBy: ADMIN,
-      });
+      await db.update(walletSettings).set(originalSettings);
     }
     const txScope = sql`(select id from wallet_transactions where wallet_id = ${walletId})`;
+    await db.delete(walletTransactions).where(eq(walletTransactions.idempotencyKey, `recharge:${USER}`));
     await db
       .delete(withdrawalRequests)
       .where(eq(withdrawalRequests.userId, USER));
@@ -100,6 +94,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 1_000,
       direction: "credit",
+      kind: "correction",
       reason: "test funding",
       adminId: ADMIN,
     });
@@ -109,6 +104,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 200,
       direction: "debit",
+      kind: "correction",
       reason: "test correction",
       adminId: ADMIN,
     });
@@ -120,6 +116,7 @@ dbSuite("manual points (database)", () => {
         targetUserId: USER,
         amountMinor: 10,
         direction: "credit",
+        kind: "correction",
         reason: "   ",
         adminId: ADMIN,
       }),
@@ -195,6 +192,7 @@ dbSuite("manual points (database)", () => {
       targetUserId: USER,
       amountMinor: 1_000,
       direction: "credit",
+      kind: "correction",
       reason: "test refund funding",
       adminId: ADMIN,
     });
@@ -239,27 +237,57 @@ dbSuite("manual points (database)", () => {
     await expect(
       updateWalletSettings({
         ...current,
-        minStakePoints: 500,
-        maxStakePoints: 100,
-        updatedBy: ADMIN,
-      }),
-    ).rejects.toBeInstanceOf(WalletError);
-
-    await expect(
-      updateWalletSettings({
-        ...current,
-        buyPointsPerUnit: 0,
+        buyMinorPerPoint: 0,
         updatedBy: ADMIN,
       }),
     ).rejects.toBeInstanceOf(WalletError);
 
     const updated = await updateWalletSettings({
       ...current,
-      buyPointsPerUnit: 250,
+      buyMinorPerPoint: 7,
       sellMinorPerPoint: 5,
       updatedBy: ADMIN,
     });
-    expect(updated.buyPointsPerUnit).toBe(250);
+    expect(updated.buyMinorPerPoint).toBe(7);
+    // The old rate stays as it was.
+    expect(updated.buyPointsPerUnit).toBe(current.buyPointsPerUnit);
     expect(updated.sellMinorPerPoint).toBe(5);
+
+    const cleared = await updateWalletSettings({
+      ...updated,
+      buyMinorPerPoint: null,
+      updatedBy: ADMIN,
+    });
+    expect(cleared.buyMinorPerPoint).toBeNull();
+  }, 120_000);
+
+  test("the payout is fixed when the request is sent", async () => {
+    const settings = await getWalletSettings();
+    await adjustUserPoints({
+      targetUserId: USER,
+      amountMinor: 200,
+      direction: "credit",
+      kind: "correction",
+      reason: "test payout funding",
+      adminId: ADMIN,
+    });
+    const { request } = await createWithdrawalRequest({
+      userId: USER,
+      points: 200,
+      idempotencyKey: idem(),
+    });
+    expect(request.payoutMinor).toBe(settings.sellMinorPerPoint * 200);
+    expect(request.payoutCurrency).toBe(settings.currency);
+
+    await updateWalletSettings({
+      ...settings,
+      sellMinorPerPoint: settings.sellMinorPerPoint + 3,
+      updatedBy: ADMIN,
+    });
+    const [after] = await db
+      .select()
+      .from(withdrawalRequests)
+      .where(eq(withdrawalRequests.id, request.id));
+    expect(after.payoutMinor).toBe(request.payoutMinor);
   }, 120_000);
 });

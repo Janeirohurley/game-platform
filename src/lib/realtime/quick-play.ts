@@ -21,8 +21,8 @@ import type { RoomListing } from "./types";
 /**
  * Free player seats at a table, or `null` when it cannot take one.
  *
- * `null` covers three different refusals on purpose — the match has
- * started, it is finished, or it is full — because the caller only ever
+ * `null` covers four different refusals on purpose — the match has
+ * started, it is finished, it is full, or everybody left — because the caller only ever
  * needs "can this seat me?". Spectators never count: they are outside
  * capacity, which is why `players` is compared to `targetPlayers` rather
  * than to the client count.
@@ -36,7 +36,35 @@ export function freeSeats(room: RoomListing): number | null {
   const capacity = meta?.targetPlayers ?? meta?.maxPlayers ?? 0;
   if (capacity <= 0) return null;
   const seated = meta?.players ?? 0;
+  // Deserted, but kept a while by the server: no host to accept anyone.
+  if (seated === 0) return null;
   return seated < capacity ? capacity - seated : null;
+}
+
+/** Games where a newcomer can take over the seat of a player who left. */
+const TAKES_REPLACEMENTS = new Set(["ludo"]);
+
+/**
+ * Seats left behind in a running match. Apart from `freeSeats` on purpose:
+ * quick play must never drop someone into a match already under way.
+ */
+export function seatsToTakeOver({
+  gameId,
+  phase,
+  players,
+  targetPlayers,
+  unit,
+}: {
+  gameId: string;
+  phase: string;
+  players: number;
+  targetPlayers: number;
+  /** Set at a paid table: nobody takes over a paid seat. */
+  unit?: string;
+}): number {
+  return !unit && TAKES_REPLACEMENTS.has(gameId) && phase === "playing" && players > 0
+    ? Math.max(0, targetPlayers - players)
+    : 0;
 }
 
 /**

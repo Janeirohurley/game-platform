@@ -3,7 +3,9 @@ import { Geist, Geist_Mono, Rajdhani } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import DoubleClickTheme from "@/components/double-click-theme";
+import { AccountNotice } from "@/components/account/account-notice";
 import { Toaster } from "@/components/ui/sonner";
+import { SITE_PREVIEW, SITE_URL } from "@/lib/previews/preview";
 
 import { Playwrite_BE_WAL } from "next/font/google";
 
@@ -28,12 +30,14 @@ const rajdhani = Rajdhani({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Game Arena",
     template: "%s | Game Arena",
   },
   description:
-    "Find a game, meet players and play realtime multiplayer matches across devices.",
+    "Ludo, Dames, Échecs, Tetris, Rally et Ikibuguzo : joue seul, à deux sur le même écran ou en ligne avec tes amis.",
+  ...SITE_PREVIEW,
   icons: {
     icon: "/game-arena.png",
     apple: "/game-arena.png",
@@ -56,6 +60,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           <DoubleClickTheme>
             {children}
+            <AccountNotice />
             {/* Toast feedback for admin actions (and future surfaces). */}
             <Toaster position="bottom-right" richColors />
           </DoubleClickTheme>

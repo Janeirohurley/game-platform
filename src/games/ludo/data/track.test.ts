@@ -42,7 +42,7 @@ describe("createTrack", () => {
   it("rejects a table size outside the supported range", () => {
     expect(() => createTrack(0)).toThrow();
     expect(() => createTrack(1)).toThrow();
-    expect(() => createTrack(7)).toThrow();
+    expect(() => createTrack(9)).toThrow();
     expect(() => createTrack(2.5)).toThrow();
     expect(() => createTrack(Number.NaN)).toThrow();
   });
@@ -50,7 +50,7 @@ describe("createTrack", () => {
   it("seats the first N palette colors, so 4 players keeps its colors", () => {
     expect(createTrack(4).colors).toEqual(["yellow", "red", "blue", "green"]);
     expect(createTrack(2).colors).toEqual(["yellow", "red"]);
-    expect(createTrack(6).colors).toEqual([...LUDO_PALETTE]);
+    expect(createTrack(6).colors).toEqual(LUDO_PALETTE.slice(0, 6));
   });
 
   it("gives every player a distinct start cell", () => {

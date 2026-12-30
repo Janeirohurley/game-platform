@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
   integer,
@@ -40,8 +41,14 @@ export const walletSettings = pgTable(
     /** Currency the two rates are expressed in (display only). */
     currency: text("currency").notNull().default("BIF"),
 
-    /** Points credited per ONE major unit of `currency`. */
+    /**
+     * The old purchase rate, points per ONE major unit. Kept as it was,
+     * no longer read nor written: `buy_minor_per_point` replaces it.
+     */
     buyPointsPerUnit: integer("buy_points_per_unit").notNull().default(100),
+
+    /** `currency` minor units ONE point costs. Null: no price chosen yet. */
+    buyMinorPerPoint: integer("buy_minor_per_point"),
 
     /** `currency` minor units paid per ONE point on withdrawal. */
     sellMinorPerPoint: integer("sell_minor_per_point").notNull().default(10),
@@ -62,6 +69,22 @@ export const walletSettings = pgTable(
     /** Free-form instructions shown on the "buy points" screen. */
     contactInstructions: text("contact_instructions").notNull().default(""),
 
+    /**
+     * Paid matches. Closed until an administrator opens them; null means
+     * « not chosen yet », and the site cannot open while one is missing.
+     */
+    paidOpen: boolean("paid_open").notNull().default(false),
+    paidCurrencies: text("paid_currencies", {
+      enum: ["points", "points_tokens"],
+    }),
+    paidRakeBps: integer("paid_rake_bps"),
+    paidReturnSeconds: integer("paid_return_seconds"),
+    /** The ready-made prices offered to whoever opens a table. */
+    paidQuickPrices: bigint("paid_quick_prices", { mode: "number" }).array(),
+
+    /** « Budget bas » at this number of points or under. Null: no warning. */
+    budgetAlertPoints: bigint("budget_alert_points", { mode: "number" }),
+
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -79,6 +102,10 @@ export const walletSettings = pgTable(
       sql`${table.buyPointsPerUnit} > 0 and ${table.buyPointsPerUnit} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
     ),
     check(
+      "wallet_settings_buy_price_valid",
+      sql`${table.buyMinorPerPoint} > 0 and ${table.buyMinorPerPoint} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
+    ),
+    check(
       "wallet_settings_sell_rate_valid",
       sql`${table.sellMinorPerPoint} > 0 and ${table.sellMinorPerPoint} <= ${sql.raw(String(MAX_RATE_VALUE))}`,
     ),
@@ -86,10 +113,19 @@ export const walletSettings = pgTable(
       "wallet_settings_min_withdrawal_positive",
       sql`${table.minWithdrawalPoints} > 0`,
     ),
+    check("wallet_settings_budget_alert_valid", sql`${table.budgetAlertPoints} >= 0`),
     check("wallet_settings_min_stake_positive", sql`${table.minStakePoints} > 0`),
     check(
       "wallet_settings_max_stake_valid",
       sql`${table.maxStakePoints} >= ${table.minStakePoints}`,
+    ),
+    check(
+      "wallet_settings_paid_valid",
+      sql`${table.paidCurrencies} in ('points', 'points_tokens') and ${table.paidRakeBps} >= 0 and ${table.paidRakeBps} < 10000 and ${table.paidReturnSeconds} in (30, 120)`,
+    ),
+    check(
+      "wallet_settings_paid_open_complete",
+      sql`not ${table.paidOpen} or (${table.paidCurrencies} is not null and ${table.paidRakeBps} is not null and ${table.paidReturnSeconds} is not null)`,
     ),
   ],
 );
@@ -110,6 +146,13 @@ export const withdrawalRequests = pgTable(
     /** Points requested — debited at creation. */
     amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
     currency: text("currency").notNull().default("PTS"),
+
+    /**
+     * What the user receives, fixed when the request is sent: a new tariff
+     * never changes it. Null on the requests older than these columns.
+     */
+    payoutMinor: bigint("payout_minor", { mode: "number" }),
+    payoutCurrency: text("payout_currency"),
 
     status: text("status").notNull().default("pending"),
 
@@ -154,6 +197,10 @@ export const withdrawalRequests = pgTable(
     check(
       "withdrawal_requests_currency_format",
       sql`char_length(${table.currency}) = 3`,
+    ),
+    check(
+      "withdrawal_requests_payout_valid",
+      sql`(${table.payoutMinor} is null and ${table.payoutCurrency} is null) or (${table.payoutMinor} is not null and ${table.payoutCurrency} is not null and ${table.payoutMinor} > 0 and char_length(${table.payoutCurrency}) = 3)`,
     ),
     check(
       "withdrawal_requests_status_valid",

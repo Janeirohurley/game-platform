@@ -1,3 +1,4 @@
+import type { Stake } from "@/lib/games/stake";
 /**
  * Identity and room contracts shared with the realtime server.
  *
@@ -47,6 +48,8 @@ export interface GameDefinition {
 
 /** A player entry in the generic lobby (server state mirror). */
 export interface LobbyPlayerView {
+  /** Final rank, in the games that have one; 0 while still playing. */
+  place?: number;
   userId: string;
   name: string;
   /** Avatar URL from the gamer profile ("" = initials fallback). */
@@ -98,7 +101,22 @@ export interface LobbyJoinRequestResultView {
 }
 
 /** The lobby fields every game room exposes, generically. */
+/** The entry of a paid table; `pot` and `payouts` once it is paid. */
+export interface LobbyStakeView extends Stake {
+  pot: number;
+  payouts: Record<string, number>;
+  /** « points » when every seat pays on sitting down, empty for a free table. */
+  unit: string;
+  /** The part of the site, in hundredths of a percent. */
+  rakeBps: number;
+  /** Seconds to come back after a lost connection; 0 for the usual. */
+  returnSeconds: number;
+  /** Why the entries went back; empty while the match counts. */
+  refunded: string;
+}
+
 export interface LobbySnapshot {
+  stake: LobbyStakeView;
   gameId: string;
   gameName: string;
   minPlayers: number;
@@ -140,11 +158,25 @@ export interface RoomListing {
   metadata?: {
     gameId: string;
     gameName: string;
+    /** Empty when no host sits at the table. */
+    hostName?: string;
     targetPlayers: number;
     players: number;
     maxPlayers: number;
     spectators: number;
     phase: string;
+    /** Points per player, and the percentages of the pot by place. */
+    stake?: number;
+    split?: number[];
+    /** At a table where every seat pays on sitting down. */
+    unit?: string;
+    rakeBps?: number;
+    hostAvatar?: string;
+    /** Two letters, empty without a public country. */
+    hostCountry?: string;
+    /** Epoch ms, on the clock of the server; `startedAt` is 0 before the start. */
+    openedAt?: number;
+    startedAt?: number;
   };
 }
 
@@ -248,6 +280,7 @@ export const TURN_DURATION_MS_BY_GAME: Record<string, number> = {
   ludo: 30_000,
   checkers: 60_000,
   chess: 60_000,
+  ikibuguzo: 60_000,
 };
 
 /**

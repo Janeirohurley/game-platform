@@ -1,133 +1,96 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { ListPagination } from "@/components/admin/list-pagination";
+import { Filters, SearchField } from "@/components/admin/filters";
 import { PointsUsersTable } from "@/components/admin/points-users-table";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  getPointsOverview,
-  listUsersWithBalance,
-} from "@/lib/admin/points-queries";
+import { count, Counter, LINK, NoResult, PageHeader, Pager } from "@/components/admin/ui";
+import { plural } from "@/components/profile/profile-shared";
+import { getPointsOverview, listUsersWithBalance } from "@/lib/admin/points-queries";
 import { requireAdminSession } from "@/lib/admin/session";
-import { parsePositiveInt } from "@/lib/admin/url-params";
+import { hrefWith, readParams, type RawParams } from "@/lib/admin/url-params";
+import { getWalletSettings } from "@/lib/wallet/settings";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
   title: "Points — Administration",
 };
 
 const PAGE_SIZE = 20;
+const PATH = "/admin/wallets";
 
-/**
- * Points console: every user with their LIVE ledger balance (0 when no
- * wallet exists yet) and a credit/debit action. The balance is never a
- * stored column — it is summed from the append-only ledger.
- */
-export default async function AdminWalletsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string; q?: string }>;
-}) {
+/** The points held by each player, summed live from the ledger. */
+export default async function AdminPointsPage({ searchParams }: { searchParams: RawParams }) {
   await requireAdminSession();
+  const { page, text } = await readParams(searchParams);
+  const search = text("q");
 
-  const params = await searchParams;
-  const search = params.q?.trim() ?? "";
-  const page = parsePositiveInt(params.page, 1);
-
-  const [list, overview] = await Promise.all([
-    listUsersWithBalance({
-      page,
-      pageSize: PAGE_SIZE,
-      search: search || undefined,
-    }),
-    getPointsOverview(),
-  ]);
-
-  const buildHref = (target: number) =>
-    `/admin/wallets?page=${target}${search ? `&q=${encodeURIComponent(search)}` : ""}`;
+  const settings = await getWalletSettings();
+  const overview = await getPointsOverview(settings);
+  const { rows, total } = await listUsersWithBalance({ page, pageSize: PAGE_SIZE, search });
+  const { handle } = overview.withdrawals;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-xl font-semibold">Points</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Soldes sommés en direct depuis le grand livre — jamais cachés.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            render={<Link href="/admin/withdrawals" />}
-          >
-            Demandes de retrait
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            render={<Link href="/admin/settings" />}
-          >
-            Tarifs
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Utilisateurs" value={overview.users.toLocaleString("fr-FR")} />
-        <Stat
-          label="Points en circulation"
-          value={overview.pointsInCirculation.toLocaleString("fr-FR")}
-        />
-        <Stat
-          label="Retraits en attente"
-          value={overview.pendingWithdrawals.toLocaleString("fr-FR")}
-        />
-        <Stat
-          label="Points à payer"
-          value={overview.pendingWithdrawalPoints.toLocaleString("fr-FR")}
-        />
-      </div>
-
-      <form method="GET" className="flex flex-wrap items-center gap-2">
-        <Input
-          name="q"
-          defaultValue={search}
-          placeholder="E-mail, nom ou pseudo…"
-          className="w-full sm:w-72"
-          aria-label="Rechercher un utilisateur"
-        />
-        <Button type="submit" size="sm" variant="outline">
-          Filtrer
-        </Button>
-        {search && (
-          <Link
-            href="/admin/wallets"
-            className="text-sm text-muted-foreground underline underline-offset-4"
-          >
-            Réinitialiser
-          </Link>
-        )}
-      </form>
-
-      <PointsUsersTable rows={list.rows} />
-
-      <ListPagination
-        page={list.page}
-        totalPages={list.totalPages}
-        total={list.total}
-        buildHref={buildHref}
-        noun="utilisateur"
+    <>
+      <PageHeader
+        title="Points"
+        subtitle="Le solde de chaque joueur, calculé à partir de tous ses mouvements."
+        phoneSubtitle="Le solde de chaque joueur"
       />
-    </div>
-  );
-}
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg border p-4">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{value}</p>
-    </div>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 lg:gap-4">
+        <Counter label="Points chez les joueurs" value={count(overview.points)}>
+          dans {plural(overview.wallets, "solde")}
+        </Counter>
+        <Counter label="Mis de côté" value={count(handle.points)}>
+          pour {plural(handle.count, "retrait")} à traiter
+        </Counter>
+        <Counter
+          className="max-lg:col-span-2"
+          label="Prix d’achat d’un point"
+          value={
+            settings.buyMinorPerPoint === null ? (
+              <span className="font-sans text-[17px] font-bold text-[#a92318] lg:text-xl">Pas encore fixé</span>
+            ) : (
+              overview.prices.buy.replace("1 point = ", "")
+            )
+          }
+        >
+          <Link href="/admin/settings" className={cn(LINK, "text-sm")}>
+            {settings.buyMinorPerPoint === null ? "Le fixer dans Tarifs" : "Le changer dans Tarifs"}
+          </Link>
+        </Counter>
+      </div>
+
+      <Filters action={PATH} className="my-3 lg:my-4 lg:max-w-[420px]">
+        <SearchField value={search} placeholder="Nom, pseudo ou adresse mail" />
+      </Filters>
+
+      {rows.length === 0 ? (
+        <NoResult
+          filtered={search !== ""}
+          clearHref={PATH}
+          icon="points"
+          title="Aucun joueur"
+          notFound="Personne ne porte ce nom"
+          advice="Essaie le pseudo ou l’adresse mail."
+        >
+          Ils arrivent ici dès leur inscription.
+        </NoResult>
+      ) : (
+        <>
+          <PointsUsersTable rows={rows} />
+          <Pager
+            page={page}
+            pageSize={PAGE_SIZE}
+            total={total}
+            note=", sans les robots"
+            href={(to) => hrefWith(PATH, { q: search, page: to })}
+          />
+          <p className="mt-4 text-center text-sm text-balance text-[#6b6380] lg:hidden">
+            Appuie sur un joueur pour ajouter ou retirer des points
+          </p>
+        </>
+      )}
+    </>
   );
 }

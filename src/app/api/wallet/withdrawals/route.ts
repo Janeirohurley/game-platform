@@ -13,9 +13,7 @@
 import {
   createWithdrawalRequest,
   listWithdrawalRequestsForUser,
-  withdrawalEstimate,
 } from "@/lib/wallet/withdrawal-requests";
-import { getWalletSettings } from "@/lib/wallet/settings";
 import {
   parseJsonBody,
   rateLimitResponse,
@@ -44,7 +42,6 @@ export async function POST(request: Request) {
     if (!decision.allowed) return rateLimitResponse(decision);
 
     const body = await parseJsonBody(request, withdrawalRequestSchema);
-    const settings = await getWalletSettings();
     const result = await createWithdrawalRequest({
       userId: session.user.id,
       points: body.points,
@@ -57,7 +54,6 @@ export async function POST(request: Request) {
         request: result.request,
         balanceMinor: result.balanceMinor,
         duplicate: result.duplicate,
-        estimate: withdrawalEstimate(settings, result.request.amountMinor),
       },
       result.duplicate ? 200 : 201,
     );

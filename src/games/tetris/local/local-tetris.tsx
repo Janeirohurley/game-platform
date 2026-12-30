@@ -2,6 +2,8 @@
 
 import dynamic from "next/dynamic";
 
+import { GameLoading } from "@/components/game-frame/game-loading";
+
 /**
  * Point d'entrée de la partie locale, utilisé par la page serveur.
  *
@@ -14,11 +16,7 @@ const TetrisSession = dynamic(
   () => import("./tetris-session").then((module) => module.TetrisSession),
   {
     ssr: false,
-    loading: () => (
-      <p role="status" className="text-sm text-slate-500">
-        Préparation de la partie…
-      </p>
-    ),
+    loading: () => <GameLoading />,
   },
 );
 

@@ -1,17 +1,37 @@
-import { betterAuth } from "better-auth";
+import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { admin, magicLink } from "better-auth/plugins";
 import * as authSchema from "@/lib/db/schema/auth";
 
 import { eq } from "drizzle-orm";
 
+import { keepAccount } from "@/lib/account/deletion";
+import { ACCOUNT_NOTICE, NOTICE_COOKIE } from "@/lib/account/notice";
+import { isBanned } from "@/lib/admin/format";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
+import { isUsernameFree } from "@/lib/profile/queries";
+import { chosenCode, INVITE_COOKIE, INVITE_PARAM } from "@/lib/referral/invite-code";
+import { linkFriend, settleReferrals } from "@/lib/referral/referrals";
+import { usernameField } from "@/lib/validation/auth";
 import {
   sendMagicLinkEmail,
   sendPasswordResetEmail,
   sendVerificationEmail,
 } from "./email";
+
+type HookContext = { path?: string; body?: unknown; query?: unknown; getCookie: (name: string) => string | null };
+
+function inviteCode(ctx: HookContext): string | null {
+  const typed = (ctx.body as { inviteCode?: unknown } | undefined)?.inviteCode;
+  return chosenCode(typed, ctx.getCookie(INVITE_COOKIE));
+}
+
+/** Better Auth decodes these addresses before using them. */
+function paramOf(url: unknown, name: string): string | null {
+  return typeof url === "string" ? new URL(url, "http://localhost").searchParams.get(name) : null;
+}
 
 /**
  * Origins allowed to call the auth API. The list is resolved from the
@@ -64,6 +84,46 @@ const trustedOrigins = allowAnyOrigin
       (origin): origin is string => Boolean(origin),
     );
 
+/**
+ * Who may open a session. It must run before the admin plugin, whose own
+ * refusal says neither until when nor whom to write to, and shows raw JSON
+ * behind the link of a mail: the order of `plugins` is the order of the hooks.
+ */
+const sessionGate = {
+  id: "session-gate",
+  init: () => ({
+    options: {
+      databaseHooks: {
+        session: {
+          create: {
+            async before(session, ctx) {
+              const { userId } = session;
+              // Coming back keeps the account, even when it is disabled for now.
+              if (!session.impersonatedBy && (await keepAccount(userId))) {
+                ctx?.setCookie(ACCOUNT_NOTICE, "kept", NOTICE_COOKIE);
+              }
+              const [account] = await db
+                .select({ isBot: user.isBot, banned: user.banned, banExpires: user.banExpires, deletedAt: user.deletedAt })
+                .from(user)
+                .where(eq(user.id, userId))
+                .limit(1);
+              // A robot has no sign-in path at all: this is defense in depth.
+              if (account?.isBot || account?.deletedAt) return false;
+              if (!account || !isBanned(account)) return;
+
+              const until = account.banExpires?.toISOString();
+              if (ctx?.method === "GET") {
+                throw ctx.redirect(`/sign-in?error=BANNED_USER${until ? `&until=${encodeURIComponent(until)}` : ""}`);
+              }
+              throw new APIError("FORBIDDEN", { code: "BANNED_USER", message: "Account disabled", until });
+            },
+          },
+        },
+      },
+    },
+  }),
+} satisfies BetterAuthPlugin;
+
 export const auth = betterAuth({
   trustedOrigins: [...new Set(trustedOrigins)],
   database: drizzleAdapter(db, {
@@ -79,6 +139,7 @@ export const auth = betterAuth({
    * the default role from the hook below.
    */
   plugins: [
+    sessionGate,
     admin({
       defaultRole: "user",
       adminRoles: ["admin"],
@@ -116,34 +177,82 @@ export const auth = betterAuth({
     }),
   ],
 
+  /*
+   * Both sign-up forms send the username as `name`. Refused here, before
+   * any account or e-mail, rather than turned into "pseudo_1" at the table.
+   * The answer is the same whoever holds it: it must not tell which e-mail
+   * goes with a username.
+   */
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      const keepInvite = () => {
+        const code = ctx.path === "/sign-in/magic-link" ? inviteCode(ctx) : null;
+        // Empty is kept: a refused friend must not come back with the cookie.
+        if (code === null) return;
+        // The account is created when the link is opened, maybe elsewhere.
+        const next = String(ctx.body.newUserCallbackURL ?? ctx.body.callbackURL ?? "/");
+        const newUserCallbackURL = `${next}${next.includes("?") ? "&" : "?"}${INVITE_PARAM}=${code}`;
+        return { context: { ...ctx, body: { ...ctx.body, newUserCallbackURL } } };
+      };
+
+      const signUp = ctx.path === "/sign-up/email";
+      const name: unknown = ctx.body?.name;
+      if (!signUp && !(ctx.path === "/sign-in/magic-link" && name)) return keepInvite();
+
+      const parsed = usernameField.safeParse(name);
+      if (!parsed.success) {
+        throw new APIError("BAD_REQUEST", {
+          code: "USERNAME_INVALID",
+          message: "Invalid username",
+        });
+      }
+      if (!(await isUsernameFree(parsed.data))) {
+        throw new APIError("BAD_REQUEST", {
+          code: "USERNAME_TAKEN",
+          message: "Username already taken",
+        });
+      }
+      return keepInvite();
+    }),
+  },
+
   databaseHooks: {
     user: {
       create: {
-        async before(user) {
+        async before(user, ctx) {
+          // The username may have gone between the link and the click: the
+          // account starts without one and picks another (/choose-username).
+          const gone =
+            ctx?.path === "/magic-link/verify" &&
+            Boolean(user.name) &&
+            !(await isUsernameFree(user.name));
+
           // Backfill the default role for users created without one.
-          return { data: { ...user, role: user.role ?? "user" } };
+          return {
+            data: {
+              ...user,
+              name: gone ? "" : user.name,
+              role: user.role ?? "user",
+            },
+          };
+        },
+        /** The only place that links a friend: the account is new for sure. */
+        async after(user, ctx) {
+          if (ctx?.path !== "/sign-up/email" && ctx?.path !== "/magic-link/verify") return;
+          try {
+            const fromLink = paramOf((ctx.query as { newUserCallbackURL?: unknown } | undefined)?.newUserCallbackURL, INVITE_PARAM);
+            await linkFriend(user, fromLink ?? inviteCode(ctx));
+          } catch (error) {
+            // A referral must never stop somebody from signing up.
+            console.error("[referral] sign-up not linked:", error);
+          }
         },
       },
-    },
-
-    /*
-     * Bots must never hold a session. Bots have no `account` and their
-     * `.invalid` e-mail is undeliverable, so no sign-in path should ever
-     * reach here — this is defense in depth, the sanctioned hook for the
-     * non-provider sign-in methods that bypass the user-info validators
-     * (`databaseHooks.session.create.before`). Returning false refuses
-     * the session; the user-admin ban controls are the other lever, but
-     * a bot is not "banned", it is simply not a sign-in candidate.
-     */
-    session: {
-      create: {
-        async before(session) {
-          const rows = await db
-            .select({ isBot: user.isBot })
-            .from(user)
-            .where(eq(user.id, session.userId))
-            .limit(1);
-          if (rows[0]?.isBot) return false;
+      update: {
+        /** The three matches may be over before the address is confirmed. */
+        async after(user) {
+          if (!user.emailVerified) return;
+          await settleReferrals(db, [user.id]).catch((error) => console.error("[referral]", error));
         },
       },
     },

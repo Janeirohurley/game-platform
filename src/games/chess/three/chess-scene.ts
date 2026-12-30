@@ -4,9 +4,9 @@
  * The original `test/3D-Chess-Game` demo is a page-wide script with global
  * mutable state. This port keeps the same asset pipeline (GLB + KTX2 + EXR)
  * and the same GSAP-driven feel, but owns everything inside a class tied to
- * one container, so React can mount/unmount it safely. The React layer never
- * touches Three.js objects: it only reads snapshots and sends intentions
- * (start, promotion choice, reset, flip).
+ * one container, so React can mount/unmount it safely. It knows nothing of the
+ * rules: `show()` gives it the view of `ChessMatch`, `onSquare` tells what was
+ * touched.
  */
 
 import * as THREE from "three";
@@ -17,14 +17,22 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import gsap from "gsap";
 
-import { ChessGame, type ChessGameMove } from "../engine/chess-game";
-import { StockfishEngine } from "../engine/stockfish-engine";
-import type {
-  ChessColor,
-  ChessMode,
-  ChessPromotionPiece,
-  ChessSceneOptions,
-} from "../types";
+import {
+  fitCamera,
+  pullOf,
+  type FreeArea,
+} from "@/components/game-frame/free-area";
+import type { ChessView } from "../chess-match";
+import type { ChessColor, ChessMoveRecord } from "../types";
+
+export interface ChessSceneOptions {
+  onProgress?: (progress: number) => void;
+  onReady?: () => void;
+  /** A square, or the piece on it, was touched. */
+  onSquare?: (square: string) => void;
+  /** The 3D cannot be shown, or the browser stopped it. */
+  onError?: (error: unknown) => void;
+}
 
 type ColorName = "White" | "Black";
 
@@ -46,7 +54,6 @@ interface PieceUserData {
   MainPosition: THREE.Vector3;
   MainScale: THREE.Vector3;
   MainRotation: THREE.Euler;
-  originalColor?: THREE.Color;
 }
 
 type Piece3D = THREE.Object3D & { userData: PieceUserData };
@@ -96,14 +103,36 @@ function disposeMaterial(material: THREE.Material, disposedTextures: Set<THREE.T
   material.dispose();
 }
 
+/** Narrower than this, the camera steps back to keep the whole board. */
+const MIN_ASPECT = 0.96;
+const BOARD_CENTRE = [0, 0, 0] as const;
+/** 62 degrees above the board. White pieces are at negative z in the model. */
+const CAMERA = { y: 0.75, z: -0.4 };
+
+/** Tints over the textures, and a light of their own: ivory, black, lighter squares. */
+const PIECE_TINT: Record<ColorName, [number, number, number]> = {
+  White: [2.9, 3.3, 4],
+  Black: [1.3, 1.3, 1.4],
+};
+const PIECE_GLOW: Record<ColorName, number> = { White: 0x8a8272, Black: 0x14151a };
+const LIGHT_SQUARE: [number, number, number] = [1.35, 1.85, 2.3];
+const DARK_SQUARE: [number, number, number] = [1.7, 1.7, 1.7];
+/** The board is a little larger than the room left by the frame, and higher on a wide screen. */
+const ZOOM = 1.07;
+const RAISED = 0.13;
+
+const YELLOW = 0xffd54a;
+const RED = 0xe23a2b;
+const GREEN = 0x12a35a;
+
 export class ChessScene {
   private readonly container: HTMLElement;
   private readonly options: ChessSceneOptions;
-  private readonly game = new ChessGame();
 
   private renderer: THREE.WebGLRenderer | null = null;
   private readonly scene = new THREE.Scene();
   private camera: THREE.PerspectiveCamera | null = null;
+  private freeArea: FreeArea | null = null;
   private controls: OrbitControls | null = null;
   private model: THREE.Group | null = null;
   private canvas: HTMLCanvasElement | null = null;
@@ -113,30 +142,19 @@ export class ChessScene {
   private frameId: number | null = null;
   private disposed = false;
   private mounted = false;
-  private contextLost = false;
   private ready = false;
-  private startRequested: ChessMode | null = null;
-  private onlineRequest: { color: ChessColor | null; fen: string } | null = null;
 
-  private mode: ChessMode | null = null;
-  private online = false;
-  private onlineFinished = false;
-  private humanSides = new Set<ChessColor>();
-  private botSide: ChessColor | null = null;
+  /** What the match wants, and what the board shows. */
+  private wanted: ChessView | null = null;
+  private shown: ChessView | null = null;
   private viewSide: ChessColor = "w";
-  private token = 0;
-  private busy = false;
-  private selected: string | null = null;
-  private legalTargets: string[] = [];
-  private pendingPromotion: { from: string; to: string } | null = null;
-  private intentTimer: number | null = null;
-  /** Serialises remote moves so a fast reply never overlaps an animation. */
-  private remoteQueue: Promise<void> = Promise.resolve();
+  private lifted: Piece3D | null = null;
+  private litSquares: THREE.Object3D[] = [];
+  private marks: THREE.Object3D[] = [];
 
   private pieces: Piece3D[] = [];
   private originalPieces: Piece3D[] = [];
   private promotedPieces: Piece3D[] = [];
-  private capturedPieces: { piece: Piece3D; color: ColorName }[] = [];
   private squares = new Map<string, THREE.Object3D>();
   private storages: Record<ColorName, THREE.Object3D[]> = { White: [], Black: [] };
   private storageCursor: Record<ColorName, number> = { White: 0, Black: 0 };
@@ -146,10 +164,11 @@ export class ChessScene {
     w: null,
     b: null,
   };
-  private checkPiece: Piece3D | null = null;
 
   private tweens: gsap.core.Tween[] = [];
-  private botTimer: number | null = null;
+  private cameraTween: gsap.core.Timeline | null = null;
+  /** The board, its pieces and what is laid beside it. The table does not turn. */
+  private readonly board = new THREE.Group();
   private pointerDown: { x: number; y: number; time: number } | null = null;
   private hovered: THREE.Object3D | null = null;
 
@@ -159,7 +178,6 @@ export class ChessScene {
   private ktx2Loader: KTX2Loader | null = null;
   private gltfLoader: GLTFLoader | null = null;
   private textureCache = new Map<string, THREE.Texture>();
-  private readonly stockfish = new StockfishEngine();
 
   constructor(container: HTMLElement, options: ChessSceneOptions = {}) {
     this.container = container;
@@ -186,207 +204,48 @@ export class ChessScene {
       this.options.onProgress?.(1);
       this.options.onReady?.();
 
-      if (this.onlineRequest) {
-        const request = this.onlineRequest;
-        this.onlineRequest = null;
-        this.startOnline(request.color, request.fen);
-      } else if (this.startRequested) {
-        const mode = this.startRequested;
-        this.startRequested = null;
-        this.startGame(mode);
-      }
+      if (this.wanted) this.show(this.wanted);
     } catch (error) {
       if (this.disposed) return;
-      console.error("[chess] scene mount failed", error);
-      this.options.onError?.(
-        "Impossible de charger l'échiquier 3D. Vérifie ta connexion puis recharge la page.",
-      );
+      this.options.onError?.(error);
     }
-  }
-
-  startGame(mode: ChessMode): void {
-    if (!this.ready) {
-      this.startRequested = mode;
-      return;
-    }
-
-    this.token += 1;
-    this.clearBotTimer();
-    this.clearIntentTimer();
-    this.resetBoard();
-
-    this.online = false;
-    this.onlineFinished = false;
-    this.mode = mode;
-    this.humanSides.clear();
-    this.botSide = null;
-
-    if (mode === "hotseat") {
-      this.humanSides.add("w");
-      this.humanSides.add("b");
-    } else if (mode === "vs-bot-white") {
-      this.humanSides.add("w");
-      this.botSide = "b";
-    } else {
-      this.humanSides.add("b");
-      this.botSide = "w";
-    }
-
-    this.setView(mode === "vs-bot-black" ? "b" : "w");
-    this.syncSnapshot();
-    this.scheduleBot();
-  }
-
-  /** Leaves the current mode without clearing the board (menu overlay). */
-  stopGame(): void {
-    this.token += 1;
-    this.clearBotTimer();
-    this.clearIntentTimer();
-    this.busy = true;
-    this.clearSelection();
-    this.pendingPromotion = null;
-    this.mode = null;
-    this.online = false;
-    this.onlineFinished = false;
-    this.humanSides.clear();
-    this.botSide = null;
   }
 
   /**
-   * Online entry point. The room owns the position: the scene mirrors the
-   * FEN, sends intents, and only animates moves the server broadcasts back.
-   * A null colour means the viewer is a spectator (board is read-only).
+   * Shows the match. One more ply is a move to animate; any other change of
+   * position lays the board again.
    */
-  startOnline(color: ChessColor | null, fen: string): void {
-    if (!this.ready) {
-      this.onlineRequest = { color, fen };
-      return;
+  show(view: ChessView): void {
+    this.wanted = view;
+    if (!this.ready || this.disposed) return;
+    const old = this.shown;
+    this.shown = view;
+
+    const sameGame = old?.epoch === view.epoch;
+    if (sameGame && view.plies === old.plies + 1 && view.snapshot.lastMove) {
+      this.animateMove(view.snapshot.lastMove);
+    } else if (!sameGame || view.plies !== old.plies) {
+      this.layout(view);
     }
 
-    this.token += 1;
-    this.clearBotTimer();
-    this.clearIntentTimer();
-    this.resetBoard();
-
-    this.online = true;
-    this.onlineFinished = false;
-    this.mode = null;
-    this.botSide = null;
-    this.humanSides.clear();
-    if (color) this.humanSides.add(color);
-
-    this.setView(color ?? "w");
-    if (fen) this.layoutFromFen(fen);
-    this.syncSnapshot();
-  }
-
-  /** Update the controllable side without restarting the board. */
-  setOnlineColor(color: ChessColor | null): void {
-    if (!this.online) return;
-    this.humanSides.clear();
-    if (color) this.humanSides.add(color);
-  }
-
-  /** Lock interactions once the room reports a result. */
-  setOnlineFinished(finished: boolean): void {
-    this.onlineFinished = finished;
-  }
-
-  /**
-   * Adopt the server's position wholesale. Used on first load and as a
-   * safety resync when the local mirror and the room disagree.
-   */
-  applyPosition(fen: string): void {
-    if (!this.ready || !fen || this.disposed) return;
-    this.resetBoard();
-    this.layoutFromFen(fen);
-    this.syncSnapshot();
-  }
-
-  /** Animate a move the server accepted. The room already applied it. */
-  applyRemoteMove(move: ChessGameMove): void {
-    if (!this.online || this.disposed) return;
-    this.clearIntentTimer();
-    const token = this.token;
-    this.remoteQueue = this.remoteQueue
-      .then(() => {
-        // A reset/resync happened while the move was queued: the FEN is
-        // already authoritative, never replay a stale move on top of it.
-        if (this.disposed || token !== this.token) return;
-        return this.performMove(move);
-      })
-      .catch(() => {
-        // `performMove` already repairs the mirror; keep the queue alive.
-      });
-  }
-
-  /**
-   * The server refused the move, or the acknowledgement never came. Drop the
-   * "waiting for the room" lock so the player can try again.
-   */
-  clearPendingIntent(): void {
-    this.clearIntentTimer();
-    this.busy = false;
-    this.clearSelection();
-    this.syncSnapshot();
-  }
-
-  /** The mirror's current FEN, for reconciliation against the room state. */
-  getFen(): string {
-    return this.game.fen();
-  }
-
-  resolvePromotion(piece: ChessPromotionPiece): void {
-    if (!this.pendingPromotion) return;
-    const { from, to } = this.pendingPromotion;
-    this.pendingPromotion = null;
-
-    if (this.online) {
-      this.busy = true;
-      this.clearSelection();
-      this.options.onMoveIntent?.({ from, to, promotion: piece });
-      this.armIntentTimer();
-      return;
+    this.light(view);
+    if (!old || old.snapshot.turn !== view.snapshot.turn || !sameGame) {
+      this.setTurnIndicator(view.snapshot.isGameOver ? null : view.snapshot.turn);
     }
-
-    this.busy = false;
-    void this.performMove({ from, to, promotion: piece });
-  }
-
-  cancelPromotion(): void {
-    this.pendingPromotion = null;
-    this.busy = false;
-    this.syncSnapshot();
-  }
-
-  flipView(): void {
-    this.setView(this.viewSide === "w" ? "b" : "w");
-  }
-
-  resetGame(): void {
-    this.token += 1;
-    this.clearBotTimer();
-    this.resetBoard();
-    if (this.mode) {
-      this.setView(this.mode === "vs-bot-black" ? "b" : "w");
-      this.syncSnapshot();
-      this.scheduleBot();
-    }
+    if (view.side !== this.viewSide) this.setView(view.side);
+    if (view.ended && !(sameGame && old.ended)) this.celebrate(view.snapshot.winner);
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
     this.ready = false;
-    this.token += 1;
 
     this.stopLoop();
 
-    this.clearBotTimer();
-    this.clearIntentTimer();
-    this.onlineRequest = null;
     this.killTweens();
-    this.stockfish.dispose();
+    this.cameraTween?.kill();
+    this.clearMarks();
 
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
     this.canvas?.removeEventListener("pointerdown", this.handlePointerDown);
@@ -395,10 +254,6 @@ export class ChessScene {
     this.canvas?.removeEventListener("pointerleave", this.handlePointerLeave);
     this.canvas?.removeEventListener("contextmenu", this.handleContextMenu);
     this.canvas?.removeEventListener("webglcontextlost", this.handleContextLost);
-    this.canvas?.removeEventListener(
-      "webglcontextrestored",
-      this.handleContextRestored,
-    );
 
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -446,7 +301,6 @@ export class ChessScene {
     this.pieces = [];
     this.originalPieces = [];
     this.promotedPieces = [];
-    this.capturedPieces = [];
     this.squares.clear();
     this.storages = { White: [], Black: [] };
     this.basePieces.clear();
@@ -483,7 +337,7 @@ export class ChessScene {
     // units wide. Framing it from the original demo's room-wide distance made
     // the board a miniature. Start close to the board, from the white side
     // (the model is rotated 180°, so White lives at negative z).
-    this.camera.position.set(0, 0.6, -0.6);
+    this.camera.position.set(0, CAMERA.y, CAMERA.z);
     this.camera.lookAt(0, 0, 0);
 
     const controls = new OrbitControls(this.camera, renderer.domElement);
@@ -494,11 +348,13 @@ export class ChessScene {
     controls.minPolarAngle = 0;
     controls.maxPolarAngle = Math.PI / 2 - 0.29;
     controls.minDistance = 0.35;
-    controls.maxDistance = 2.6;
+    // Room for the step back of a narrow screen.
+    controls.maxDistance = 4;
     controls.zoomSpeed = 2;
     controls.update();
     this.controls = controls;
 
+    this.resize();
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
   }
@@ -522,10 +378,6 @@ export class ChessScene {
     this.canvas.addEventListener("pointerleave", this.handlePointerLeave);
     this.canvas.addEventListener("contextmenu", this.handleContextMenu);
     this.canvas.addEventListener("webglcontextlost", this.handleContextLost);
-    this.canvas.addEventListener(
-      "webglcontextrestored",
-      this.handleContextRestored,
-    );
     document.addEventListener("visibilitychange", this.handleVisibilityChange);
   }
 
@@ -534,15 +386,32 @@ export class ChessScene {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height, false);
+    if (this.freeArea) {
+      const area = this.freeArea;
+      const raised = area.width > area.height * MIN_ASPECT ? area.height * RAISED : 0;
+      this.camera.zoom = ZOOM;
+      fitCamera(
+        this.camera,
+        { ...area, top: area.top - raised },
+        BOARD_CENTRE,
+        MIN_ASPECT,
+      );
+      return;
+    }
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Where the frame of the page leaves room for the board. */
+  setFreeArea(area: FreeArea): void {
+    this.freeArea = area;
+    this.resize();
   }
 
   private startLoop(): void {
     if (
       this.frameId !== null ||
       this.disposed ||
-      this.contextLost ||
       document.hidden
     ) {
       return;
@@ -550,7 +419,7 @@ export class ChessScene {
 
     const loop = () => {
       this.frameId = null;
-      if (this.disposed || this.contextLost || document.hidden) return;
+      if (this.disposed || document.hidden) return;
       this.frameId = requestAnimationFrame(loop);
       this.controls?.update();
       if (this.renderer && this.camera) {
@@ -569,7 +438,7 @@ export class ChessScene {
 
   private handleVisibilityChange = (): void => {
     if (document.hidden) this.stopLoop();
-    else if (!this.disposed && !this.contextLost) this.startLoop();
+    else if (!this.disposed) this.startLoop();
   };
 
   // -------------------------------------------------------------------------
@@ -625,6 +494,10 @@ export class ChessScene {
     model.position.set(0, -1, 0);
     this.model = model;
     this.scene.add(model);
+    this.board.add(
+      ...model.children.filter(({ name }) => /^Chess|^[BW]Turn/.test(name)),
+    );
+    model.add(this.board);
     this.options.onProgress?.(0.45);
 
     const textureEntries: { mesh: THREE.Mesh; path: string }[] = [];
@@ -692,11 +565,14 @@ export class ChessScene {
 
     for (const piece of this.originalPieces) {
       const material = colorMaterialOf(piece);
-      if (material) piece.userData.originalColor = material.color.clone();
+      material?.color.setRGB(...PIECE_TINT[piece.userData.color]);
+      material?.emissive.setHex(PIECE_GLOW[piece.userData.color]);
     }
-    for (const square of this.squares.values()) {
+    for (const [name, square] of this.squares) {
+      const dark = (name.charCodeAt(0) + Number(name[1])) % 2 === 0;
       const material = colorMaterialOf(square);
-      if (material) square.userData.originalColor = material.color.clone();
+      material?.color.setRGB(...(dark ? DARK_SQUARE : LIGHT_SQUARE));
+      square.userData.originalColor = material?.color.clone();
     }
 
     this.pickables = [...this.squares.values(), ...this.pieces];
@@ -757,8 +633,7 @@ export class ChessScene {
     let metalness = 0;
 
     if (name.includes("Piece")) {
-      roughness = 0.24;
-      metalness = 0.35;
+      roughness = 0.5;
     } else if (name.includes("Square")) {
       roughness = 0.95;
       metalness = 0;
@@ -876,17 +751,10 @@ export class ChessScene {
   // Board state
   // -------------------------------------------------------------------------
 
-  private resetBoard(): void {
+  /** Every piece on its square at once, the taken ones beside the board. */
+  private layout({ pieces, snapshot }: ChessView): void {
     this.killTweens();
-    // Drop any queued remote move: the board is about to be rebuilt from an
-    // authoritative position, so replaying it would be wrong.
-    this.remoteQueue = Promise.resolve();
-    this.token += 1;
-    this.selected = null;
-    this.legalTargets = [];
-    this.clearCheckHighlight();
-    this.pendingPromotion = null;
-    this.busy = false;
+    this.lifted = null;
 
     for (const clone of this.promotedPieces) {
       clone.parent?.remove(clone);
@@ -900,95 +768,80 @@ export class ChessScene {
           : [mesh.material];
         for (const material of materials) material.dispose();
       });
-      this.removePickable(clone);
     }
     this.promotedPieces = [];
-
     this.pieces = [];
-    this.capturedPieces = [];
     this.storageCursor = { White: 0, Black: 0 };
     this.pickables = [...this.squares.values()];
-
-    for (const piece of this.originalPieces) {
-      piece.visible = true;
-      piece.position.copy(piece.userData.MainPosition);
-      piece.scale.copy(piece.userData.MainScale);
-      piece.rotation.copy(piece.userData.MainRotation);
-      piece.userData.NowAt = piece.userData.StartAt;
-      this.pieces.push(piece);
-      this.addPickable(piece);
-    }
-
-    for (const square of this.squares.values()) {
-      square.position.copy(square.userData.MainPosition);
-      const material = colorMaterialOf(square);
-      if (material && square.userData.originalColor) {
-        material.color.copy(square.userData.originalColor);
-      }
-    }
-
-    this.game.reset();
-    this.setTurnIndicator("w", false);
-  }
-
-  /**
-   * Rebuild the visual board from a FEN. Originals are reused when the same
-   * colour/type exists, so no piece materialises out of nowhere; promotions
-   * that add extra queens/rooks/etc. clone a base piece. Any original not
-   * found in the FEN is simply hidden — it was captured.
-   */
-  private layoutFromFen(fen: string): void {
-    if (!this.game.load(fen)) return;
-
     for (const piece of this.originalPieces) {
       piece.visible = false;
-      piece.userData.NowAt = "";
-    }
-    this.pieces = [];
-    this.capturedPieces = [];
-    this.storageCursor = { White: 0, Black: 0 };
-    this.pickables = [...this.squares.values()];
-
-    for (const { square, color, type } of this.game.boardPieces()) {
-      const colorName = colorNameOf(color);
-      const name = PIECE_NAMES[type];
-      if (!name) continue;
-
-      let piece =
-        this.originalPieces.find(
-          (candidate) =>
-            !candidate.visible &&
-            candidate.userData.color === colorName &&
-            candidate.userData.Name === name &&
-            candidate.userData.StartAt === square,
-        ) ??
-        this.originalPieces.find(
-          (candidate) =>
-            !candidate.visible &&
-            candidate.userData.color === colorName &&
-            candidate.userData.Name === name,
-        ) ??
-        null;
-
-      if (!piece) piece = this.cloneBasePiece(colorName, name, square);
-      if (!piece) continue;
-
-      piece.visible = true;
       piece.scale.copy(piece.userData.MainScale);
       piece.rotation.copy(piece.userData.MainRotation);
+      piece.userData.NowAt = "";
+    }
+
+    /** An original not used yet, the one of this square first. */
+    const free = (color: ColorName, name: string, square?: string) => {
+      const left = this.originalPieces.filter(
+        ({ visible, userData }) =>
+          !visible && userData.color === color && userData.Name === name,
+      );
+      return left.find(({ userData }) => userData.StartAt === square) ?? left[0];
+    };
+
+    // Those at home take their own piece before the others choose.
+    const home = (square: string, color: ColorName, name: string) =>
+      this.originalPieces.some(
+        ({ userData }) =>
+          userData.StartAt === square &&
+          userData.color === color &&
+          userData.Name === name,
+      )
+        ? 0
+        : 1;
+    const wanted = pieces
+      .map(({ square, color, type }) => ({
+        square,
+        color: colorNameOf(color),
+        name: PIECE_NAMES[type],
+      }))
+      .sort(
+        (a, b) =>
+          home(a.square, a.color, a.name) - home(b.square, b.color, b.name),
+      );
+
+    for (const { square, color, name } of wanted) {
+      const piece =
+        free(color, name, square) ?? this.cloneBasePiece(color, name, square);
+      const target = this.squares.get(square);
+      if (!piece || !target) continue;
+      piece.visible = true;
       piece.userData.NowAt = square;
-
-      const target = this.squares.get(square)?.userData.MainPosition as
-        | THREE.Vector3
-        | undefined;
-      if (target) piece.position.copy(target);
-
+      piece.position.copy(target.userData.MainPosition as THREE.Vector3);
       this.pieces.push(piece);
       this.addPickable(piece);
     }
 
-    this.setTurnIndicator(this.game.turn(), false);
-    this.applyCheckHighlight();
+    for (const side of ["w", "b"] as const) {
+      const lost: ColorName = side === "w" ? "Black" : "White";
+      for (const type of snapshot.capturedBy[side]) {
+        // A promoted piece that was taken has no original: its pawn has one.
+        const piece = free(lost, PIECE_NAMES[type]) ?? free(lost, "Pawn");
+        if (piece) this.store(piece);
+      }
+    }
+  }
+
+  /** The next place beside the board. */
+  private store(piece: Piece3D): void {
+    const { color } = piece.userData;
+    this.storageCursor[color] += 1;
+    const slot = this.storages[color][this.storageCursor[color]];
+    piece.visible = slot !== undefined;
+    if (!slot) return;
+    piece.position.copy(slot.position);
+    piece.scale.set(0.7, 0.7, 0.7);
+    piece.rotation.copy(slot.rotation);
   }
 
   private cloneBasePiece(
@@ -1063,13 +916,8 @@ export class ChessScene {
 
     this.updatePointer(event);
     const object = this.pick();
-    if (!object) {
-      this.clearSelection();
-      return;
-    }
-
-    const square = this.squareOf(object);
-    if (square) this.handleSquareClick(square);
+    const square = object && this.squareOf(object);
+    if (square) this.options.onSquare?.(square);
   };
 
   private handlePointerLeave = (): void => {
@@ -1084,25 +932,8 @@ export class ChessScene {
 
   private handleContextLost = (event: Event): void => {
     event.preventDefault();
-    this.contextLost = true;
     this.stopLoop();
-    this.options.onError?.(
-      "Le rendu 3D a été interrompu par le navigateur. Restauration automatique en cours…",
-    );
-  };
-
-  private handleContextRestored = (): void => {
-    if (this.disposed) return;
-    this.contextLost = false;
-    this.options.onContextRestored?.();
-
-    // A restored context keeps geometries and textures (Three re-uploads them),
-    // but the PMREM render target is empty because its pixels only lived on the
-    // GPU. Reload the EXR so the room keeps its lighting instead of turning
-    // black.
-    if (this.ready) void this.loadEnvironment();
-
-    this.startLoop();
+    this.options.onError?.("webglcontextlost");
   };
 
   private updatePointer(event: PointerEvent): void {
@@ -1120,11 +951,32 @@ export class ChessScene {
     return hits.length > 0 ? hits[0].object : null;
   }
 
+  /** Where a square is on the window, and its width there. */
+  spotOf(square: string): { x: number; y: number; u: number } | null {
+    const mesh = this.squares.get(square);
+    if (!this.canvas || !this.camera || !this.ready || !mesh?.parent) return null;
+    const { parent } = mesh;
+    const { left, top, width, height } = this.canvas.getBoundingClientRect();
+    const centre = mesh.userData.MainPosition as THREE.Vector3;
+    const at = (shift: number) => {
+      const point = centre.clone();
+      point.x += shift;
+      parent.localToWorld(point).project(this.camera!);
+      return {
+        x: left + ((point.x + 1) / 2) * width,
+        y: top + ((1 - point.y) / 2) * height,
+      };
+    };
+    const half = this.squareSize / 2;
+    const [a, b] = [at(-half), at(half)];
+    return { ...at(0), u: Math.hypot(b.x - a.x, b.y - a.y) };
+  }
+
   private updateHover(): void {
-    if (!this.canvas || !this.ready || this.busy) return;
+    if (!this.canvas || !this.ready) return;
     const object = this.pick();
     this.hovered = object;
-    this.canvas.style.cursor = object ? "pointer" : "grab";
+    this.canvas.style.cursor = object && this.shown?.canTouch ? "pointer" : "grab";
   }
 
   private squareOf(object: THREE.Object3D): string | null {
@@ -1141,317 +993,185 @@ export class ChessScene {
     return null;
   }
 
-  private handleSquareClick(square: string): void {
-    if (
-      this.busy ||
-      (!this.mode && !this.online) ||
-      this.onlineFinished ||
-      this.game.isGameOver() ||
-      this.pendingPromotion
-    ) {
-      return;
+  /** The last move, the piece in hand, where it can go, the king in check. */
+  private light(view: ChessView): void {
+    for (const square of this.litSquares) {
+      const material = colorMaterialOf(square);
+      if (!material) continue;
+      material.color.copy(square.userData.originalColor as THREE.Color);
+      material.emissive.setHex(0x000000);
+    }
+    this.litSquares = [];
+    this.clearMarks();
+
+    const { lastMove, inCheck, turn } = view.snapshot;
+    if (lastMove) {
+      this.tint(lastMove.from, YELLOW, 0.45);
+      this.tint(lastMove.to, YELLOW, 0.6);
+    }
+    const king = inCheck && view.pieces.find(({ color, type }) => type === "k" && color === turn);
+    if (king) this.tint(king.square, RED, 1);
+    if (view.refused) this.tint(view.refused, RED, 1);
+    if (view.selected) this.tint(view.selected, YELLOW, 1);
+    for (const { square, takes } of view.targets) {
+      if (takes) this.tint(square, RED, 1);
+      this.mark(square, takes);
     }
 
-    const turn = this.game.turn();
-    if (!this.humanSides.has(turn)) return;
-
-    if (this.selected) {
-      if (square === this.selected) {
-        this.clearSelection();
-        return;
-      }
-      if (this.legalTargets.includes(square)) {
-        this.requestMove(this.selected, square);
-        return;
-      }
-    }
-
-    const piece = this.game.pieceAt(square);
-    if (piece && piece.color === turn) {
-      this.selectSquare(square);
-      return;
-    }
-
-    this.clearSelection();
-  }
-
-  private selectSquare(square: string): void {
-    this.clearSelection();
-    this.selected = square;
-    this.legalTargets = [
-      ...new Set(this.game.legalMovesFrom(square).map((move) => move.to)),
-    ];
-
-    const piece = this.findPieceAt(square);
-    if (piece) {
+    const lifted = view.selected ? this.findPieceAt(view.selected) : null;
+    if (lifted === this.lifted) return;
+    for (const [piece, scale] of [
+      [this.lifted, 1],
+      [lifted, 1.12],
+    ] as const) {
+      if (!piece || !this.pieces.includes(piece)) continue;
       this.animate(piece.scale, {
-        x: 1.12,
-        y: 1.12,
-        z: 1.12,
+        x: scale,
+        y: scale,
+        z: scale,
         duration: 0.18,
         ease: "power3.out",
       });
     }
+    this.lifted = lifted;
+  }
 
-    for (const target of this.legalTargets) {
-      const squareMesh = this.squares.get(target);
-      if (!squareMesh) continue;
-      const material = colorMaterialOf(squareMesh);
-      const occupant = this.game.pieceAt(target);
-      if (material) {
-        material.color.setHex(occupant ? 0xca1313 : 0x1f9d55);
-      }
-      this.animate(squareMesh.position, {
-        y: squareMesh.userData.MainPosition.y + 0.01,
-        duration: 0.2,
-        ease: "power3.out",
-      });
-      const targetPiece = this.findPieceAt(target);
-      if (targetPiece) {
-        this.animate(targetPiece.position, {
-          y: targetPiece.userData.MainPosition.y + 0.01,
-          duration: 0.2,
-          ease: "power3.out",
-        });
-      }
+  private tint(square: string, color: number, strength: number): void {
+    const mesh = this.squares.get(square);
+    const material = mesh && colorMaterialOf(mesh);
+    if (!material) return;
+    material.color
+      .copy(mesh.userData.originalColor as THREE.Color)
+      .lerp(new THREE.Color(color), strength);
+    // A dark wood would hide the colour without some light of its own.
+    material.emissive.setHex(color);
+    material.emissiveIntensity = 0.55 * strength;
+    this.litSquares.push(mesh);
+  }
+
+  /** A green dot where the piece can go, a white ring around what it can take. */
+  private mark(square: string, takes: boolean): void {
+    const mesh = this.squares.get(square);
+    if (!mesh?.parent) return;
+    const position = mesh.userData.MainPosition as THREE.Vector3;
+    const size = this.squareSize;
+    const add = (geometry: THREE.BufferGeometry, color: number, y: number) => {
+      const disc = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color }));
+      disc.rotation.x = -Math.PI / 2;
+      disc.position.set(position.x, position.y + y, position.z);
+      mesh.parent!.add(disc);
+      this.marks.push(disc);
+    };
+    if (takes) {
+      add(new THREE.RingGeometry(size * 0.42, size * 0.46, 40), 0xffffff, 0.0012);
+    } else {
+      add(new THREE.CircleGeometry(size * 0.2, 32), 0xffffff, 0.0012);
+      add(new THREE.CircleGeometry(size * 0.17, 32), GREEN, 0.0016);
     }
   }
 
-  private clearSelection(): void {
-    if (this.selected) {
-      const piece = this.findPieceAt(this.selected);
-      if (piece) {
-        this.animate(piece.scale, {
-          x: 1,
-          y: 1,
-          z: 1,
-          duration: 0.16,
-          ease: "power3.out",
-        });
-      }
-    }
+  /** Read on the model: its scale is its own. */
+  private get squareSize(): number {
+    const at = (square: string) =>
+      this.squares.get(square)?.userData.MainPosition as THREE.Vector3 | undefined;
+    const [a, b] = [at("a1"), at("b1")];
+    return a && b ? a.distanceTo(b) : 0;
+  }
 
-    for (const target of this.legalTargets) {
-      const squareMesh = this.squares.get(target);
-      if (!squareMesh) continue;
-      const material = colorMaterialOf(squareMesh);
-      if (material && squareMesh.userData.originalColor) {
-        material.color.copy(squareMesh.userData.originalColor);
-      }
-      this.animate(squareMesh.position, {
-        y: squareMesh.userData.MainPosition.y,
-        duration: 0.16,
-        ease: "power3.out",
-      });
-      const targetPiece = this.findPieceAt(target);
-      if (targetPiece) {
-        this.animate(targetPiece.position, {
-          y: targetPiece.userData.MainPosition.y,
-          duration: 0.16,
-          ease: "power3.out",
-        });
-      }
+  private clearMarks(): void {
+    for (const mark of this.marks) {
+      mark.parent?.remove(mark);
+      const { geometry, material } = mark as THREE.Mesh<
+        THREE.BufferGeometry,
+        THREE.Material
+      >;
+      geometry.dispose();
+      material.dispose();
     }
-
-    this.selected = null;
-    this.legalTargets = [];
+    this.marks = [];
   }
 
   // -------------------------------------------------------------------------
   // Moves
   // -------------------------------------------------------------------------
 
-  private requestMove(from: string, to: string): void {
-    if (this.game.needsPromotion(from, to)) {
-      this.pendingPromotion = { from, to };
-      this.busy = true;
-      this.clearSelection();
-      this.options.onPromotion?.(from, to);
-      return;
+  private animateMove({ from, to, san, captured, promotion }: ChessMoveRecord): void {
+    const moving = this.findPieceAt(from);
+    if (captured) {
+      // Nobody on the square of arrival: taken en passant.
+      const taken = this.findPieceAt(to) ?? this.findPieceAt(to[0] + from[1]);
+      if (taken) this.capturePiece(taken);
     }
+    if (!moving) return;
 
-    if (this.online) {
-      // Never apply locally: send the intent and wait for the room.
-      this.busy = true;
-      this.clearSelection();
-      this.options.onMoveIntent?.({ from, to });
-      this.armIntentTimer();
-      return;
+    const knight = moving.userData.Name === "Knight";
+    const duration = knight ? 0.36 : 0.3;
+    const target = this.slide(moving, to, duration);
+    if (!target) return;
+    this.animate(moving.position, {
+      y: target.y + (knight ? 0.07 : 0.025),
+      duration: duration / 2,
+      yoyo: true,
+      repeat: 1,
+      ease: "power1.out",
+    });
+    if (promotion) this.promotePiece(moving, PIECE_NAMES[promotion], target, duration);
+
+    if (san.startsWith("O-O")) {
+      const [rookFrom, rookTo] = san.startsWith("O-O-O") ? ["a", "d"] : ["h", "f"];
+      const rook = this.findPieceAt(rookFrom + from[1]);
+      if (rook) this.slide(rook, rookTo + from[1], duration);
     }
-
-    void this.performMove({ from, to });
   }
 
-  private async performMove(move: ChessGameMove): Promise<void> {
-    if (this.disposed) return;
-    this.clearIntentTimer();
-    const token = this.token;
-
-    let result: ReturnType<ChessGame["move"]>;
-    try {
-      result = this.game.move(move);
-    } catch {
-      // Online mirrors can drift if a broadcast was missed. Refuse to touch
-      // the board; the view's FEN reconciliation will repair it.
-      this.busy = false;
-      this.clearSelection();
-      this.syncSnapshot();
-      return;
-    }
-
-    if (!result) {
-      this.busy = false;
-      this.clearSelection();
-      this.syncSnapshot();
-      return;
-    }
-
-    this.busy = true;
-    this.clearSelection();
-    this.clearCheckHighlight();
-
-    const fromSquare = this.squares.get(result.from);
-    const toSquare = this.squares.get(result.to);
-    const movingPiece = this.findPieceAt(result.from);
-    const capturedSquare = result.isEnPassant()
-      ? `${result.to[0]}${result.from[1]}`
-      : result.to;
-    const capturedPiece = result.captured ? this.findPieceAt(capturedSquare) : null;
-
-    if (capturedPiece) {
-      this.capturePiece(capturedPiece);
-    }
-
-    let moveDuration = 0.3;
-
-    if (movingPiece && fromSquare && toSquare) {
-      movingPiece.userData.NowAt = "";
-      const target = toSquare.userData.MainPosition.clone();
-      moveDuration = movingPiece.userData.Name === "Knight" ? 0.36 : 0.3;
-
-      this.animate(movingPiece.position, {
-        x: target.x,
-        z: target.z,
-        duration: moveDuration,
-        ease: "power3.inOut",
-        onComplete: () => {
-          movingPiece.position.x = target.x;
-          movingPiece.position.z = target.z;
-          if (!result.promotion) movingPiece.userData.NowAt = result.to;
-        },
-      });
-      this.animate(movingPiece.position, {
-        y: target.y + (movingPiece.userData.Name === "Knight" ? 0.07 : 0.025),
-        duration: moveDuration / 2,
-        yoyo: true,
-        repeat: 1,
-        ease: "power1.out",
-      });
-
-      if (result.promotion) {
-        this.promotePiece(movingPiece, result, target, moveDuration);
-      }
-    }
-
-    if (result.isKingsideCastle() || result.isQueensideCastle()) {
-      const kingside = result.isKingsideCastle();
-      const color = result.color;
-      const rookFrom = kingside ? (color === "w" ? "h1" : "h8") : color === "w" ? "a1" : "a8";
-      const rookTo = kingside ? (color === "w" ? "f1" : "f8") : color === "w" ? "d1" : "d8";
-      const rook = this.findPieceAt(rookFrom);
-      const targetSquare = this.squares.get(rookTo);
-      if (rook && targetSquare) {
-        const target = targetSquare.userData.MainPosition.clone();
-        rook.userData.NowAt = "";
-        this.animate(rook.position, {
-          x: target.x,
-          z: target.z,
-          duration: moveDuration,
-          ease: "power3.inOut",
-          onComplete: () => {
-            rook.position.x = target.x;
-            rook.position.z = target.z;
-            rook.userData.NowAt = rookTo;
-          },
-        });
-      }
-    }
-
-    this.syncSnapshot();
-    await this.wait(moveDuration * 1000 + 60);
-    if (token !== this.token || this.disposed) return;
-
-    this.busy = false;
-    this.setTurnIndicator(this.game.isGameOver() ? null : this.game.turn());
-    this.applyCheckHighlight();
-    this.syncSnapshot();
-
-    if (this.game.isGameOver()) {
-      this.celebrate();
-      return;
-    }
-
-    this.scheduleBot();
+  private slide(piece: Piece3D, square: string, duration: number): THREE.Vector3 | null {
+    const target = this.squares.get(square)?.userData.MainPosition as
+      | THREE.Vector3
+      | undefined;
+    if (!target) return null;
+    piece.userData.NowAt = square;
+    this.animate(piece.position, {
+      x: target.x,
+      z: target.z,
+      duration,
+      ease: "power3.inOut",
+    });
+    return target;
   }
 
   private capturePiece(piece: Piece3D): void {
-    const color = piece.userData.color;
     this.removeFromPieces(piece);
     this.removePickable(piece);
-    this.capturedPieces.push({ piece, color });
     piece.userData.NowAt = "";
-
-    const storage = this.storages[color];
-    const slot = storage[this.storageCursor[color] + 1];
-    this.storageCursor[color] += 1;
-
     this.animate(piece.scale, {
       x: 0,
       y: 0,
       z: 0,
       duration: 0.24,
       ease: "back.in",
-      onComplete: () => {
-        if (slot) {
-          piece.position.copy(slot.position);
-          piece.scale.set(0.7, 0.7, 0.7);
-          piece.rotation.copy(slot.rotation);
-          piece.visible = true;
-        } else {
-          piece.visible = false;
-        }
-      },
+      onComplete: () => this.store(piece),
     });
   }
 
   private promotePiece(
     pawn: Piece3D,
-    result: ReturnType<ChessGame["move"]>,
+    name: string,
     target: THREE.Vector3,
     moveDuration: number,
   ): void {
-    if (!result?.promotion || !this.model) return;
-
-    const color = result.color === "w" ? "White" : "Black";
-    const names: Record<ChessPromotionPiece, string> = {
-      q: "Queen",
-      r: "Rook",
-      b: "Bishop",
-      n: "Knight",
-    };
-    const promotion = result.promotion as ChessPromotionPiece;
-    const base = this.basePieces.get(`${color}_${names[promotion]}`);
-    if (!base) return;
+    const { color, NowAt: square } = pawn.userData;
+    const base = this.basePieces.get(`${color}_${name}`);
+    if (!base || !this.model) return;
 
     const clone = base.clone(true) as Piece3D;
-    clone.name = `${color}-Piece_${names[promotion]}_${result.to}`;
+    clone.name = `${color}-Piece_${name}_${square}`;
     clone.position.copy(target);
     clone.scale.set(0, 0, 0);
     clone.visible = true;
-    clone.userData.NowAt = result.to;
-    clone.userData.StartAt = result.to;
+    clone.userData.NowAt = square;
+    clone.userData.StartAt = square;
     clone.userData.color = color;
-    clone.userData.Name = names[promotion];
+    clone.userData.Name = name;
     clone.userData.MainPosition = target.clone();
     clone.userData.MainScale = new THREE.Vector3(1, 1, 1);
     clone.userData.MainRotation = new THREE.Euler(0, 0, 0);
@@ -1462,7 +1182,6 @@ export class ChessScene {
       const standard = colorMaterialOf(mesh)?.clone();
       if (standard) {
         mesh.material = standard;
-        clone.userData.originalColor = standard.color.clone();
         return;
       }
       const generic = materialOf(mesh)?.clone();
@@ -1507,126 +1226,30 @@ export class ChessScene {
     });
   }
 
-  private scheduleBot(): void {
-    this.clearBotTimer();
-    if (!this.mode || !this.botSide || this.game.isGameOver()) return;
-    if (this.game.turn() !== this.botSide) return;
-
-    const token = this.token;
-    this.busy = true;
-    this.syncSnapshot(true);
-
-    this.botTimer = window.setTimeout(() => {
-      void this.runBot(token);
-    }, 350);
-  }
-
-  private async runBot(token: number): Promise<void> {
-    if (
-      token !== this.token ||
-      this.disposed ||
-      !this.mode ||
-      !this.botSide ||
-      this.game.turn() !== this.botSide
-    ) {
-      return;
-    }
-
-    this.syncSnapshot(true);
-    let uci: string | null = null;
-
-    try {
-      uci = await this.stockfish.bestMove(this.game.fen(), {
-        movetime: 900,
-        skill: 10,
-      });
-    } catch (error) {
-      console.warn("[chess] stockfish unavailable", error);
-      if (token === this.token) {
-        this.options.onError?.(
-          "Stockfish est indisponible : l'IA joue un coup légal au hasard.",
-        );
-      }
-    }
-
-    if (token !== this.token || this.disposed) return;
-
-    const move = (uci ? this.game.moveFromUci(uci) : null) ?? this.game.randomMove();
-    if (!move) {
-      this.busy = false;
-      this.syncSnapshot();
-      return;
-    }
-
-    this.busy = false;
-    await this.performMove(move);
-  }
-
-  private clearBotTimer(): void {
-    if (this.botTimer !== null) {
-      window.clearTimeout(this.botTimer);
-      this.botTimer = null;
-    }
-  }
-
-  /**
-   * Online intent guard: if the room never answers, the UI must not stay
-   * frozen behind a `busy` flag. The server re-validates everything, so
-   * simply unlocking is safe.
-   */
-  private armIntentTimer(): void {
-    this.clearIntentTimer();
-    this.intentTimer = window.setTimeout(() => {
-      this.intentTimer = null;
-      if (this.disposed || !this.online) return;
-      this.busy = false;
-      this.syncSnapshot();
-    }, 6_000);
-  }
-
-  private clearIntentTimer(): void {
-    if (this.intentTimer !== null) {
-      window.clearTimeout(this.intentTimer);
-      this.intentTimer = null;
-    }
-  }
-
-  private wait(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-      window.setTimeout(resolve, ms);
-    });
-  }
-
   // -------------------------------------------------------------------------
   // Visual state
   // -------------------------------------------------------------------------
-
-  private syncSnapshot(thinking = false): void {
-    this.options.onSnapshot?.(this.game.snapshot(thinking));
-  }
 
   private setView(side: ChessColor): void {
     this.viewSide = side;
     if (!this.camera || !this.controls) return;
 
-    // White pieces are at negative z once the GLB's 180° rotation is applied,
-    // so the white-side camera must sit at negative z too.
-    const z = side === "w" ? -0.6 : 0.6;
-    this.animate(this.camera.position, {
-      x: 0,
-      y: 0.6,
-      z,
-      duration: 0.8,
-      ease: "power2.inOut",
-      onUpdate: () => {
-        this.camera?.lookAt(0, 0, 0);
-        this.controls?.update();
-      },
-      onComplete: () => {
-        this.camera?.lookAt(0, 0, 0);
-        this.controls?.update();
-      },
-    });
+    // The board turns, not the camera: the logos stay the right way up.
+    const pull = pullOf(this.camera);
+    this.cameraTween?.kill();
+    const move = { duration: 0.8, ease: "power2.inOut" };
+    const aim = () => {
+      this.camera?.lookAt(0, 0, 0);
+      this.controls?.update();
+    };
+    this.cameraTween = gsap
+      .timeline({ onUpdate: aim, onComplete: aim })
+      .to(
+        this.camera.position,
+        { x: 0, y: CAMERA.y * pull, z: CAMERA.z * pull, ...move },
+        0,
+      )
+      .to(this.board.rotation, { y: side === "w" ? 0 : Math.PI, ...move }, 0);
   }
 
   private setTurnIndicator(turn: ChessColor | null, animated = true): void {
@@ -1651,36 +1274,7 @@ export class ChessScene {
     }
   }
 
-  private applyCheckHighlight(): void {
-    this.clearCheckHighlight();
-    if (!this.game.isCheck()) return;
-
-    const color = colorNameOf(this.game.turn());
-    const king = this.pieces.find(
-      (piece) => piece.userData.color === color && piece.userData.Name === "King",
-    );
-    if (!king) return;
-
-    const material = colorMaterialOf(king);
-    if (material) {
-      material.emissive.setHex(0xff2222);
-      material.emissiveIntensity = 0.6;
-      this.checkPiece = king;
-    }
-  }
-
-  private clearCheckHighlight(): void {
-    if (!this.checkPiece) return;
-    const material = colorMaterialOf(this.checkPiece);
-    if (material) {
-      material.emissive.setHex(0x000000);
-      material.emissiveIntensity = 0;
-    }
-    this.checkPiece = null;
-  }
-
-  private celebrate(): void {
-    const winner = this.game.winner();
+  private celebrate(winner: ChessColor | null): void {
     if (!winner) return;
 
     const winnerColor = colorNameOf(winner);

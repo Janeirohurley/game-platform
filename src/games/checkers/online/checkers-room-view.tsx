@@ -2,17 +2,15 @@
 
 import type { Room } from "@colyseus/sdk";
 
-import { RoomChat } from "@/components/realtime/chat";
-import { CheckersBoard } from "../components/checkers-board";
-import { GameStatus } from "../components/game-status";
-import { useCheckersSelection } from "../use-checkers-selection";
-import { useOnlineCheckers } from "./use-online-checkers";
+import { Announcement } from "@/components/game-frame/game-frame";
+import { useEndSeen } from "@/components/game-frame/mood";
+import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
 
-interface CheckersRoomViewProps {
-  room: Room;
-  viewerUserId: string;
-  onLeave: () => void;
-}
+import { endCard } from "../components/cards";
+import { CheckersFrame } from "../components/checkers-frame";
+import { useCheckersView } from "../use-checkers-view";
+import { useOnlineCheckers } from "./use-online-checkers";
 
 /**
  * Online board.
@@ -24,66 +22,51 @@ interface CheckersRoomViewProps {
 export function CheckersRoomView({
   room,
   viewerUserId,
-}: CheckersRoomViewProps) {
-  const {
-    state,
-    viewerColor,
-    canPlay,
-    labels,
-    lastMove,
-    turnSecondsLeft,
-    sendMove,
-  } =
-    useOnlineCheckers(room, viewerUserId);
+}: {
+  room: Room;
+  viewerUserId: string;
+}) {
+  const { connection, lobby } = useMatch();
+  const online = useOnlineCheckers(room, viewerUserId);
+  const { state, viewerColor, labels, end } = online;
+  // Cut off, a move would be lost: nothing can be chosen until the return.
+  const linked =
+    connection.status === "connected" || connection.status === "degraded";
 
-  const { from, pending, targets, movableFrom, rejected, select } =
-    useCheckersSelection(state, canPlay, sendMove);
+  const view = useCheckersView({
+    state,
+    playing: !end,
+    canPlay: online.canPlay && linked,
+    lastMove: online.lastMove,
+    orientation: viewerColor ?? "white",
+    viewer: viewerColor,
+    names: labels,
+    secondsLeft: online.turnSecondsLeft || null,
+    onMove: online.sendMove,
+  });
+
+  const seen = useEndSeen(end !== null && !view.walking);
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <GameStatus
-        board={state.board}
-        turn={state.turn}
-        outcome={state.outcome}
-        labels={labels}
-        viewerColor={viewerColor ?? undefined}
-        invalidHint={rejected !== null}
-      />
-      {state.outcome.kind === "playing" && turnSecondsLeft > 0 && (
-        <p
-          className={`text-sm font-semibold tabular-nums ${
-            turnSecondsLeft <= 15
-              ? "text-red-500 dark:text-red-400"
-              : "text-slate-600 dark:text-white/65"
-          }`}
-          role="status"
-        >
-          <span>{canPlay ? "À toi" : "Tour adverse"}</span>
-          <span aria-hidden> · </span>
-          <span>{`${turnSecondsLeft}s`}</span>
-        </p>
-      )}
-      <CheckersBoard
-        board={state.board}
-        orientation={viewerColor ?? "white"}
-        from={from}
-        pending={pending}
-        targets={targets}
-        movableFrom={movableFrom}
-        rejected={rejected}
-        lastMove={lastMove}
-        disabled={!canPlay}
-        onSelect={select}
-      />
-
-      {!canPlay && state.outcome.kind === "playing" && (
-        <p className="text-xs text-slate-400 dark:text-white/35" role="status">
-          En attente du coup adverse…
-        </p>
-      )}
-
-      {/* Room chat — generic infrastructure, not Checkers-specific. */}
-      <RoomChat room={room} viewerUserId={viewerUserId} />
-    </div>
+    <OnlineFrame
+      frame={CheckersFrame}
+      playerDetails={(_, seat) => view.seat(seat === 0 ? "white" : "black")}
+      end={
+        end && {
+          ...endCard(end, {
+            board: state.board,
+            durationMs: online.endedAt - lobby.startedAt,
+            names: labels,
+            viewer: viewerColor,
+          }),
+          wait: !seen,
+        }
+      }
+      announcement={end && !seen && <Announcement>Partie finie</Announcement>}
+      actions={[view.action]}
+      card={view.card}
+    >
+      {view.board}
+    </OnlineFrame>
   );
 }

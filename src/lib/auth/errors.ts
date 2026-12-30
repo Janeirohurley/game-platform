@@ -1,3 +1,5 @@
+import { LEGAL } from "@/lib/legal";
+
 /**
  * French, user-facing messages for the auth errors we actually expect.
  *
@@ -14,6 +16,16 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   INVALID_TOKEN:
     "Ce lien de connexion est invalide ou a déjà été utilisé. Demande-en un nouveau.",
   EXPIRED_TOKEN: "Ce lien de connexion a expiré. Demande-en un nouveau.",
+  TOKEN_EXPIRED: "Ce lien a expiré. Demande-en un nouveau.",
+  INVALID_EMAIL_OR_PASSWORD: "E-mail ou mot de passe incorrect.",
+  USERNAME_TAKEN:
+    "Ce pseudo est déjà pris. Essaies-en un autre, ou connecte-toi si c'est le tien.",
+  USERNAME_INVALID:
+    "Ton pseudo doit contenir 3 à 24 lettres sans accent, chiffres ou _.",
+  INVALID_EMAIL: "Cette adresse e-mail n'est pas valide.",
+  PASSWORD_TOO_SHORT: "Ton mot de passe doit contenir au moins 8 caractères.",
+  PASSWORD_TOO_LONG: "Ton mot de passe doit contenir au plus 128 caractères.",
+  EMAIL_ALREADY_VERIFIED: "Ton adresse e-mail est déjà vérifiée. Connecte-toi.",
   new_user_signup_disabled:
     "La création de compte par lien est désactivée. Contacte le support.",
   failed_to_create_user:
@@ -23,7 +35,6 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   user_not_found: "Connexion impossible pour le moment. Réessaie plus tard.",
   EMAIL_NOT_VERIFIED:
     "Vérifie ton adresse e-mail pour continuer.",
-  USER_BANNED: "Ce compte est suspendu.",
 };
 
 /** Substrings in a raw message → French copy (fallback layer). */
@@ -48,6 +59,11 @@ const MESSAGE_HINTS: Array<{ match: RegExp; message: string }> = [
   },
 ];
 
+/** The link itself is dead, as opposed to the account or the server. */
+export function isDeadLink(code: string | null): boolean {
+  return code !== null && /^(INVALID|EXPIRED)_TOKEN$|^TOKEN_EXPIRED$/i.test(code);
+}
+
 export const GENERIC_AUTH_ERROR_MESSAGE =
   "Une erreur est survenue. Réessaie dans un instant.";
 
@@ -55,6 +71,17 @@ export interface AuthErrorLike {
   code?: string | null;
   message?: string | null;
   status?: number | null;
+  /** With BANNED_USER: the end of it, as an ISO date. Absent: for ever. */
+  until?: string | null;
+}
+
+/** Never the reason: the administrator wrote it for the journal. */
+function describeDisabled(until: string | null | undefined): string {
+  const end = new Date(until ?? "");
+  const when = Number.isNaN(end.getTime())
+    ? ""
+    : ` jusqu’au ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(end)}`;
+  return `Ton compte est désactivé${when}. Une question ? Écris à ${LEGAL.contact}.`;
 }
 
 /** Turn any auth error shape into safe, French copy. */
@@ -65,6 +92,8 @@ export function describeAuthError(error: unknown): string {
 
   const shaped = error as AuthErrorLike;
   const code = typeof shaped.code === "string" ? shaped.code : null;
+
+  if (code === "BANNED_USER") return describeDisabled(shaped.until);
 
   if (code && AUTH_ERROR_MESSAGES[code]) {
     return AUTH_ERROR_MESSAGES[code];

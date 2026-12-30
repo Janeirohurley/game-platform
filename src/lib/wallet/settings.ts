@@ -20,7 +20,6 @@ import {
 export const DEFAULT_SETTINGS = {
   id: WALLET_SETTINGS_ID,
   currency: "BIF",
-  buyPointsPerUnit: 100,
   sellMinorPerPoint: 10,
   minWithdrawalPoints: 1000,
   minStakePoints: 10,
@@ -78,11 +77,10 @@ export async function getWalletSettings(): Promise<WalletSettingsRow> {
 
 export interface UpdateWalletSettingsInput {
   currency: string;
-  buyPointsPerUnit: number;
+  /** Null until the administrator chooses a price. */
+  buyMinorPerPoint: number | null;
   sellMinorPerPoint: number;
   minWithdrawalPoints: number;
-  minStakePoints: number;
-  maxStakePoints: number;
   contactInstructions: string;
   updatedBy: string;
 }
@@ -92,11 +90,10 @@ export async function updateWalletSettings(
   input: UpdateWalletSettingsInput,
 ): Promise<WalletSettingsRow> {
   const currency = requireCurrency(input.currency.toUpperCase());
-  const buyPointsPerUnit = requirePositiveInt(
-    input.buyPointsPerUnit,
-    "buyPointsPerUnit",
-    MAX_RATE_VALUE,
-  );
+  const buyMinorPerPoint =
+    input.buyMinorPerPoint === null
+      ? null
+      : requirePositiveInt(input.buyMinorPerPoint, "buyMinorPerPoint", MAX_RATE_VALUE);
   const sellMinorPerPoint = requirePositiveInt(
     input.sellMinorPerPoint,
     "sellMinorPerPoint",
@@ -107,22 +104,6 @@ export async function updateWalletSettings(
     "minWithdrawalPoints",
     MAX_POINTS_AMOUNT,
   );
-  const minStakePoints = requirePositiveInt(
-    input.minStakePoints,
-    "minStakePoints",
-    MAX_POINTS_AMOUNT,
-  );
-  const maxStakePoints = requirePositiveInt(
-    input.maxStakePoints,
-    "maxStakePoints",
-    MAX_POINTS_AMOUNT,
-  );
-  if (maxStakePoints < minStakePoints) {
-    throw new WalletError(
-      "validation",
-      "maxStakePoints must be greater than or equal to minStakePoints.",
-    );
-  }
 
   await getWalletSettings();
 
@@ -130,11 +111,9 @@ export async function updateWalletSettings(
     .update(walletSettings)
     .set({
       currency,
-      buyPointsPerUnit,
+      buyMinorPerPoint,
       sellMinorPerPoint,
       minWithdrawalPoints,
-      minStakePoints,
-      maxStakePoints,
       contactInstructions: input.contactInstructions.trim(),
       updatedBy: input.updatedBy,
       updatedAt: new Date(),
@@ -152,6 +131,57 @@ export async function updateWalletSettings(
  * Estimated payout for `points`, in `currency` MINOR units. Integer
  * arithmetic only — no floating-point money.
  */
+export type PaidSettings = Pick<
+  WalletSettingsRow,
+  | "paidOpen"
+  | "paidRakeBps"
+  | "paidReturnSeconds"
+  | "paidQuickPrices"
+  | "minStakePoints"
+  | "maxStakePoints"
+>;
+
+/** What an administrator must still choose before opening the paid matches. */
+export const paidChoicesLeft = (settings: PaidSettings) =>
+  [settings.paidRakeBps, settings.paidReturnSeconds].filter(
+    (choice) => choice === null,
+  ).length;
+
+/** The rules of the paid matches. Gives the row as it was and as it is. */
+export async function updatePaidSettings(
+  input: PaidSettings & { updatedBy: string },
+): Promise<{ before: WalletSettingsRow; after: WalletSettingsRow }> {
+  const { updatedBy, ...rules } = input;
+  if (rules.paidOpen && paidChoicesLeft(rules) > 0) {
+    throw new WalletError("invalid_state", "A choice is missing.");
+  }
+  requirePositiveInt(rules.minStakePoints, "minStakePoints", MAX_POINTS_AMOUNT);
+  requirePositiveInt(rules.maxStakePoints, "maxStakePoints", MAX_POINTS_AMOUNT);
+  const inRange = (price: number) =>
+    price >= rules.minStakePoints && price <= rules.maxStakePoints;
+  if (
+    rules.maxStakePoints < rules.minStakePoints ||
+    !(rules.paidQuickPrices ?? []).every(inRange)
+  ) {
+    throw new WalletError("validation", "The prices do not fit the limits.");
+  }
+  await getWalletSettings();
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(walletSettings)
+      .where(eq(walletSettings.id, WALLET_SETTINGS_ID))
+      .for("update");
+    const [after] = await tx
+      .update(walletSettings)
+      // Entries are always in points; the database asks for it in writing.
+      .set({ ...rules, paidCurrencies: "points", updatedBy, updatedAt: new Date() })
+      .where(eq(walletSettings.id, WALLET_SETTINGS_ID))
+      .returning();
+    return { before, after };
+  });
+}
+
 export function estimateWithdrawalMinor(
   settings: Pick<WalletSettingsRow, "sellMinorPerPoint">,
   points: number,

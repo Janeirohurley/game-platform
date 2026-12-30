@@ -1,161 +1,206 @@
 import type { Metadata } from "next";
-import { RadioIcon } from "lucide-react";
+import Link from "next/link";
+import { inArray } from "drizzle-orm";
 
-import { Badge } from "@/components/ui/badge";
+import { seats, ServerDot, tableState } from "@/components/admin/live";
+import { RefreshButton } from "@/components/admin/refresh-button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { formatRelativeTime } from "@/lib/admin/format";
-import { listActiveRealtimeRooms } from "@/lib/admin/realtime-rooms";
+  BLOCK,
+  BUTTON_MAUVE,
+  EmptyBlock,
+  FOCUS,
+  GameIcon,
+  gameLabel,
+  List,
+  NameLines,
+  PageHeader,
+  Pill,
+  SMALL,
+  Who,
+} from "@/components/admin/ui";
+import { plural } from "@/components/profile/profile-shared";
+import { agoText } from "@/lib/admin/format";
+import { getLiveKitOperationalStatus } from "@/lib/admin/livekit-status";
+import { listActiveRealtimeRooms, type AdminRealtimeRoom } from "@/lib/admin/realtime-rooms";
 import { requireAdminSession } from "@/lib/admin/session";
+import { db } from "@/lib/db";
+import { user } from "@/lib/db/schema/auth";
+import { getGameById } from "@/lib/games/registry";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
-  title: "Rooms Colyseus — Administration",
+  title: "En direct — Administration",
 };
 
-const phaseStyles: Record<string, string> = {
-  waiting: "bg-muted! text-muted-foreground! hover:bg-muted! border-0 shadow-none",
-  ready: "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10! border-0 shadow-none",
-  playing: "bg-chart-2/10! text-chart-2! hover:bg-chart-2/10! border-0 shadow-none",
-  finished: "bg-orange-400/10! text-orange-400! hover:bg-orange-400/10! border-0 shadow-none",
-  closed: "bg-destructive/10! text-destructive! hover:bg-destructive/10! border-0 shadow-none",
+const openedText = (room: AdminRealtimeRoom) => (room.createdAt ? agoText(new Date(room.createdAt)) : "—");
+const tableName = (room: AdminRealtimeRoom) =>
+  getGameById(room.gameId) ? gameLabel(room.gameId) : room.gameName || room.gameId;
+
+/** Players and spectators both enter a table by this address. */
+const watchHref = (room: AdminRealtimeRoom) => {
+  const slug = getGameById(room.gameId)?.slug;
+  return slug && `/games/${slug}/join/${encodeURIComponent(room.roomId)}`;
 };
 
-const phaseLabels: Record<string, string> = {
-  waiting: "en attente",
-  ready: "prête",
-  playing: "en jeu",
-  finished: "terminée",
-  closed: "fermée",
-};
-
-/**
- * Phase 7 — LIVE room state read from the realtime server
- * (server-to-server, shared secret). There is no rooms table: the
- * state exists only inside Colyseus, so this page shows what is
- * running NOW — never fabricated rooms. Three honest states: active
- * rooms, none, or the realtime server itself is unavailable (told
- * explicitly instead of a misleading empty list).
- */
-export default async function AdminRoomsPage() {
+/** What happens now, asked to both servers at each visit. Nothing is stored. */
+export default async function AdminLivePage() {
   await requireAdminSession();
+  const [tables, voice] = await Promise.all([listActiveRealtimeRooms(), getLiveKitOperationalStatus()]);
 
-  const result = await listActiveRealtimeRooms();
+  const rooms = tables.ok ? tables.rooms : [];
+  const channels = voice.ok ? voice.rooms : [];
+  const people = channels.flatMap((channel) => {
+    const room = rooms.find(({ roomId }) => roomId === channel.gameRoomId);
+    return channel.participants.map((person) => ({ ...person, channel, room }));
+  });
+  type Person = (typeof people)[number];
+  const ids = people.flatMap(({ userId }) => userId ?? []);
+  const images = new Map(
+    ids.length
+      ? (await db.select({ id: user.id, image: user.image }).from(user).where(inArray(user.id, ids))).map((row) => [row.id, row.image])
+      : [],
+  );
+
+  const status = (name: string, ok: boolean, detail: string) => (
+    <div className="flex items-center gap-3 lg:min-h-[81px] lg:gap-4 lg:rounded-[18px] lg:border-[1.5px] lg:border-[#e6e0f2] lg:bg-white lg:px-[23px] lg:py-3">
+      <ServerDot ok={ok} className="lg:size-5" />
+      <p className="min-w-0 flex-1 text-[15px] font-semibold lg:text-[17px] lg:font-bold">
+        {name}
+        <span className="lg:hidden"> : {ok ? "répond" : "ne répond pas"}</span>
+        <span className="block text-[15px] font-medium text-[#6b6380] max-lg:hidden">{detail}</span>
+      </p>
+      <span className="max-lg:hidden">
+        <Pill tone={ok ? "green" : "red"}>{ok ? "Répond" : "Ne répond pas"}</Pill>
+      </span>
+    </div>
+  );
+  const heading = "mt-4 mb-2.5 px-1 text-[17px] leading-6 font-bold lg:mt-[18px] lg:px-0 lg:text-[18px]";
+  const spoken = (person: Person) =>
+    person.room ? `${tableName(person.room)}, ouverte ${openedText(person.room)}` : person.channel.gameRoomId ? "Table fermée" : person.channel.name;
+  const account = (person: Person) =>
+    person.userId ? <Pill tone="green">Joueur</Pill> : <Pill tone="grey">Sans compte</Pill>;
+  const face = (person: Person, detail?: string) => (
+    <Who image={person.userId && images.get(person.userId)} name={person.name || "Sans nom"}>
+      {detail}
+    </Who>
+  );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="font-heading text-xl font-semibold">Rooms Colyseus</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          État live du serveur temps réel (metadata matchmaker) — une room
-          fermée disparaît immédiatement de cette liste.
-        </p>
+    <>
+      <PageHeader
+        title="En direct"
+        subtitle="Ce qui se passe maintenant. La page se met à jour quand tu l’ouvres."
+        phoneSubtitle="Ce qui se passe maintenant"
+      >
+        {tables.ok && <RefreshButton />}
+      </PageHeader>
+
+      <div className={cn(BLOCK, "grid gap-2 px-4 py-3.5 lg:grid-cols-2 lg:gap-4 lg:border-0 lg:bg-transparent lg:p-0")}>
+        {status("Serveur de jeu", tables.ok, tables.ok ? `${plural(rooms.length, "table")} ouverte${rooms.length > 1 ? "s" : ""}` : "Aucune partie en ligne possible")}
+        {status("Voix", voice.ok, voice.ok ? `${channels.length} ${channels.length > 1 ? "salons" : "salon"}, ${plural(people.length, "personne")}` : "Les joueurs ne s’entendent pas")}
       </div>
 
-      {result.ok === false ? (
-        <Card className="border-destructive/40">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base text-destructive">
-              <RadioIcon className="size-4" />
-              Serveur temps réel indisponible
-            </CardTitle>
-            <CardDescription>{result.message}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="text-sm text-muted-foreground">
-              Démarre le serveur (compose : service{" "}
-              <code className="text-xs">server-games</code>) puis recharge —
-              cette page interroge <code className="text-xs">/api/admin/rooms</code>{" "}
-              à chaque affichage, sans cache.
-            </p>
-          </CardContent>
-        </Card>
-      ) : result.rooms.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <RadioIcon />
-            </EmptyMedia>
-            <EmptyTitle>Aucune room active</EmptyTitle>
-            <EmptyDescription>
-              Le serveur temps réel répond mais aucune partie n&apos;est en
-              cours — les rooms apparaissent ici dès leur création.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      <h2 className={heading}>
+        <span className="lg:hidden">{rooms.length > 0 ? `${plural(rooms.length, "table")} ouverte${rooms.length > 1 ? "s" : ""}` : "Tables ouvertes"}</span>
+        <span className="max-lg:hidden">Tables ouvertes</span>
+      </h2>
+      {!tables.ok ? (
+        <EmptyBlock icon="live" color="#e23a2b" title="Le serveur de jeu ne répond pas" action={<RefreshButton />}>
+          Les parties en ligne sont coupées. Relance-le, puis actualise.
+        </EmptyBlock>
+      ) : rooms.length === 0 ? (
+        <EmptyBlock icon="games" title="Aucune table ouverte">
+          Elles arrivent ici dès leur création.
+        </EmptyBlock>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <Table className="min-w-full">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Room</TableHead>
-                <TableHead>Jeu</TableHead>
-                <TableHead className="text-right">Joueurs</TableHead>
-                <TableHead className="text-right">Spectateurs</TableHead>
-                <TableHead>État</TableHead>
-                <TableHead>Créée</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {result.rooms.map((room) => (
-                <TableRow key={room.roomId}>
-                  <TableCell>
-                    <code className="text-xs">{room.roomId}</code>
-                  </TableCell>
-                  <TableCell>
-                    <span className="text-sm font-medium">
-                      {room.gameName || room.gameId}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {room.players} / {room.maxPlayers || "?"}
-                    {room.targetPlayers > 0 &&
-                      room.players < room.targetPlayers && (
-                        <span className="ml-1 text-xs text-orange-400">
-                          · recrute {room.targetPlayers - room.players}
-                        </span>
-                      )}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {room.spectators}
-                  </TableCell>
-                  <TableCell>
-                    <Badge
-                      className={`${phaseStyles[room.phase] ?? phaseStyles.waiting} border-0 shadow-none`}
-                    >
-                      {phaseLabels[room.phase] ?? room.phase}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">
-                    {room.createdAt
-                      ? formatRelativeTime(new Date(room.createdAt))
-                      : "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <List
+          label="Tables ouvertes"
+          rows={rooms}
+          rowKey={(room) => room.roomId}
+          rowClass="h-[66px]"
+          columns={[
+            {
+              title: "Jeu",
+              className: "w-[23%]",
+              cell: (room) => (
+                <span className="flex items-center gap-2.5 font-bold">
+                  <GameIcon game={room.gameId} />
+                  {tableName(room)}
+                </span>
+              ),
+            },
+            { title: "Joueurs", className: "font-semibold tabular-nums", cell: seats },
+            { title: "Spectateurs", className: "font-semibold tabular-nums", cell: (room) => room.spectators },
+            {
+              title: "État",
+              cell: (room) => {
+                const { label, tone } = tableState(room);
+                return <Pill tone={tone}>{label}</Pill>;
+              },
+            },
+            { title: "Ouverte", className: "text-[#6b6380]", cell: openedText },
+            {
+              title: "",
+              className: "w-32 text-right",
+              cell: (room) => {
+                const href = watchHref(room);
+                return (
+                  href && (
+                    <Link href={href} className={cn(BUTTON_MAUVE, SMALL)} aria-label={`Regarder la table de ${tableName(room)}`}>
+                      Regarder
+                    </Link>
+                  )
+                );
+              },
+            },
+          ]}
+          block={(room) => {
+            const { label, tone } = tableState(room);
+            return (
+              <Link href={watchHref(room) ?? "/games"} className={cn("flex min-h-[66px] items-center gap-3 rounded-lg py-2", FOCUS)}>
+                <GameIcon game={room.gameId} />
+                <NameLines name={`${tableName(room)}, ${seats(room)}`}>
+                  {room.spectators > 0 && `${plural(room.spectators, "spectateur")}, `}
+                  {openedText(room)}
+                </NameLines>
+                <Pill tone={tone}>{label}</Pill>
+              </Link>
+            );
+          }}
+        />
       )}
-    </div>
+
+      <h2 className={cn(heading, "lg:mt-[22px]")}>
+        <span className="lg:hidden">{people.length > 0 ? `${plural(people.length, "personne")} parle${people.length > 1 ? "nt" : ""}` : "Qui parle"}</span>
+        <span className="max-lg:hidden">Qui parle</span>
+      </h2>
+      {!voice.ok ? (
+        <EmptyBlock icon="live" color="#e23a2b" title="La voix ne répond pas">
+          Les parties continuent, mais les joueurs ne s’entendent pas. Relance-la, puis actualise.
+        </EmptyBlock>
+      ) : people.length === 0 ? (
+        <EmptyBlock icon="users" title="Personne ne parle">
+          Ceux qui ouvrent la voix à une table arrivent ici.
+        </EmptyBlock>
+      ) : (
+        <List
+          label="Qui parle"
+          rows={people}
+          rowKey={(person) => `${person.channel.name} ${person.identity}`}
+          rowClass="h-[54px]"
+          columns={[
+            { title: "Personne", className: "w-1/3", cell: (person) => face(person) },
+            { title: "Table", className: "w-1/3 font-medium", cell: spoken },
+            { title: "Compte", cell: account },
+          ]}
+          block={(person) => (
+            <span className="flex min-h-[66px] items-center justify-between gap-3 py-2">
+              {face(person, person.room ? `Table de ${tableName(person.room)}` : spoken(person))}
+              {account(person)}
+            </span>
+          )}
+        />
+      )}
+    </>
   );
 }

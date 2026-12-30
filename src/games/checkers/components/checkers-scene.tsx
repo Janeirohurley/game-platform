@@ -1759,6 +1759,8 @@ function Dust() {
   );
 }
 
+export const CAMERA_TARGET = [0, 0.3, -1] as const;
+
 /**
  * La camera recule et regarde vers le fond de la piece : le damier occupe le
  * premier plan, le salon remplit le reste du cadre. Sans regard explicite,
@@ -1769,7 +1771,7 @@ function CameraFocus() {
 
   useLayoutEffect(() => {
     // x = 0 : la caméra regarde droit vers le centre, le damier n'est plus de biais.
-    camera.lookAt(0, 0.3, -1);
+    camera.lookAt(...CAMERA_TARGET);
     camera.updateProjectionMatrix();
   }, [camera]);
 

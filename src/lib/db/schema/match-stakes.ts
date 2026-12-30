@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -29,12 +30,22 @@ export const matchStakes = pgTable(
     gameId: text("game_id").notNull(),
     currency: text("currency").notNull(),
     stakeMinor: bigint("stake_minor", { mode: "number" }).notNull(),
+    /** Percentages of the pot for the first, the second… (see lib/games/stake). */
+    split: integer("split").array().notNull().default([100]),
     rakeBps: integer("rake_bps").notNull().default(0),
     status: text("status").notNull().default("open"),
     winnerUserId: text("winner_user_id"),
     potMinor: bigint("pot_minor", { mode: "number" }).notNull().default(0),
     startedAt: timestamp("started_at"),
     settledAt: timestamp("settled_at"),
+    /**
+     * Seconds to come back after a lost connection, frozen when the table
+     * opens. Set on the matches paid seat by seat (lib/wallet/paid-matches),
+     * null on the token stakes taken all at once.
+     */
+    returnSeconds: integer("return_seconds"),
+    /** Why the last payout failed; cleared once it goes through. */
+    payoutError: text("payout_error"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     updatedAt: timestamp("updated_at")
       .defaultNow()
@@ -68,6 +79,8 @@ export const matchStakeHolds = pgTable(
       onDelete: "set null",
     }),
     status: text("status").notNull().default("held"),
+    /** This paid seat's own number: leaving and coming back makes another. */
+    seatId: text("seat_id"),
   },
   (table) => [
     primaryKey({ columns: [table.matchStakeId, table.userId] }),
@@ -77,6 +90,17 @@ export const matchStakeHolds = pgTable(
     check("match_stake_holds_status_valid", sql`${table.status} in (${sql.raw(MATCH_STAKE_HOLD_STATUS_SQL)})`),
   ],
 );
+
+/**
+ * Results of paid matches the site has not settled yet. The game server
+ * writes one BEFORE sending it, sends it again until it is settled, then
+ * deletes it.
+ */
+export const matchResultsWaiting = pgTable("match_results_waiting", {
+  roomId: text("room_id").primaryKey(),
+  report: jsonb("report").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
 
 export const matchStakesRelations = relations(matchStakes, ({ many }) => ({
   holds: many(matchStakeHolds),
