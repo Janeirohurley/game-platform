@@ -1,7 +1,8 @@
 /*
  * Console Tetris — reproduction du design de react-tetris (chvin, Apache-2.0).
- * Toutes les cotes sont en pixels sur une console de 640 x 960 : c'est
- * `ConsoleFit` qui la met à l'échelle de l'écran avec `transform: scale`.
+ * En ordinateur, toutes les cotes sont en pixels sur une console de 640 x 960,
+ * mise à l'échelle par `fitConsole`. Au téléphone et en tablette, la console
+ * remplit la largeur, et l'écran vert prend toute la place qui reste.
  * Les couleurs sont volontairement FIXES (pas de thème clair/sombre) : la
  * console est un objet physique qui doit rester identique sur n'importe
  * quelle page.
@@ -9,73 +10,26 @@
 
 .app,
 .app * {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
   user-select: none;
   -webkit-user-select: none;
 }
-
 .app {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 640px;
-  padding-top: 42px;
-  border-radius: 20px;
-  background: #efcc19;
-  box-shadow:
-    0 0 10px #fff inset,
-    0 24px 60px rgba(0, 0, 0, 0.35);
+  /* Le côté d'une case, l'espace compris ; l'espace ; le bord. */
+  --c: 22px;
+  --g: 2px;
+  --b: 2px;
   color: #000;
   font: 20px/1 "Helvetica Neue", Helvetica, Arial, sans-serif;
-  transform-origin: top left;
-}
-
-.rect {
-  position: relative;
-  width: 480px;
-  margin: 0 auto;
-  padding: 45px 0 35px;
-  border: solid #000;
-  border-width: 0 10px 10px;
-}
-
-/* Petit recul de la console quand on fait tomber une pièce. */
-.rect.drop {
-  transform: translateY(5px);
-}
-
-.screen {
-  position: relative;
-  width: 390px;
-  height: 478px;
-  margin: 0 auto;
-  border: solid 5px;
-  border-color: #987f0f #fae36c #fae36c #987f0f;
-}
-
-.panel {
-  width: 380px;
-  height: 468px;
-  margin: 0 auto;
-  padding: 8px;
-  border: 2px solid #494536;
-  background: #9ead86;
 }
 
 /* ---------- Décor du cadre ---------- */
 
 .title {
   position: absolute;
-  top: -12px;
   left: 0;
   width: 100%;
-  font-size: 30px;
-  font-weight: normal;
   text-align: center;
 }
-
 .topBorder {
   position: absolute;
   top: 0;
@@ -86,43 +40,30 @@
   height: 10px;
   overflow: hidden;
 }
-
 .topBorderGroup {
   display: flex;
   gap: 10px;
 }
-
 .topBorderGroup > span {
   display: block;
   width: 10px;
   height: 10px;
   background: #000;
 }
-
+.topBorderGroup > span:first-child {
+  width: 40px;
+}
 .topBorderGroupRight {
   flex-direction: row-reverse;
 }
-
-.decoView {
-  position: absolute;
-  top: 20px;
-  right: -70px;
-  width: 44px;
+.screen {
+  position: relative;
+  border: solid 5px;
+  border-color: #987f0f #fae36c #fae36c #987f0f;
 }
-
-.decoViewLeft {
-  right: auto;
-  left: -70px;
-}
-
-.decoRow {
-  display: flex;
-  height: 22px;
-}
-
-.decoGap {
-  width: 22px;
-  height: 22px;
+.panel {
+  border: 2px solid #494536;
+  background: #9ead86;
 }
 
 /* ---------- Cases LCD (matrice, décor, aperçu) ---------- */
@@ -130,29 +71,25 @@
 .cell {
   display: block;
   flex: none;
-  width: 20px;
-  height: 20px;
-  margin: 0 2px 2px 0;
-  padding: 2px;
-  border: 2px solid #879372;
+  width: calc(var(--c) - var(--g));
+  height: calc(var(--c) - var(--g));
+  margin: 0 var(--g) var(--g) 0;
+  padding: var(--b);
+  border: var(--b) solid #879372;
 }
-
 .cell::after {
   content: "";
   display: block;
-  width: 12px;
-  height: 12px;
+  width: 100%;
+  height: 100%;
   background: #879372;
 }
-
 .cell.on {
   border-color: #000;
 }
-
 .cell.on::after {
   background: #000;
 }
-
 /*
  * Fantôme : la case n'est pas encore posée. On garde le contour allumé mais
  * l'intérieur éteint — la position d'atterrissage se lit sans remplir l'écran.
@@ -160,7 +97,6 @@
 .cell.ghost {
   border-color: #4a5138;
 }
-
 .cell.ghost::after {
   background: #b7c2a2;
 }
@@ -169,19 +105,40 @@
 
 .matrixWrap {
   position: relative;
-  width: 228px;
 }
-
 .matrix {
-  display: grid;
-  grid-template-columns: repeat(10, 22px);
-  width: 228px;
-  padding: 3px 1px 1px 3px;
+  width: calc(10 * var(--c) + 10px - var(--g));
+  padding: 3px calc(3px - var(--g)) calc(3px - var(--g)) 3px;
   border: 2px solid #000;
 }
-
 .row {
-  display: contents;
+  display: flex;
+}
+
+/* Les lignes pleines clignotent trois fois avant de disparaître. */
+.pleine .cell.on {
+  border-color: #59633f;
+  animation: ligneBord 0.09s steps(1) 3;
+}
+.pleine .cell.on::after {
+  background: #f2f9df;
+  animation: ligneFond 0.09s steps(1) 3;
+}
+@keyframes ligneBord {
+  0% {
+    border-color: #59633f;
+  }
+  50% {
+    border-color: #000;
+  }
+}
+@keyframes ligneFond {
+  0% {
+    background: #f2f9df;
+  }
+  50% {
+    background: #000;
+  }
 }
 
 /* Fin de partie : les lignes se remplissent du bas vers le haut. */
@@ -189,49 +146,35 @@
   animation: lcdBorder 0.15s forwards;
   animation-delay: var(--delay, 0ms);
 }
-
 .over .cell::after {
   animation: lcdFill 0.15s forwards;
   animation-delay: var(--delay, 0ms);
 }
-
 @keyframes lcdBorder {
   to {
     border-color: #000;
   }
 }
-
 @keyframes lcdFill {
   to {
     background: #000;
   }
 }
-
 .gameOver {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 14px;
-  background: rgba(158, 173, 134, 0.88);
+  background: #9ead86e0;
   text-align: center;
-  letter-spacing: 4px;
-  text-shadow: 1px 1px 1px rgba(255, 255, 255, 0.35);
-  animation: fadeIn 0.3s 1.2s both;
+  letter-spacing: 3px;
+  animation: fadeIn 0.3s 0.9s both;
 }
-
 .gameOver strong {
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1.3;
 }
-
-.gameOver span {
-  font-size: 16px;
-  letter-spacing: 2px;
-}
-
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -243,66 +186,28 @@
 
 /* ---------- Panneau d'état ---------- */
 
-.state {
-  position: absolute;
-  top: 0;
-  right: 15px;
-  width: 108px;
-}
-
 .stateLabel {
-  height: 57px;
-  padding: 10px 0 0;
-  line-height: 47px;
   white-space: nowrap;
 }
-
 .stateValue {
   display: flex;
   justify-content: flex-end;
   height: 24px;
 }
-
 .nextGrid {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
 }
-
 .nextRow {
   display: flex;
-  width: 88px;
-  height: 22px;
 }
-
-.bottom {
-  position: absolute;
-  top: 426px;
-  left: 0;
-  width: 114px;
-  height: 24px;
-}
-
-.musicIcon {
-  position: absolute;
-  top: 2px;
-  left: -12px;
-}
-
-.pauseIcon {
-  position: absolute;
-  top: 3px;
-  left: 18px;
-}
-
 .lcdGhost {
   opacity: 0.12;
 }
-
 .blink {
   animation: blink 0.5s steps(1) infinite;
 }
-
 @keyframes blink {
   0% {
     opacity: 1;
@@ -312,20 +217,7 @@
   }
 }
 
-.clock {
-  position: absolute;
-  right: 0;
-  top: 0;
-}
-
-/* ---------- Clavier ---------- */
-
-.keyboard {
-  position: relative;
-  width: 580px;
-  height: 330px;
-  margin: 20px auto 0;
-}
+/* ---------- Boutons ---------- */
 
 .button {
   position: absolute;
@@ -333,104 +225,61 @@
   line-height: 1.6;
   text-align: center;
   white-space: nowrap;
+  cursor: pointer;
+  touch-action: none;
 }
-
 .circle {
   position: relative;
   display: block;
   padding: 0;
   border: 1px solid #000;
   border-radius: 50%;
-  box-shadow: 0 3px 3px rgba(0, 0, 0, 0.2);
-  cursor: pointer;
+  box-shadow: 0 3px 3px #0003;
+  cursor: inherit;
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
-
 .circle::before,
 .circle::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  box-shadow: 0 5px 10px rgba(255, 255, 255, 0.8) inset;
+  box-shadow: 0 5px 10px #fffc inset;
 }
-
 .circle::after {
-  box-shadow: 0 -5px 10px rgba(0, 0, 0, 0.8) inset;
+  box-shadow: 0 -5px 10px #000c inset;
 }
-
 .circle.active::before {
-  box-shadow: 0 -3px 6px rgba(255, 255, 255, 0.6) inset;
+  box-shadow: 0 -3px 6px #fff9 inset;
 }
-
 .circle.active::after {
-  box-shadow: 0 5px 5px rgba(0, 0, 0, 0.6) inset;
+  box-shadow: 0 5px 5px #0009 inset;
 }
-
 .circle:focus-visible {
   outline: 3px solid #000;
   outline-offset: 3px;
 }
-
 .blue {
-  background: linear-gradient(to bottom, #6e77ef, #4652f3);
+  background: linear-gradient(#6e77ef, #4652f3);
 }
-
 .green {
-  background: linear-gradient(to bottom, #4bc441, #0ec400);
+  background: linear-gradient(#4bc441, #0ec400);
 }
-
 .red {
-  background: linear-gradient(to bottom, #dc3333, #de0000);
+  background: linear-gradient(#dc3333, #de0000);
 }
-
-.s0 .circle {
-  width: 160px;
-  height: 160px;
-}
-
-.s1 .circle {
-  width: 100px;
-  height: 100px;
-}
-
-.s2 {
-  font-size: 16px;
-}
-
-.s2 .circle {
-  width: 52px;
-  height: 52px;
-  box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.2);
-}
-
-.s2 .circle::before {
-  box-shadow: 0 3px 6px rgba(255, 255, 255, 0.8) inset;
-}
-
-.s2 .circle::after {
-  box-shadow: 0 -3px 6px rgba(0, 0, 0, 0.8) inset;
-}
-
-.s2 .circle.active::before {
-  box-shadow: 0 -1px 2px rgba(255, 255, 255, 0.6) inset;
-}
-
-.s2 .circle.active::after {
-  box-shadow: 0 3px 3px rgba(0, 0, 0, 0.7) inset;
-}
-
 .arrow {
   position: absolute;
   top: 50%;
   left: 50%;
   z-index: 1;
-  margin: -16px 0 0 -8px;
-  fill: #111;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  color: #fff;
   pointer-events: none;
 }
-
 .label {
   position: absolute;
   top: 100%;
@@ -438,25 +287,469 @@
   transform: translateX(-50%);
 }
 
-/* Le libellé « Tourner » est à droite du bouton, comme sur la console d'origine. */
-.labelSide {
-  top: 5px;
-  left: 102px;
-  transform: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
+  .pleine .cell.on,
+  .pleine .cell.on::after,
   .over .cell,
-  .over .cell::after {
-    animation: none;
-  }
-
-  .gameOver {
-    animation: none;
-  }
-
+  .over .cell::after,
+  .gameOver,
   .blink {
     animation: none;
-    opacity: 1;
+  }
+}
+
+/* ---------- Téléphone et tablette ----------
+   Le pouce gauche bouge, le pouce droit tourne. */
+
+@media (max-width: 1023px), (max-height: 520px) {
+  .app {
+    /* Les flèches ; « Tourner » ; « Lâcher » */
+    --k: 78px;
+    --kt: 106px;
+    --kd: 76px;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    min-height: 0;
+  }
+  /* Des cases éteintes plus pâles : plus grandes, elles gêneraient la lecture */
+  .cell {
+    border-color: #93a27c;
+  }
+  .cell::after {
+    background: #93a27c;
+  }
+  .cell.ghost::after {
+    background: #c3cfac;
+  }
+  .decoView,
+  .clock,
+  .petite {
+    display: none;
+  }
+  .rect {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+    padding: 24px 6px 0;
+  }
+  .title {
+    top: 6px;
+    font-size: 16px;
+    letter-spacing: 7px;
+    text-indent: 7px;
+  }
+  .topBorder {
+    top: 10px;
+    left: 18px;
+    width: calc(100% - 36px);
+    height: 6px;
+  }
+  .topBorderGroup {
+    gap: 6px;
+  }
+  .topBorderGroup > span {
+    width: 6px;
+    height: 6px;
+  }
+  .topBorderGroup > span:first-child {
+    width: 26px;
+  }
+  .screen {
+    border-width: 4px;
+  }
+  .panel {
+    display: flex;
+    gap: 8px;
+    padding: 4px 5px;
+  }
+  .state {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: space-between;
+    width: var(--cote);
+    padding: 2px 0;
+  }
+  .stateLabel {
+    margin-bottom: 3px;
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .stateValue svg {
+    width: calc(var(--cote) / 6);
+    height: calc(var(--cote) / 3.5);
+  }
+  .basLcd {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 20px;
+  }
+  .nextGrid {
+    --c: calc(var(--cote) / 4);
+    align-items: flex-start;
+  }
+
+  .keyboard {
+    display: flex;
+    flex: none;
+    align-items: flex-end;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 14px 16px;
+  }
+  .keyboard.eteint {
+    display: none;
+  }
+  .mainBouger {
+    position: relative;
+    width: calc(2 * var(--k) + 12px);
+    height: calc(1.86 * var(--k) + 8px);
+  }
+  .mainAgir {
+    position: relative;
+    width: calc(var(--kt) + var(--kd) - 4px);
+    height: calc(1.86 * var(--k) + 8px);
+  }
+  .circle {
+    width: var(--k);
+    height: var(--k);
+  }
+  /* La zone qui se touche dépasse un peu le rond */
+  .button::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  .kLeft {
+    top: 0;
+    left: 0;
+  }
+  .kRight {
+    top: 0;
+    right: 0;
+  }
+  .kDown {
+    bottom: 0;
+    left: calc(50% - var(--k) / 2);
+  }
+  /* « Lâcher » ne se rattrape pas : il est loin des flèches */
+  .kDrop {
+    bottom: 0;
+    left: 0;
+  }
+  .kDrop .circle {
+    width: var(--kd);
+    height: var(--kd);
+  }
+  .kRotate {
+    top: 0;
+    right: 0;
+  }
+  .kRotate .circle {
+    width: var(--kt);
+    height: var(--kt);
+  }
+  /* Le mot est dans le bouton, sous le dessin */
+  .kRotate .arrow {
+    margin-top: -31px;
+  }
+  .kDrop .arrow {
+    width: 36px;
+    height: 36px;
+    margin: -28px 0 0 -18px;
+  }
+  .label {
+    display: none;
+  }
+  .kRotate .label,
+  .kDrop .label {
+    top: auto;
+    bottom: 21%;
+    z-index: 1;
+    display: block;
+    color: #fff;
+    font: 400 18px/1 var(--font-lilita), sans-serif;
+    pointer-events: none;
+  }
+  .kDrop .label {
+    bottom: 19%;
+    font-size: 15px;
+  }
+  .gaucher .keyboard {
+    flex-direction: row-reverse;
+  }
+  .gaucher .kDrop {
+    right: 0;
+    left: auto;
+  }
+  .gaucher .kRotate {
+    right: auto;
+    left: 0;
+  }
+}
+@media (max-width: 389px) {
+  .app {
+    --k: 70px;
+    --kt: 96px;
+    --kd: 68px;
+  }
+}
+@media (max-width: 1023px) and (max-height: 700px) {
+  .app {
+    --k: 62px;
+    --kt: 86px;
+    --kd: 64px;
+  }
+  .rect {
+    padding-top: 20px;
+  }
+  .title {
+    top: 4px;
+    font-size: 14px;
+  }
+  .topBorder {
+    top: 8px;
+  }
+  .keyboard {
+    padding: 7px 10px 10px;
+  }
+  .kRotate .label {
+    font-size: 16px;
+  }
+  .kDrop .label {
+    font-size: 13.5px;
+  }
+  .kDrop .arrow {
+    width: 30px;
+    height: 30px;
+    margin: -24px 0 0 -15px;
+  }
+  .kRotate .arrow {
+    width: 36px;
+    height: 36px;
+    margin: -26px 0 0 -18px;
+  }
+}
+@media (max-width: 359px) {
+  .app {
+    --k: 58px;
+    --kt: 80px;
+    --kd: 60px;
+  }
+  .stateLabel {
+    font-size: 13.5px;
+  }
+}
+
+/* Téléphone couché : l'écran au milieu, un pouce de chaque côté */
+@media (orientation: landscape) and (max-height: 520px) {
+  .app {
+    --k: 74px;
+    --kt: 100px;
+    --kd: 72px;
+    height: 100%;
+  }
+  .rect {
+    padding: 0;
+  }
+  .title,
+  .topBorder {
+    display: none;
+  }
+  .keyboard {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    padding: 0 22px 16px;
+    pointer-events: none;
+  }
+  .button {
+    pointer-events: auto;
+  }
+}
+
+/* ---------- Ordinateur : la console entière ---------- */
+
+@media (min-width: 1024px) and (min-height: 521px) {
+  .app {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    width: 640px;
+    height: 960px;
+    margin: -480px 0 0 -320px;
+    padding-top: 42px;
+    border-radius: 20px;
+    background: #efcc19;
+    box-shadow:
+      0 0 10px #fff inset,
+      0 24px 60px #00000059;
+    transform: scale(var(--e, 0.9));
+  }
+  .rect {
+    position: relative;
+    width: 480px;
+    height: 566px;
+    margin: 0 auto;
+    padding: 45px 0 35px;
+    border: solid #000;
+    border-width: 0 10px 10px;
+  }
+  /* Petit recul de la console quand on fait tomber une pièce. */
+  .drop .rect {
+    transform: translateY(5px);
+  }
+  .title {
+    top: -12px;
+    font-size: 30px;
+    letter-spacing: 9px;
+    text-indent: 9px;
+  }
+  .screen {
+    width: 390px;
+    height: 478px;
+    margin: 0 auto;
+  }
+  .panel {
+    width: 380px;
+    height: 468px;
+    padding: 8px;
+  }
+  .decoView {
+    position: absolute;
+    top: 20px;
+    right: -70px;
+    width: 44px;
+  }
+  .decoViewLeft {
+    right: auto;
+    left: -70px;
+  }
+  .decoRow {
+    display: flex;
+    height: 22px;
+  }
+  .decoGap {
+    width: 22px;
+    height: 22px;
+  }
+  .state {
+    position: absolute;
+    top: 0;
+    right: 15px;
+    width: 108px;
+  }
+  .stateLabel {
+    height: 57px;
+    padding: 10px 0 0;
+    line-height: 47px;
+  }
+  /* Il est dans la carte, à gauche de la console. */
+  .recordLcd {
+    display: none;
+  }
+  .basLcd {
+    position: absolute;
+    top: 426px;
+    left: 0;
+    width: 114px;
+    height: 24px;
+  }
+  .musicIcon {
+    position: absolute;
+    top: 2px;
+    left: -12px;
+  }
+  .pauseIcon {
+    position: absolute;
+    top: 3px;
+    left: 18px;
+  }
+  .clock {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+
+  .keyboard {
+    position: relative;
+    width: 580px;
+    height: 330px;
+    margin: 20px auto 0;
+  }
+  .keyboard.eteint {
+    opacity: 0.45;
+  }
+  .eteint .button {
+    cursor: default;
+  }
+  .circle {
+    width: 100px;
+    height: 100px;
+  }
+  .kRotate {
+    top: 0;
+    left: 374px;
+  }
+  .kDown {
+    top: 180px;
+    left: 374px;
+  }
+  .kLeft {
+    top: 90px;
+    left: 284px;
+  }
+  .kRight {
+    top: 90px;
+    left: 464px;
+  }
+  .kDrop {
+    top: 100px;
+    left: 52px;
+  }
+  .kDrop .circle {
+    width: 160px;
+    height: 160px;
+  }
+  .kDrop .arrow {
+    width: 64px;
+    height: 64px;
+    margin: -32px 0 0 -32px;
+  }
+  /* « Tourner » est à droite du bouton, comme sur la console d'origine. */
+  .kRotate .label {
+    top: 5px;
+    left: 102px;
+    transform: none;
+  }
+  .petite {
+    font-size: 16px;
+  }
+  .petite .circle {
+    width: 52px;
+    height: 52px;
+    box-shadow: 1px 1px 1px #0003;
+  }
+  .kPause {
+    top: 0;
+    left: 16px;
+  }
+  .kMusic {
+    top: 0;
+    left: 106px;
+  }
+  .kReset {
+    top: 0;
+    left: 196px;
   }
 }

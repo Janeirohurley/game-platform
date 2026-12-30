@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { useDocumentVisible } from "@/hooks/use-document-visible";
 import { useLocalLaunch } from "@/lib/games/launch";
@@ -87,8 +87,6 @@ interface TetrisBoot {
   started: boolean;
   paused: boolean;
   game: TetrisState;
-  /** Vrai si l'on reprend une partie en cours : la 1re chute est ralentie. */
-  canResume: boolean;
 }
 
 /**
@@ -107,7 +105,6 @@ function bootTetris(launch: Launch | null): TetrisBoot {
       started: true,
       paused: false,
       game: createLocalGame(config),
-      canResume: false,
     };
   }
 
@@ -122,7 +119,6 @@ function bootTetris(launch: Launch | null): TetrisBoot {
       started: true,
       paused: saved.paused,
       game: saved.game,
-      canResume: !saved.paused,
     };
   }
 
@@ -131,7 +127,6 @@ function bootTetris(launch: Launch | null): TetrisBoot {
     started: false,
     paused: false,
     game: createLocalGame(config),
-    canResume: false,
   };
 }
 
@@ -159,8 +154,6 @@ export function useTetrisLoop() {
   // Change à chaque largage volontaire pour redémarrer la gravité à zéro,
   // comme l'original (voir `send` ci-dessous).
   const [gravityEpoch, setGravityEpoch] = useState(0);
-  // Consommé par la première chute après une reprise (voir l'effet de gravité).
-  const resumeBoost = useRef(boot.canResume);
   const visible = useDocumentVisible();
 
   const restart = useCallback(() => {
@@ -185,13 +178,7 @@ export function useTetrisLoop() {
 
   useEffect(() => {
     if (!started || status !== "playing" || paused || !visible) return;
-    const base = FALL_DELAYS_MS[level - 1];
-    // Reprise après rafraîchissement : la première chute met deux fois plus de
-    // temps, comme l'original (`states.auto(speedRun / 2)`), le temps de se
-    // réorienter. Le drapeau n'est consommé qu'ici, quand la chute démarre.
-    const delay = resumeBoost.current ? base / 2 : base;
-    resumeBoost.current = false;
-    const id = window.setInterval(() => send("tick"), delay);
+    const id = window.setInterval(() => send("tick"), FALL_DELAYS_MS[level - 1]);
     return () => window.clearInterval(id);
   }, [started, level, status, paused, visible, gravityEpoch, send]);
 

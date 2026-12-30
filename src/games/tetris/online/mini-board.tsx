@@ -2,10 +2,9 @@
 
 import { useEffect, useRef } from "react";
 
-import { cn } from "cn";
-
 import { BOARD_HEIGHT, BOARD_WIDTH, getCells } from "../engine";
 import { boardFromString } from "./tetris-view";
+import styles from "../components/tetris.module.css";
 import type { TetrisPlayerView } from "./types";
 
 const CELL = 6;
@@ -25,7 +24,7 @@ export function MiniBoard({ player, dimmed = false }: MiniBoardProps) {
     if (!context) return;
 
     context.clearRect(0, 0, BOARD_WIDTH * CELL, BOARD_HEIGHT * CELL);
-    context.fillStyle = "rgba(255,255,255,0.88)";
+    context.fillStyle = "#ffffffe0";
     const board = boardFromString(player.board);
     board.forEach((row, y) =>
       row.forEach((cell, x) => {
@@ -34,7 +33,7 @@ export function MiniBoard({ player, dimmed = false }: MiniBoardProps) {
     );
 
     if (player.pieceType && player.status === "playing") {
-      context.fillStyle = "rgb(125,211,252)";
+      context.fillStyle = "#7dd3fc";
       for (const [x, y] of getCells({
         type: player.pieceType as "I",
         rotation: player.pieceRotation,
@@ -62,10 +61,8 @@ export function MiniBoard({ player, dimmed = false }: MiniBoardProps) {
       height={BOARD_HEIGHT * CELL}
       role="img"
       aria-label={`Plateau de ${player.name} : ${player.lines} lignes, score ${player.score}`}
-      className={cn(
-        "h-12 w-6 rounded-[3px] bg-[#14102b] lg:h-[60px] lg:w-[30px]",
-        dimmed && "opacity-35",
-      )}
+      data-fini={dimmed || undefined}
+      className={styles.mini}
     />
   );
 }

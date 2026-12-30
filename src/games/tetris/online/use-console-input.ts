@@ -132,10 +132,12 @@ export function useConsoleInput(
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", releaseAll);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", releaseAll);
       releaseAll();
       window.clearTimeout(recoilTimer.current);
     };

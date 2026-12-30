@@ -38,6 +38,8 @@ export function FrameCard({
     // Not the first button: the end of a match can come while the player is
     // still hitting Space.
     element?.focus();
+    // On a low screen `showModal` has scrolled to the first button.
+    element?.scrollTo(0, 0);
     return () => element?.close();
   }, []);
 

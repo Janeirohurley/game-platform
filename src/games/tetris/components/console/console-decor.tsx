@@ -66,21 +66,21 @@ export function ConsoleDecor() {
     <div aria-hidden="true">
       <div className={styles.topBorder}>
         <div className={styles.topBorderGroup}>
-          <span style={{ width: 40 }} />
+          <span />
           <span />
           <span />
           <span />
           <span />
         </div>
         <div className={`${styles.topBorderGroup} ${styles.topBorderGroupRight}`}>
-          <span style={{ width: 40 }} />
+          <span />
           <span />
           <span />
           <span />
           <span />
         </div>
       </div>
-      <h1 className={styles.title}>T E T R I S</h1>
+      <p className={styles.title}>TETRIS</p>
       <DecorView view={RIGHT_VIEW} />
       <DecorView view={LEFT_VIEW} left />
     </div>

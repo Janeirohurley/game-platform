@@ -9,21 +9,26 @@ import {
   type PieceType,
   type TetrisState,
 } from "../../engine";
+import type { ClearedLines } from "../../cleared-lines";
 import styles from "./tetris-console.module.css";
 
 /** 0 = case éteinte, 1 = case allumée, 2 = « fantôme » (ombre de la pièce). */
 type LcdCell = 0 | 1 | 2;
 
-/** Plateau + pièce courante + fantôme, aplatis en cases éteintes / allumées / fantôme. */
-function buildMatrix(game: TetrisState): LcdCell[][] {
-  const matrix: LcdCell[][] = game.board.map((row) =>
+/**
+ * Plateau + pièce courante + fantôme, aplatis en cases éteintes / allumées /
+ * fantôme. Pendant l'éclat, le plateau est celui d'avant le retrait des
+ * lignes : pas d'ombre, elle serait fausse.
+ */
+function buildMatrix(game: TetrisState, flash: ClearedLines | null): LcdCell[][] {
+  const matrix: LcdCell[][] = (flash ?? game).board.map((row) =>
     row.map((cell) => (cell !== 0 ? 1 : 0)),
   );
 
   const pieceCells = getCells(game.current);
   // Le fantôme n'apparaît que si la pièce touche déjà le plateau : au tout
   // début (ou pour un spectateur avant le départ) elle est encore hors-champ.
-  if (pieceCells.some(([, y]) => y >= 0)) {
+  if (!flash && pieceCells.some(([, y]) => y >= 0)) {
     const distance = dropDistance(game.board, game.current);
     if (distance > 0) {
       const shadow = getCells({ ...game.current, y: game.current.y + distance });
@@ -41,10 +46,17 @@ function buildMatrix(game: TetrisState): LcdCell[][] {
   return matrix;
 }
 
-export function LcdMatrix({ game }: { game: TetrisState }) {
+export function LcdMatrix({
+  game,
+  flash,
+}: {
+  game: TetrisState;
+  /** Les lignes pleines qui clignotent. */
+  flash: ClearedLines | null;
+}) {
   const over = game.status === "over";
   // En LCD toutes les pièces sont noires : la couleur n'existe pas sur cet écran.
-  const matrix = buildMatrix(game);
+  const matrix = buildMatrix(game, flash);
 
   return (
     <div className={styles.matrixWrap}>
@@ -56,7 +68,7 @@ export function LcdMatrix({ game }: { game: TetrisState }) {
         {matrix.map((row, y) => (
           <div
             key={y}
-            className={styles.row}
+            className={`${styles.row} ${flash?.rows.includes(y) ? styles.pleine : ""}`}
             // Le remplissage de fin de partie part du bas et remonte.
             style={{ "--delay": `${(BOARD_HEIGHT - 1 - y) * 40}ms` } as CSSProperties}
           >
@@ -79,7 +91,6 @@ export function LcdMatrix({ game }: { game: TetrisState }) {
             <br />
             TERMINÉE
           </strong>
-          <span>Appuie sur R</span>
         </div>
       )}
     </div>

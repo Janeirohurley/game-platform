@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronLeft, createLucideIcon, Crown, MicOff } from "lucide-react";
+import { ChevronLeft, createLucideIcon, Crown, MicOff, Settings2 } from "lucide-react";
 
 import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { cn } from "cn";
@@ -11,6 +11,8 @@ import {
   ActionButton,
   giveKeysBack,
   keepDoubleClicks,
+  PanelButton,
+  type FrameAction,
   type FramePlayer,
   type GameFrameProps,
 } from "./game-frame";
@@ -26,6 +28,31 @@ export const RulesIcon = createLucideIcon("question", [
 export const spoken = (message: FramePlayer["message"]) =>
   message &&
   `${message.name ?? ""} ${message.title}${/[!?]$/.test(message.title) ? "" : "."} ${message.text}`;
+
+/** On a phone the bar is short: what comes after `kept` goes in one menu. */
+export function foldActions(actions: FrameAction[], kept: number): FrameAction[] {
+  if (actions.length <= kept + 1) return actions;
+  return [
+    ...actions.slice(0, kept),
+    {
+      label: "Options",
+      icon: Settings2,
+      panel: (
+        <div className="grid gap-2">
+          {actions.slice(kept).map((action) => (
+            <div key={action.label} className="contents">
+              {action.panel ?? (
+                <PanelButton wide onClick={() => action.onClick?.()}>
+                  {action.label}
+                </PanelButton>
+              )}
+            </div>
+          ))}
+        </div>
+      ),
+    },
+  ];
+}
 
 /**
  * What draughts and Ludo have around their wooden board: the bar at the top,

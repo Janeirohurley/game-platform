@@ -1,15 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState, type ComponentProps } from "react";
+import { Settings2 } from "lucide-react";
 import type { Room } from "@colyseus/sdk";
 
-import { TurnMessage } from "@/components/game-frame/game-frame";
+import { PanelButton } from "@/components/game-frame/game-frame";
+import { useDesk } from "@/components/game-frame/use-desk";
+import { RulesIcon } from "@/components/game-frame/wooden-frame";
 import { OnlineFrame } from "@/components/realtime/match";
+import { useMatch } from "@/components/realtime/match/match-context";
+import { whole } from "@/lib/games/paid";
+import { cn } from "cn";
 
-import { ConsoleFit } from "../components/console/console-fit";
+import { HowToPlay } from "../components/cards";
 import { TetrisConsole } from "../components/console/tetris-console";
+import { useLeftHand } from "../components/screen";
+import { TetrisFrame } from "../components/tetris-frame";
+import styles from "../components/tetris.module.css";
 import { MiniBoard } from "./mini-board";
 import { ordinal, rankPlayers, viewToGame } from "./tetris-view";
+import type { TetrisPlayerView } from "./types";
 import { useConsoleInput } from "./use-console-input";
 import { useOnlineTetris } from "./use-online-tetris";
 
@@ -27,13 +37,10 @@ const PLAYER_COLORS = [
   "#8a93a8",
 ];
 
-/** `best` hors d'atteinte : la console n'affiche jamais « Max » en ligne. */
-const NO_RECORD = Number.MAX_SAFE_INTEGER;
-
 /**
  * Tetris en ligne : chacun joue SON plateau (même suite de pièces pour
  * tous), le dernier en vie gagne. La console du mode local affiche le
- * plateau du joueur ; ceux des adversaires sont dans leur étiquette.
+ * plateau du joueur ; ceux des adversaires sont à côté, en petit.
  *
  * Qui ne joue pas (spectateur, éliminé) touche un adversaire pour le suivre
  * en grand.
@@ -47,41 +54,50 @@ export function TetrisRoomView({
 }) {
   const { room: view, me, canPlay, send } = useOnlineTetris(room, viewerUserId);
   const { pressed, dropped, handleKey } = useConsoleInput(canPlay, send);
+  const { connection } = useMatch();
   const [followedId, setFollowedId] = useState<string | null>(null);
+  const [rules, setRules] = useState(false);
+  const desk = useDesk();
+  const { leftHanded, label, toggle } = useLeftHand();
 
   const ranking = rankPlayers(view.players);
   const alive = ranking.filter((player) => player.status === "playing");
+  const running = view.phase === "playing";
+  // Sans choix, on regarde le premier.
   const followed = canPlay
     ? me
     : (view.players.find(({ userId }) => userId === followedId) ??
-      me ??
-      ranking[0]);
+      (running || view.phase === "finished" ? ranking[0] : me));
   const nameOf = (userId: string, name: string) =>
     userId === viewerUserId ? "Toi" : name;
   const winner = ranking.find(({ userId }) => userId === view.winnerUserId);
-  const running = view.phase === "playing";
+  const out = me?.status === "over";
+  const watching =
+    followed && followed !== me ? `Tu regardes ${followed.name}. ` : "";
 
   return (
     <OnlineFrame
+      frame={TetrisFrame}
       playerDetails={(player, seat) => {
         const state = view.players.find(
           ({ userId }) => userId === player.userId,
         );
         const mine = player.userId === viewerUserId;
-        const out = state?.status === "over";
-        const place = out
+        const fallen = state?.status === "over";
+        const place = fallen
           ? state.place
           : ranking.findIndex(({ userId }) => userId === player.userId) + 1;
 
         return {
           color: PLAYER_COLORS[seat % PLAYER_COLORS.length],
+          near: mine,
           info:
-            state && view.phase !== "waiting" && view.phase !== "ready"
-              ? `${ordinal(place)} · ${state.score}`
+            state && (running || view.phase === "finished")
+              ? mine
+                ? `${ordinal(place)} sur ${view.players.length}`
+                : `${ordinal(place)} · ${whole(state.score)}`
               : undefined,
-          board: state && !(mine && canPlay) && (
-            <MiniBoard player={state} dimmed={out} />
-          ),
+          board: state && <MiniBoard player={state} dimmed={fallen} />,
           onFollow:
             running && !canPlay
               ? () => setFollowedId(player.userId)
@@ -89,6 +105,23 @@ export function TetrisRoomView({
           followed: running && !canPlay && followed?.userId === player.userId,
         };
       }}
+      actions={[
+        { label: "Comment jouer", icon: RulesIcon, onClick: () => setRules(true) },
+        ...(canPlay && !desk
+          ? [
+              {
+                label: "Réglages",
+                icon: Settings2,
+                panel: (
+                  <PanelButton wide onClick={toggle}>
+                    {label}
+                  </PanelButton>
+                ),
+              },
+            ]
+          : []),
+      ]}
+      card={rules && <HowToPlay online onClose={() => setRules(false)} />}
       end={
         view.phase === "finished"
           ? {
@@ -98,16 +131,17 @@ export function TetrisRoomView({
                   ? "Bien joué !"
                   : `${winner.name} gagne`,
               text: (
-                <ol className="flex max-h-[30dvh] flex-col gap-1.5 overflow-y-auto text-left text-[#14102b]">
+                <ol className={styles.classement}>
                   {ranking.map((player, index) => (
-                    <li key={player.userId} className="flex gap-3">
-                      <span className="w-8 shrink-0">
-                        {ordinal(player.place || index + 1)}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-semibold">
-                        {nameOf(player.userId, player.name)}
-                      </span>
-                      <span className="tabular-nums">{player.score}</span>
+                    <li
+                      key={player.userId}
+                      className={cn(
+                        player.userId === viewerUserId && styles.classementMoi,
+                      )}
+                    >
+                      <b>{ordinal(player.place || index + 1)}</b>
+                      <span>{nameOf(player.userId, player.name)}</span>
+                      {whole(player.score)}
                     </li>
                   ))}
                 </ol>
@@ -117,34 +151,54 @@ export function TetrisRoomView({
       }
       bottom={
         canPlay ? (
-          <TurnMessage hint="Flèches pour bouger et tourner, Espace pour lâcher.">
-            {alive.length > 1
-              ? `Encore ${alive.length} en jeu`
-              : "Tu es le dernier en jeu"}
-          </TurnMessage>
-        ) : me?.status === "over" ? (
-          <TurnMessage>
-            Éliminé, {ordinal(me.place)} place. Touche un joueur pour le
-            suivre.
-          </TurnMessage>
+          desk && (
+            <div className={styles.message}>
+              <p>
+                {alive.length > 1
+                  ? `Encore ${alive.length} en jeu`
+                  : "Tu es le dernier en jeu"}
+              </p>
+            </div>
+          )
         ) : (
-          <TurnMessage>
-            {followed ? `Tu suis ${followed.name}` : "Touche un joueur"}
-          </TurnMessage>
+          <div role="status" className={styles.message}>
+            <strong>
+              {out
+                ? desk
+                  ? "Éliminé."
+                  : `Tu finis ${ordinal(me.place)}`
+                : watching || "Touche un joueur"}
+            </strong>
+            <p>
+              {out && watching}
+              {alive.length > 1 && "Touche un autre joueur pour le suivre."}
+            </p>
+          </div>
         )
       }
     >
-      <ConsoleFit>
-        <TetrisConsole
-          game={viewToGame(followed)}
-          paused={false}
-          best={NO_RECORD}
-          soundOn={false}
-          pressed={pressed}
-          dropped={dropped}
-          onKey={handleKey}
-        />
-      </ConsoleFit>
+      <PlayerConsole
+        player={followed}
+        // Après une coupure, on ne compare pas avec ce qu'on voyait avant.
+        who={`${followed?.userId}:${connection.status}`}
+        pressed={pressed}
+        dropped={dropped}
+        onKey={handleKey}
+        disabled={!canPlay}
+        leftHanded={leftHanded}
+      />
     </OnlineFrame>
   );
+}
+
+/** La console compare chaque vue à la précédente : la même tant que rien n'arrive. */
+function PlayerConsole({
+  player,
+  ...rest
+}: { player: TetrisPlayerView | undefined } & Omit<
+  ComponentProps<typeof TetrisConsole>,
+  "game"
+>) {
+  const game = useMemo(() => viewToGame(player), [player]);
+  return <TetrisConsole game={game} {...rest} />;
 }
