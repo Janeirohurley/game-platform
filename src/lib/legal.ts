@@ -1,28 +1,25 @@
 /**
- * À MODIFIER avant la mise en ligne : tout ce qui change dans les deux textes.
+ * Tout ce qui change dans les deux textes.
  *
- * Les mots entre [crochets] sont des exemples à remplacer. Tant qu'il en reste,
- * ils sont surlignés en orange sur les pages. Efface aussi les crochets.
+ * Un mot entre [crochets] reste à remplir : il est surligné en orange sur les pages.
  */
 export const LEGAL = {
   /** Qui gère Game Arena. */
-  operator: "[Ton nom complet ou ta société]",
+  operator: "Janeiro Hurley",
   /** L'adresse postale. */
-  address: "[Rue, ville, pays]",
+  address: "Burundi",
   /** L'adresse mail où les joueurs t'écrivent. */
-  contact: "[contact@ton-site.com]",
+  contact: "ndabubahajanvier@gmail.com",
   /** Le pays dont la loi s'applique. */
-  country: "[Ton pays]",
+  country: "Burundi",
   /** La ville du tribunal, si un désaccord ne se règle pas entre vous. */
-  court: "[Ta ville]",
+  court: "Gitega",
 
   /** Les services extérieurs. Les noms viennent du code : vérifie-les. */
   providers: [
-    { role: "Envoi des mails", name: "[Resend]", country: "[Pays]" },
-    { role: "Voix et caméra", name: "[LiveKit]", country: "[Pays]" },
-    { role: "Serveur de jeu", name: "[Render]", country: "[Pays]" },
-    { role: "Site", name: "[Vercel]", country: "[Pays]" },
-    { role: "Base de données", name: "[Nom de l’hébergeur]", country: "[Pays]" },
+    { role: "Envoi des mails", name: "Gmail (Google)", country: "États-Unis" },
+    { role: "Voix et caméra", name: "LiveKit, sur notre serveur chez Hostinger", country: "Allemagne" },
+    { role: "Site, serveur de jeu et base de données", name: "Hostinger", country: "Allemagne" },
   ],
 
   /** Ce que deviennent les points quand un joueur supprime son compte. */
