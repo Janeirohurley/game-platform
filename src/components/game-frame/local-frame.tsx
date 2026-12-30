@@ -52,6 +52,8 @@ export function LocalFrame({
   pauseCard?: {
     content?: ReactNode;
     action?: { label: string; onClick: () => void };
+    /** The whole list of what can be done, under `content`. */
+    list?: boolean;
   };
   /** The size of the table. */
   seats?: number;
@@ -157,7 +159,7 @@ export function LocalFrame({
               ? "Ta partie est gardée : tu pourras la reprendre."
               : "La partie en cours sera perdue."}
           </FrameCard>
-        ) : paused && pauseCard ? (
+        ) : paused && pauseCard && !pauseCard.list ? (
           <FrameCard
             key="pause"
             className={CARD_SIZE}
@@ -188,6 +190,8 @@ export function LocalFrame({
           </FrameCard>
         ) : paused ? (
           <FrameCard
+            key="pause"
+            className={pauseCard && CARD_SIZE}
             title="Pause"
             onClose={stay}
             actions={
@@ -195,18 +199,20 @@ export function LocalFrame({
                 <CardButton main onClick={stay}>
                   Reprendre
                 </CardButton>
-                <CardButton onClick={() => ask("restart")}>
+                <CardButton tone={pauseCard && "mauve"} onClick={() => ask("restart")}>
                   Recommencer
                 </CardButton>
-                <CardButton onClick={() => ask("settings")}>
+                <CardButton tone={pauseCard && "mauve"} onClick={() => ask("settings")}>
                   Changer les réglages
                 </CardButton>
-                <CardButton onClick={() => ask("quit")}>
+                <CardButton tone={pauseCard && "link"} onClick={() => ask("quit")}>
                   Quitter la partie
                 </CardButton>
               </>
             }
-          />
+          >
+            {pauseCard?.content}
+          </FrameCard>
         ) : (
           card
         )}

@@ -122,7 +122,7 @@ test("you sit first even when you play second", () => {
   const { seats } = table(game("chess"), "solo", { options: { color: 1 } });
   expect(seats.map(({ index, name, detail }) => [index, name, detail])).toEqual([
     [1, "Toi", "Noirs"],
-    [0, "Ordinateur", "Blancs"],
+    [0, "Ordinateur", "Club"],
   ]);
 });
 

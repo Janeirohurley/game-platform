@@ -62,7 +62,7 @@ export interface GameOption {
   id: string;
   label: string;
   /** The label defaults to the value. */
-  values: readonly { value: ChoiceValue; label?: string }[];
+  values: readonly { value: ChoiceValue; label?: string; hint?: string }[];
   initial: ChoiceValue;
   note?: string;
 }
@@ -348,6 +348,16 @@ export const GAMES: readonly GameEntry[] = [
             ],
             initial: 0,
             note: "Les blancs commencent.",
+          },
+          {
+            id: "level",
+            label: "Niveau",
+            values: [
+              { value: "chill", label: "Tranquille", hint: "pour débuter" },
+              { value: "club", label: "Club", hint: "pour progresser" },
+              { value: "pro", label: "Pro", hint: "comme avant" },
+            ],
+            initial: "club",
           },
         ],
       },

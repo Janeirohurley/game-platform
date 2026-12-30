@@ -38,7 +38,13 @@ export function Choices({
 }: {
   label: string;
   note?: string;
-  values: readonly { value: ChoiceValue; label?: string; disabled?: boolean }[];
+  values: readonly {
+    value: ChoiceValue;
+    label?: string;
+    /** A few words under the answer. */
+    hint?: string;
+    disabled?: boolean;
+  }[];
   value: ChoiceValue;
   /** Shows the answer without letting it change. */
   disabled?: boolean;
@@ -72,7 +78,9 @@ export function Choices({
                 ? "not-has-checked:opacity-45"
                 : "cursor-pointer hover:border-[#a79fc9]",
               INK_FOCUS,
-              words && (tight ? "grow px-2 text-[14.5px] sm:px-3 sm:text-base" : "grow px-3"),
+              choice.hint &&
+                "h-[52px] min-w-0 flex-1 flex-col px-1 text-center text-[15px] leading-tight",
+              words && !choice.hint && (tight ? "grow px-2 text-[14.5px] sm:px-3 sm:text-base" : "grow px-3"),
             )}
           >
             <input
@@ -84,6 +92,11 @@ export function Choices({
               className="absolute inset-0 cursor-[inherit] opacity-0"
             />
             {choice.label ?? choice.value}
+            {choice.hint && (
+              <small className="text-[12.5px] whitespace-nowrap text-[#5f5778]">
+                {choice.hint}
+              </small>
+            )}
           </label>
         ))}
       </div>

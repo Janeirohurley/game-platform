@@ -1,0 +1,1008 @@
+/* The chess screen. Its measures come from the drawings.
+   --u is the width of a square: the board is 8.44 of them, edge included. */
+
+.table {
+  --u: min(calc((100cqw - 10px) / 8.44), calc((100cqh - 208px) / 8.44));
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 6px 5px;
+}
+.centre {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+
+/* --- The players, seated on each side of the board --------------------------- */
+
+.place {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+}
+.toi {
+  flex-direction: column-reverse;
+}
+.joueur {
+  --visage: 48px;
+  --rond: 5px;
+  --camp: 27px;
+  --camp-x: -8px;
+  --camp-y: -6px;
+  --seul: 46px;
+  --seul-x: 1px;
+  --seul-y: 1px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 58px;
+  padding: 0 12px 0 6px;
+  border-radius: 29px;
+  background: #14102b8c;
+  line-height: 1.15;
+}
+.tour {
+  background: var(--jaune);
+  color: var(--encre);
+}
+.non {
+  background: var(--rouge);
+  color: #fff;
+}
+.parti {
+  filter: grayscale(1);
+  opacity: 0.75;
+}
+.libre {
+  justify-content: center;
+  border: 2px dashed #ffffff80;
+  font-weight: 600;
+}
+/* The king of each one, on their face or alone */
+.joueur > span:first-child > img {
+  border-radius: 50%;
+  background: #5b3fd0;
+  box-shadow: 0 0 0 2px #fff;
+}
+.seul > span:first-child {
+  border-radius: 50%;
+  background: #ffffff24;
+}
+.seul.tour > span:first-child {
+  background: #ffffff8c;
+}
+.seul > span:first-child > img {
+  background: none;
+  box-shadow: none;
+}
+.nom,
+.mot {
+  flex: 1;
+  min-width: 0;
+}
+.nom b,
+.mot strong {
+  display: block;
+  overflow: hidden;
+  font: 400 20px/1.15 var(--font-lilita), sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nom small,
+.mot small {
+  display: block;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nom small {
+  color: var(--doux);
+}
+.mot {
+  display: none;
+}
+.mot strong {
+  display: flex;
+  gap: 0 5px;
+}
+/* A long name gives way, what they do stays */
+.mot strong span:not(:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mot strong span:last-child {
+  flex-shrink: 0;
+}
+.tour .mot {
+  display: block;
+}
+.tour .nom {
+  display: none;
+}
+.mot small {
+  color: #5a4300;
+}
+.non .mot small {
+  color: #ffe3de;
+}
+.chrono {
+  flex: none;
+  min-width: 44px;
+  padding: 6px 8px;
+  border-radius: 15px;
+  background: var(--encre);
+  color: #fff;
+  font: 400 21px/1.1 var(--font-lilita), sans-serif;
+  text-align: center;
+}
+.presse .chrono {
+  background: var(--rouge-vif);
+}
+
+/* Requests and news lie over the card of the other player, never on the board */
+.annonces {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  pointer-events: none;
+}
+.annonces > p {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 58px;
+  border-radius: 29px;
+  background: #14102bf2;
+  text-align: center;
+}
+
+/* The pieces taken: a line next to who took them */
+.rang {
+  flex: none;
+  height: 38px;
+  padding: 4px 0;
+}
+.pris {
+  display: flex;
+  align-items: flex-end;
+  width: max-content;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 12px 1px;
+  border-radius: 15px;
+  background: #9583d4;
+}
+.pris:empty {
+  visibility: hidden;
+}
+.pris img {
+  width: 18px;
+  margin-right: -4px;
+}
+.pris img[data-suite] {
+  margin-left: 7px;
+}
+.pris b {
+  align-self: center;
+  margin-left: 12px;
+  font-size: 14px;
+}
+
+/* --- The board from above ------------------------------------------------------ */
+
+.plateau {
+  position: relative;
+  width: calc(8.44 * var(--u));
+  height: calc(8.44 * var(--u));
+  user-select: none;
+}
+.bois {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: calc(0.16 * var(--u));
+  box-shadow: 0 6px 0 #4a2f1d, 0 14px 26px #0b052499;
+  pointer-events: none;
+}
+.cases {
+  position: absolute;
+  top: calc(0.22 * var(--u));
+  left: calc(0.22 * var(--u));
+  width: calc(8 * var(--u));
+  height: calc(8 * var(--u));
+}
+/* --c and --l: column and row, from 0 to 7, as the player sees them */
+.case,
+.piece {
+  position: absolute;
+  top: calc(var(--l) * var(--u));
+  left: calc(var(--c) * var(--u));
+  width: var(--u);
+  height: var(--u);
+}
+.case {
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.case:disabled,
+.case[aria-disabled] {
+  cursor: default;
+}
+.case:focus-visible {
+  z-index: 40;
+  outline: 3px solid #fff;
+  outline-offset: -4px;
+}
+.case::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+.case::after {
+  position: absolute;
+  bottom: 2%;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-shadow: 0 0 3px #000, 0 0 2px #000;
+  pointer-events: none;
+}
+.case[data-lettre]::after {
+  content: attr(data-lettre);
+  right: 6%;
+}
+.case[data-chiffre]::after {
+  content: attr(data-chiffre);
+  top: 3%;
+  bottom: auto;
+  left: 6%;
+}
+
+/* The last move: where it started and where it ended stay yellow */
+.dernier {
+  background: #ffd54a8c;
+}
+.depart {
+  background: #ffd54a59;
+  box-shadow: inset 0 0 0 3px #ffd54ad9;
+}
+.echec {
+  background: radial-gradient(circle, #ff3b2a 25%, #e23a2bb3 60%, #e23a2b40);
+}
+.choisie {
+  background: #ffd54ad9;
+}
+.cible::before {
+  top: 33%;
+  left: 33%;
+  width: 34%;
+  height: 34%;
+  background: #12a35a;
+  box-shadow: 0 0 0 2.5px #ffffffd9;
+}
+.cible:hover::before {
+  background: #18c46d;
+}
+.prise {
+  background: #e23a2bb3;
+}
+.prise::before,
+.prise:hover::before {
+  top: 5%;
+  left: 5%;
+  width: 90%;
+  height: 90%;
+  border: 3px solid #fff;
+  background: none;
+  box-shadow: none;
+}
+.refuse {
+  background: #e23a2bb3;
+  animation: non 0.3s;
+}
+
+/* The row at the bottom is in front */
+.piece {
+  z-index: calc(2 + var(--l) * 2);
+  pointer-events: none;
+  transition: left 0.28s ease-in-out, top 0.28s ease-in-out;
+}
+.piece img {
+  position: absolute;
+  top: -15%;
+  left: -15%;
+  width: 130%;
+  max-width: none;
+}
+.bouge {
+  z-index: calc(3 + var(--l) * 2);
+}
+.levee {
+  z-index: 30;
+}
+.levee img {
+  top: -27%;
+}
+
+/* --- The 3D table: it fills the window -------------------------------------------- */
+
+.en3d {
+  background: #2a1838;
+}
+.en3d::before {
+  display: none;
+}
+/* Nothing is placed between the bars: the table follows the window */
+.en3d > div:not([popover]) {
+  z-index: auto;
+}
+.en3d > div:nth-of-type(1) {
+  position: static;
+}
+.en3d > div:nth-of-type(1) > div {
+  container-type: normal;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#1a0f38c7, #1a0f3800 130px, #1a0f3800 78%, #1a0f388c);
+  pointer-events: none;
+}
+.en3d .table {
+  pointer-events: none;
+}
+.vide {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+}
+.en3d .joueur {
+  background: #14102bd9;
+}
+.en3d .tour {
+  background: var(--jaune);
+}
+.en3d .non {
+  background: var(--rouge);
+}
+.en3d .rang:has(> :empty),
+.en3d .rang:empty {
+  display: none;
+}
+
+/* --- The windows ---------------------------------------------------------------------- */
+
+.regle.regle {
+  width: 46px;
+  margin: 0;
+  border-radius: 12px;
+  background: #f1edfb;
+}
+.vues {
+  margin-top: 18px;
+  color: #14102b;
+  font-size: 15px;
+  text-align: left;
+}
+.vues legend {
+  margin-bottom: 7px;
+  font-weight: 700;
+}
+.vues > div {
+  display: flex;
+  gap: 8px;
+}
+.vue {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 50px;
+  padding: 6px 4px;
+  border: 2px solid #d5cde8;
+  border-radius: 12px;
+  background: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.vue:focus-visible,
+.promotions button:focus-visible {
+  outline: 3px solid #5b3fd0;
+  outline-offset: 2px;
+}
+.vue small {
+  display: block;
+  color: #6b6380;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.vue[aria-pressed="true"] {
+  border-color: #b87c00;
+  background: #ffd54a;
+}
+.vue[aria-pressed="true"] small {
+  color: #5a4300;
+}
+.promotion {
+  max-width: 358px;
+}
+.promotion h2 {
+  font-size: 30px;
+}
+.promotions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+.promotions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 4px 10px;
+  border-radius: 16px;
+  background: #f1edfb;
+  box-shadow: 0 4px 0 #c9c0e0;
+  color: #14102b;
+  font: 400 19px/1.1 var(--font-lilita), sans-serif;
+  cursor: pointer;
+}
+.promotions button:hover {
+  background: #fff3c4;
+}
+.promotions img {
+  width: 92px;
+}
+
+@keyframes non {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .piece {
+    transition: none;
+  }
+  .refuse {
+    animation: none;
+  }
+}
+
+/* --- A small phone --------------------------------------------------------------------- */
+
+@media (max-width: 1023px) and (max-height: 700px) {
+  .jeu {
+    --voix-bas: 6px;
+    --voix-bord: 3px 7px;
+  }
+  .jeu > header {
+    padding-top: 4px;
+  }
+  .table {
+    --u: min(calc((100cqw - 10px) / 8.44), calc((100cqh - 164px) / 8.44));
+    padding: 2px 5px;
+  }
+  .joueur {
+    --visage: 40px;
+    --rond: 4px;
+    --camp: 22px;
+    --seul: 38px;
+    height: 48px;
+  }
+  .annonces > p {
+    min-height: 48px;
+  }
+  .rang {
+    height: 28px;
+    padding: 2px 0;
+  }
+  .pris {
+    height: 24px;
+  }
+  .pris img {
+    width: 15px;
+  }
+}
+
+/* --- A phone lying down: the board in the middle, a player on each side ------------------ */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .jeu > header {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 6px 10px 0;
+  }
+  .jeu > header > button:first-child {
+    margin-right: auto;
+    padding: 0;
+  }
+  .jeu > header > button:first-child span {
+    display: none;
+  }
+  .jeu > header h1 {
+    visibility: hidden;
+  }
+  /* The pot, over the card of the player */
+  .jeu > header > div {
+    position: absolute;
+    top: 58px;
+    left: 10px;
+    width: auto;
+  }
+  .table {
+    --u: calc((100cqh - 16px) / 8.44);
+    flex-direction: row-reverse;
+    gap: 10px;
+    padding: 0 10px;
+  }
+  .place {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 230px;
+    padding-top: 52px;
+  }
+  .annonces {
+    top: 52px;
+  }
+  .joueur {
+    gap: 8px;
+    height: auto;
+    min-height: 58px;
+    padding: 6px 8px 6px 6px;
+  }
+  .nom b,
+  .mot strong {
+    font-size: 16px;
+  }
+  .mot strong {
+    flex-wrap: wrap;
+  }
+  .mot strong span:last-child {
+    flex-shrink: 1;
+    white-space: normal;
+  }
+  .mot small {
+    font-size: 12px;
+    white-space: normal;
+  }
+  .chrono {
+    min-width: 36px;
+    padding: 5px 4px;
+    font-size: 18px;
+  }
+  .annonces li {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .jeu > div:last-child {
+    position: absolute;
+    top: auto;
+    bottom: 8px;
+    left: 10px;
+    padding: 3px 5px;
+    transform: none;
+  }
+  .jeu > div:last-child > div {
+    gap: 3px;
+  }
+  .jeu > div:last-child > div > button {
+    width: 34px;
+    height: 34px;
+  }
+  .jeu > footer {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: calc(50% - 190px);
+    min-width: 190px;
+  }
+  .en3d .place {
+    position: absolute;
+    bottom: 8px;
+    width: 200px;
+    padding: 0;
+  }
+  .en3d .annonces {
+    top: auto;
+    bottom: 0;
+  }
+  .en3d .toi {
+    left: 10px;
+  }
+  .en3d .autre {
+    right: 10px;
+    flex-direction: column-reverse;
+  }
+  .en3d.enLigne > div:last-child {
+    top: 7px;
+    bottom: auto;
+    left: 62px;
+  }
+}
+
+/* --- A computer: you on the left, the other on the right ----------------------------------- */
+
+@media (min-width: 1024px) and (min-height: 521px) {
+  .jeu > header button[title="Vue 3D"],
+  .jeu > header button[title="D’en haut"] {
+    padding: 0 18px 0 14px;
+  }
+  .jeu > header button[title="Vue 3D"]::after,
+  .jeu > header button[title="D’en haut"]::after {
+    content: attr(title);
+  }
+  .promotion {
+    max-width: 560px;
+  }
+  .promotion h2 {
+    font-size: 36px;
+  }
+  .promotions {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .case::after {
+    font-size: 14px;
+  }
+}
+
+/* With a side panel open the table may be too narrow for that: then it stays
+   as on a phone. */
+@container (min-width: 1000px) and (min-height: 441px) {
+  .table {
+    --u: min(calc((100cqw - 390px) / 8.44), calc((100cqh - 34px) / 8.44));
+    flex-direction: row-reverse;
+    gap: 14px;
+    padding: 0 12px 12px;
+  }
+  .place {
+    width: 158px;
+  }
+  .joueur {
+    --visage: 112px;
+    --rond: 11px;
+    --trait: 6;
+    --camp: 50px;
+    --camp-x: -8px;
+    --camp-y: -8px;
+    --seul: 106px;
+    --seul-x: 3px;
+    --seul-y: 3px;
+    --marque: 26px;
+    --hote-x: 0;
+    --hote-y: 78px;
+    --muet-x: 0;
+    --muet-y: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    height: auto;
+    padding: 24px 8px 14px;
+    border-radius: 26px;
+    text-align: center;
+  }
+  .joueur > span:first-child > img {
+    box-shadow: 0 0 0 3px #fff;
+  }
+  .seul > span:first-child > img {
+    box-shadow: none;
+  }
+  .libre {
+    min-height: 180px;
+  }
+  .nom,
+  .tour .nom {
+    display: block;
+    flex: none;
+    width: 100%;
+    margin-top: 14px;
+  }
+  .nom b {
+    font-size: 27px;
+  }
+  .tour .nom small {
+    color: #5a4300;
+  }
+  .non .nom small {
+    color: #ffe3de;
+  }
+  /* The room of the message is always kept: the card never changes its size */
+  .mot,
+  .tour .mot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    height: 88px;
+    margin-top: 12px;
+    padding: 0 6px;
+    border-radius: 16px;
+    background: #ffffff66;
+  }
+  .mot {
+    visibility: hidden;
+  }
+  .tour .mot {
+    visibility: visible;
+  }
+  .non .mot {
+    background: #ffffff26;
+  }
+  .mot strong {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .mot strong span:not(:last-child) {
+    max-width: 100%;
+  }
+  .mot strong span:last-child {
+    flex-shrink: 1;
+    white-space: normal;
+  }
+  .mot small {
+    margin-top: 3px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .chrono {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    font-size: 23px;
+  }
+  .annonces > p {
+    min-height: 120px;
+    padding: 12px;
+    border-radius: 26px;
+  }
+  .annonces li {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 12px 8px;
+  }
+  .annonces li > p {
+    flex: 1 0 100%;
+    text-align: center;
+  }
+  .annonces li > button {
+    flex: 1 1 100%;
+  }
+  .rang {
+    height: auto;
+    padding: 0;
+  }
+  .autre .rang {
+    margin-top: 12px;
+  }
+  .toi .rang {
+    margin-bottom: 12px;
+  }
+  .pris {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 6px 8px;
+    border-radius: 20px;
+  }
+  .pris img {
+    width: 25px;
+    margin-right: -5px;
+  }
+}
+@container (min-width: 1190px) and (min-height: 441px) {
+  .table {
+    --u: min(calc((100cqw - 460px) / 8.44), calc((100cqh - 34px) / 8.44));
+    gap: 22px;
+    padding: 0 16px 14px;
+  }
+  .place {
+    width: 184px;
+  }
+  .joueur {
+    padding: 24px 12px 18px;
+  }
+}
+
+/* In 3D on a computer: low cards in the corners, so that the logos on the
+   table stay in sight */
+@media (min-width: 1024px) and (min-height: 521px) {
+  .en3d .table {
+    padding: 0;
+  }
+  .en3d .place {
+    position: absolute;
+    bottom: 20px;
+    width: 226px;
+  }
+  .en3d .toi {
+    left: 24px;
+  }
+  .en3d .autre {
+    right: 24px;
+    flex-direction: column-reverse;
+  }
+  .en3d .joueur {
+    --visage: 54px;
+    flex-flow: row wrap;
+    gap: 8px 10px;
+    height: auto;
+    padding: 10px;
+    border-radius: 24px;
+  }
+  .en3d .seul {
+    --seul: 52px;
+  }
+  .en3d .libre {
+    justify-content: center;
+    min-height: 74px;
+  }
+  .en3d .nom,
+  .en3d .tour .nom {
+    display: block;
+    flex: 1;
+  }
+  .en3d .nom b {
+    font-size: 22px;
+  }
+  .en3d .nom small {
+    white-space: normal;
+  }
+  .en3d .tour .nom small {
+    color: #5a4300;
+  }
+  .en3d .non .nom small {
+    color: #ffe3de;
+  }
+  .en3d .mot,
+  .en3d .tour .mot {
+    display: flex;
+    flex: 0 0 100%;
+    flex-direction: column;
+    order: 3;
+    justify-content: center;
+    height: 66px;
+    padding: 0 6px;
+    border-radius: 16px;
+    background: #ffffff66;
+    text-align: center;
+  }
+  .en3d .mot {
+    visibility: hidden;
+  }
+  .en3d .tour .mot {
+    visibility: visible;
+  }
+  .en3d .non .mot {
+    background: #ffffff26;
+  }
+  .en3d .mot strong {
+    justify-content: center;
+  }
+  .en3d .mot small {
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .en3d .annonces {
+    top: auto;
+    bottom: 0;
+  }
+  .en3d .annonces > p {
+    min-height: 74px;
+    padding: 12px;
+    border-radius: 24px;
+  }
+  .en3d .rang {
+    height: auto;
+    padding: 0 0 8px;
+  }
+  .en3d .pris {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    height: auto;
+    min-height: 36px;
+    padding: 3px 8px;
+    border-radius: 20px;
+  }
+  .en3d .pris img {
+    width: 25px;
+    margin-right: -5px;
+  }
+  .en3d > footer {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: auto;
+    max-width: calc(100% - 520px);
+    transform: translateX(-50%);
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) and (min-height: 521px) {
+  .en3d .place {
+    bottom: 12px;
+    width: 190px;
+  }
+  .en3d .toi {
+    left: 12px;
+  }
+  .en3d .autre {
+    right: 12px;
+  }
+}
+/* A low screen: lower cards, and the captures beside them */
+@media (min-width: 1024px) and (min-height: 521px) and (max-height: 760px) {
+  .enLigne {
+    --voix-bord: 5px 8px;
+  }
+  .enLigne > div:last-child > div > button {
+    width: 36px;
+    height: 36px;
+  }
+  .en3d .place {
+    bottom: 12px;
+  }
+  .en3d .joueur {
+    gap: 5px 10px;
+    padding: 7px 8px;
+  }
+  .en3d .mot,
+  .en3d .tour .mot {
+    height: 48px;
+  }
+  .en3d .mot strong {
+    font-size: 18px;
+  }
+  .en3d .mot small {
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .en3d .rang {
+    position: absolute;
+    bottom: 0;
+    padding: 0;
+  }
+  .en3d .pris {
+    flex-wrap: nowrap;
+    width: max-content;
+    max-width: none;
+    min-height: 34px;
+  }
+  .en3d .toi .rang {
+    left: calc(100% + 10px);
+  }
+  .en3d .autre .rang {
+    right: calc(100% + 10px);
+  }
+}

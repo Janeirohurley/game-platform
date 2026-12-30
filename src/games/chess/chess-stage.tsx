@@ -1,76 +1,82 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import {
-  CardButton,
-  FrameCard,
-} from "@/components/game-frame/frame-card";
 import { useFreeArea } from "@/components/game-frame/free-area";
 
-import { ChessScene } from "./three/chess-scene";
-import type { ChessSceneOptions } from "./types";
+import type { ChessView } from "./chess-match";
+import { ChessBoard } from "./components/chess-board";
+import type { ChessScene } from "./three/chess-scene";
 
-type Listeners = Pick<
-  ChessSceneOptions,
-  "onReady" | "onSnapshot" | "onPromotion" | "onMoveIntent"
->;
+interface StageProps {
+  view: ChessView;
+  /** Nobody here plays: the board is only looked at. */
+  watching: boolean;
+  onTouch: (square: string) => void;
+}
 
-/**
- * The 3D board on the whole window, local or online: creates the scene once,
- * shows its loading, and tells it where the frame leaves room.
- */
+/** The match, seen from above or on the 3D table. */
 export function ChessStage({
-  sceneRef,
-  onCreate,
-  ...listeners
-}: Listeners & {
-  sceneRef: RefObject<ChessScene | null>;
-  /** Before loading: the scene keeps what is asked until it is ready. */
-  onCreate?: (scene: ChessScene) => void;
-}) {
+  in3D,
+  onFail,
+  ...props
+}: StageProps & { in3D: boolean; onFail: () => void }) {
+  return in3D ? <Table3D {...props} onFail={onFail} /> : <ChessBoard {...props} />;
+}
+
+/** `three` and its 20 MB are asked only here, once this view is shown. */
+function Table3D({
+  view,
+  onTouch,
+  onFail,
+}: StageProps & { onFail: () => void }) {
   const container = useRef<HTMLDivElement>(null);
+  const scene = useRef<ChessScene | null>(null);
   const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [error, setError] = useState<string | null>(null);
   const area = useFreeArea();
 
-  const latest = useRef({ ...listeners, onCreate });
+  const latest = useRef({ view, area, onTouch, onFail });
   useEffect(() => {
-    latest.current = { ...listeners, onCreate };
+    latest.current = { view, area, onTouch, onFail };
   });
 
   useEffect(() => {
-    if (!container.current) return;
+    let left = false;
+    let created: ChessScene | null = null;
 
-    const scene = new ChessScene(container.current, {
-      onProgress: setProgress,
-      onReady: () => {
-        setReady(true);
-        latest.current.onReady?.();
-      },
-      onSnapshot: (value) => latest.current.onSnapshot?.(value),
-      onPromotion: (from, to) => latest.current.onPromotion?.(from, to),
-      onMoveIntent: (move) => latest.current.onMoveIntent?.(move),
-      onError: (message) => {
-        setError(message);
-        console.warn("[chess]", message);
-      },
-      onContextRestored: () => setError(null),
-    });
-    sceneRef.current = scene;
-    latest.current.onCreate?.(scene);
-    void scene.mount();
+    const fail = (error: unknown) => {
+      if (left) return;
+      console.warn("[chess] 3D unavailable", error);
+      latest.current.onFail();
+    };
+    import("./three/chess-scene")
+      .then(({ ChessScene }) => {
+        if (left || !container.current) return;
+        created = new ChessScene(container.current, {
+          onProgress: setProgress,
+          onReady: () => setReady(true),
+          onSquare: (square) => latest.current.onTouch(square),
+          onError: fail,
+        });
+        scene.current = created;
+        if (latest.current.area) created.setFreeArea(latest.current.area);
+        created.show(latest.current.view);
+        return created.mount();
+      })
+      .catch(fail);
 
     return () => {
-      scene.dispose();
-      if (sceneRef.current === scene) sceneRef.current = null;
+      left = true;
+      created?.dispose();
+      scene.current = null;
     };
-  }, [sceneRef]);
+  }, []);
 
+  useEffect(() => scene.current?.show(view), [view]);
   useEffect(() => {
-    if (area) sceneRef.current?.setFreeArea(area);
-  }, [area, sceneRef]);
+    if (area) scene.current?.setFreeArea(area);
+  }, [area]);
 
   return (
     <>
@@ -91,23 +97,6 @@ export function ChessStage({
             />
           </div>
         </div>
-      )}
-
-      {error && (
-        <FrameCard
-          title="Un souci avec l’échiquier"
-          onClose={() => setError(null)}
-          actions={
-            <>
-              <CardButton main onClick={() => window.location.reload()}>
-                Recharger la page
-              </CardButton>
-              <CardButton onClick={() => setError(null)}>Continuer</CardButton>
-            </>
-          }
-        >
-          {error}
-        </FrameCard>
       )}
     </>
   );

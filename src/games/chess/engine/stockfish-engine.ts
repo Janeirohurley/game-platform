@@ -14,6 +14,8 @@ const WORKER_URL = "/chess/stockfish/stockfish.js";
 export interface StockfishOptions {
   /** Thinking time in milliseconds. Stockfish may answer a bit later. */
   movetime?: number;
+  /** Moves looked ahead, instead of a time. */
+  depth?: number;
   /** UCI Skill Level, 0 (worst) to 20 (full strength). */
   skill?: number;
 }
@@ -49,7 +51,7 @@ export class StockfishEngine {
 
   private request(
     fen: string,
-    { movetime = 1000, skill = 10 }: StockfishOptions,
+    { movetime = 1000, depth, skill = 10 }: StockfishOptions,
   ): Promise<string | null> {
     if (this.disposed) return Promise.reject(new Error("Moteur arrêté"));
 
@@ -103,7 +105,7 @@ export class StockfishEngine {
         if (stage === "ready" && line.includes("readyok")) {
           stage = "search";
           worker.postMessage(`position fen ${fen}`);
-          worker.postMessage(`go movetime ${movetime}`);
+          worker.postMessage(depth ? `go depth ${depth}` : `go movetime ${movetime}`);
           return;
         }
 

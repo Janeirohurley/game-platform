@@ -45,6 +45,11 @@
   gap: 8px;
   width: 100%;
   padding: 8px 12px 0;
+  /* Lying down, the board goes under it: only its buttons take the finger. */
+  pointer-events: none;
+}
+.haut :is(button, a, input, [popover]) {
+  pointer-events: auto;
 }
 .haut .titre {
   flex: 1;
