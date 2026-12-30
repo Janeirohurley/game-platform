@@ -50,8 +50,8 @@ export function LocalFrame({
   card?: ReactNode;
   /** More in the pause, less at the top: only « Pause » stays there. */
   pauseCard?: {
-    content: ReactNode;
-    action: { label: string; onClick: () => void };
+    content?: ReactNode;
+    action?: { label: string; onClick: () => void };
   };
   /** The size of the table. */
   seats?: number;
@@ -172,9 +172,11 @@ export function LocalFrame({
                   <CardButton tone="mauve" onClick={() => ask("restart")}>
                     Recommencer
                   </CardButton>
-                  <CardButton tone="mauve" onClick={pauseCard.action.onClick}>
-                    {pauseCard.action.label}
-                  </CardButton>
+                  {pauseCard.action && (
+                    <CardButton tone="mauve" onClick={pauseCard.action.onClick}>
+                      {pauseCard.action.label}
+                    </CardButton>
+                  )}
                 </div>
                 <CardButton tone="link" onClick={() => ask("settings")}>
                   Réglages

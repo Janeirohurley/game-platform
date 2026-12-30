@@ -1,27 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
-import { Canvas } from "@react-three/fiber";
+import { useCallback, useRef, useState } from "react";
 
 import { BackToSetup } from "@/components/back-to-setup";
-import { FrameCamera } from "@/components/game-frame/frame-camera";
-import {
-  Announcement,
-  BigButton,
-  TurnMessage,
-} from "@/components/game-frame/game-frame";
-import { isPageKey } from "@/components/game-frame/keys";
 import { LocalFrame } from "@/components/game-frame/local-frame";
+import { RulesIcon } from "@/components/game-frame/wooden-frame";
 import { useLocalLaunch } from "@/lib/games/launch";
 
-import {
-  RALLY_CAMERA,
-  RALLY_FRAMING,
-  RALLY_RENDERER,
-  RallyScene,
-} from "../components/rally-scene";
-import { POINT_REASONS, RALLY_COLORS } from "../labels";
+import { endImage, EndText, HowToPlay } from "../components/cards";
+import { Commands, useLeftHand, useMouseScreen } from "../components/commands";
+import { RallyCourt, type Notice } from "../components/rally-court";
+import { RallyBoard, RallyFrame } from "../components/rally-frame";
 import type { Difficulty } from "../engine/types";
+import { pointReason, RALLY_COLORS } from "../labels";
+import { useControls } from "../use-controls";
 import { useRallyLoop } from "./use-rally-loop";
 
 const LEVELS: Record<Difficulty, string> = {
@@ -30,189 +22,149 @@ const LEVELS: Record<Difficulty, string> = {
   pro: "Pro",
 };
 
-/**
- * Rally, single screen against the computer. Pointer, A/D and touch all steer
- * the same paddle; holding any of them plays a power shot.
- */
+/** Rally, single screen against the computer. */
 export function LocalRally() {
   const launch = useLocalLaunch("rally");
   const {
     match,
+    effects,
+    settled,
     hud,
     lastPoint,
     start,
     serve,
     togglePause,
-    aimAtRatio,
+    mustServe,
+    aim,
     nudge,
     setPower,
   } = useRallyLoop((launch?.options.level as Difficulty | undefined) ?? null);
 
   const court = useRef<HTMLDivElement>(null);
-  const held = useRef(new Set<string>());
+  const cursor = useRef<HTMLSpanElement>(null);
+  const [rules, setRules] = useState(false);
+  const mouse = useMouseScreen();
+  const { leftHanded, label, toggle } = useLeftHand();
 
-  // Pointer: the paddle follows the cursor across the court's width.
-  const handlePointer = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const box = court.current?.getBoundingClientRect();
-      if (!box || box.width === 0) return;
-      aimAtRatio((event.clientX - box.left) / box.width);
-    },
-    [aimAtRatio],
-  );
-
-  const handlePointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (event.button > 0) return;
-      handlePointer(event);
-      setPower(true);
-      serve();
-    },
-    [handlePointer, serve, setPower],
-  );
-
-  // Keyboard: A/D steer, space serves, P and Escape pause.
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      if (isPageKey(event)) return;
-      const key = event.key.toLowerCase();
-      if (key === " " || key === "spacebar") {
-        event.preventDefault();
-        serve();
-        setPower(true);
-        return;
-      }
-      if (key === "p" || key === "escape") {
-        togglePause();
-        return;
-      }
-      if (key === "a" || key === "d" || key === "arrowleft" || key === "arrowright") {
-        held.current.add(key);
-      }
-    };
-
-    const up = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      held.current.delete(key);
-      if (key === " " || key === "spacebar") setPower(false);
-    };
-
-    const release = () => {
-      held.current.clear();
-      setPower(false);
-    };
-
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", release);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", release);
-    };
-  }, [serve, togglePause, setPower]);
-
-  // Held arrow/A/D keys nudge the paddle every frame.
-  useEffect(() => {
-    let frame = 0;
-    const step = () => {
-      frame = requestAnimationFrame(step);
-      const keys = held.current;
-      if (keys.has("a") || keys.has("arrowleft")) nudge(-1);
-      if (keys.has("d") || keys.has("arrowright")) nudge(1);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [nudge]);
-
-  const over = hud.state === "over";
   const paused = hud.state === "paused";
-  const awaitingServe = hud.state === "ready";
+  /** The match waits while the rules are read. */
+  const showRules = useCallback(
+    (open: boolean) => {
+      setRules(open);
+      if (open !== (match.state === "paused")) togglePause();
+    },
+    [match, togglePause],
+  );
+  const onPause = useCallback(
+    () => (rules ? showRules(false) : togglePause()),
+    [rules, showRules, togglePause],
+  );
+  const controls = useControls({
+    court,
+    effects,
+    mustServe,
+    serve,
+    setPower,
+    aim,
+    nudge,
+    onPause,
+  });
+  const read = useCallback(
+    () => ({ state: match.state, ball: match.ball, near: match.player, far: match.cpu }),
+    [match],
+  );
 
   // Never started: nobody prepared this match.
   if (hud.state === "intro") return <BackToSetup slug="rally" />;
 
+  const over = hud.state === "over";
+  const server = hud.state === "ready" ? hud.server : null;
+  const falling = lastPoint !== null && (hud.state === "point" || (over && !settled));
+
+  const notice: Notice | null = falling
+    ? {
+        title: lastPoint.side === 0 ? "Point pour toi !" : "Point pour l’ordinateur",
+        text: pointReason(lastPoint.reason),
+        point: true,
+        lost: lastPoint.side === 1,
+        score: `${match.scores[0]} à ${match.scores[1]}`,
+      }
+    : server === 0
+      ? { title: "À toi de servir", text: "Place ta raquette d’abord" }
+      : server === 1
+        ? { title: "L’ordinateur va servir", text: "Prépare-toi" }
+        : null;
+
   return (
-    <LocalFrame
-      slug="rally"
-      paused={paused}
-      onPause={(next) => {
-        if (next !== paused) togglePause();
+    <RallyBoard
+      value={{
+        scores: hud.scores,
+        line:
+          hud.state === "playing" && hud.rally > 0
+            ? `Échange ${hud.rally}`
+            : `Record ${hud.best}`,
+        leftHanded,
       }}
-      onRestart={() => start(hud.level)}
-      keepsGame
-      end={
-        over
-          ? {
-              title: hud.winner === 0 ? "Bien joué !" : "L’ordinateur gagne",
-              text: `${hud.scores[0]} à ${hud.scores[1]}. Meilleur échange : ${hud.best}.`,
-            }
-          : null
-      }
-      players={[
-        {
-          id: "you",
-          name: "Toi",
-          info: "Rouge",
-          color: RALLY_COLORS[0],
-          active: awaitingServe && hud.server === 0,
-        },
-        {
-          id: "computer",
-          name: "Ordinateur",
-          info: LEVELS[hud.level],
-          color: RALLY_COLORS[1],
-          active: awaitingServe && hud.server === 1,
-        },
-      ]}
-      announcement={
-        lastPoint && (
-          <Announcement>
-            {lastPoint.side === 0 ? "Point pour toi" : "Point pour l’ordinateur"}
-            {" : "}
-            {POINT_REASONS[lastPoint.reason] ?? lastPoint.reason}
-          </Announcement>
-        )
-      }
-      bottom={
-        awaitingServe && hud.server === 0 ? (
-          <BigButton onClick={serve}>À toi de servir</BigButton>
-        ) : (
-          <TurnMessage hint="Souris ou A / D pour bouger, maintiens pour frapper fort, P pour la pause.">
-            {awaitingServe
-              ? "L’ordinateur va servir"
-              : `Échange ${hud.rally} · Record ${hud.best}`}
-          </TurnMessage>
-        )
-      }
     >
-      <div
-        ref={court}
-        onPointerMove={handlePointer}
-        onPointerDown={handlePointerDown}
-        onPointerUp={() => setPower(false)}
-        onPointerLeave={() => setPower(false)}
-        className="absolute inset-0 touch-none bg-[#738589] select-none"
-      >
-        <Canvas
-          shadows="percentage"
-          camera={RALLY_CAMERA}
-          dpr={[1, 1.75]}
-          gl={RALLY_RENDERER}
-        >
-          <color attach="background" args={["#738589"]} />
-          <FrameCamera {...RALLY_FRAMING} />
-          <RallyScene
-            scores={hud.scores}
-            scoreLabels={["TOI", "ORDI"]}
-            read={() => ({
-              ball: match.ball,
-              near: { x: match.player.x, y: match.player.y, vx: match.player.vx },
-              far: { x: match.cpu.x, y: match.cpu.y, vx: match.cpu.vx },
-            })}
+      <LocalFrame
+        frame={RallyFrame}
+        slug="rally"
+        paused={paused && !rules}
+        onPause={(next) => {
+          if (next !== paused) togglePause();
+        }}
+        onRestart={() => start(hud.level)}
+        keepsGame
+        actions={[
+          { label: "Comment jouer", icon: RulesIcon, onClick: () => showRules(true) },
+        ]}
+        card={rules && <HowToPlay onClose={() => showRules(false)} />}
+        pauseCard={{ action: mouse ? undefined : { label, onClick: toggle } }}
+        end={
+          over && settled
+            ? {
+                title: hud.winner === 0 ? "Bien joué !" : "L’ordinateur gagne",
+                text: <EndText scores={hud.scores} best={hud.best} />,
+                image: endImage(hud.winner === 0),
+              }
+            : null
+        }
+        players={[
+          {
+            id: "you",
+            name: "Toi",
+            info: "Rouge",
+            color: RALLY_COLORS[0],
+            active: server === 0,
+            near: true,
+          },
+          {
+            id: "computer",
+            name: "Ordinateur",
+            info: LEVELS[hud.level],
+            color: RALLY_COLORS[1],
+            active: server === 1,
+          },
+        ]}
+        bottom={
+          <Commands
+            controls={controls}
+            cursor={cursor}
+            mustServe={server === 0}
+            quiet={falling}
+            onServe={serve}
+            canPause
           />
-        </Canvas>
-      </div>
-    </LocalFrame>
+        }
+      >
+        <RallyCourt
+          court={court}
+          cursor={cursor}
+          effects={effects}
+          read={read}
+          notice={notice}
+        />
+      </LocalFrame>
+    </RallyBoard>
   );
 }

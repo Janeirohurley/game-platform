@@ -13,3 +13,12 @@ export const POINT_REASONS: Record<string, string> = {
   "Shot went long": "balle trop longue",
   "Clean winner": "coup gagnant",
 } satisfies Record<PointReason, string>;
+
+export const paddleImage = (side: "near" | "far") =>
+  `/rally/raquette-${side === "near" ? "rouge" : "verte"}.webp`;
+
+/** The reason of a point, alone on its line. */
+export function pointReason(reason: string): string {
+  const text = POINT_REASONS[reason] ?? reason;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

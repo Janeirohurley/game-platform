@@ -1,9 +1,7 @@
 "use client";
 
 import {
-  useCallback,
   useId,
-  useState,
   type ComponentType,
   type MouseEvent,
   type ReactNode,
@@ -14,7 +12,7 @@ import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { cn } from "cn";
 
-import { FreeAreaContext, type FreeArea } from "./free-area";
+import { FreeAreaContext, useMeasuredArea } from "./free-area";
 import { PlayerLabels, type FramePlayer } from "./player-label";
 
 export type { FramePlayer };
@@ -144,33 +142,7 @@ export function GameFrame({
   onQuit,
   children,
 }: GameFrameProps) {
-  const [area, setArea] = useState<FreeArea | null>(null);
-
-  const measure = useCallback((free: HTMLDivElement | null) => {
-    const frame = free?.closest("main");
-    if (!free || !frame) return;
-
-    const observer = new ResizeObserver(() => {
-      const outer = frame.getBoundingClientRect();
-      const inner = free.getBoundingClientRect();
-      const next: FreeArea = {
-        left: inner.left - outer.left,
-        top: inner.top - outer.top,
-        width: inner.width,
-        height: inner.height,
-        frameWidth: outer.width,
-        frameHeight: outer.height,
-      };
-      setArea((old) =>
-        old && Object.entries(next).every(([k, v]) => old[k as keyof FreeArea] === v)
-          ? old
-          : next,
-      );
-    });
-    observer.observe(free);
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
+  const [area, measure] = useMeasuredArea();
 
   return (
     <main

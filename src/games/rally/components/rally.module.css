@@ -1,0 +1,829 @@
+/* Ping-pong: the hall fills the window, and nothing covers the table during a
+   rally. The bar at the top and the windows are those of `WoodenFrame`. */
+
+.jeu {
+  /* What stays at the bottom, kept free when nothing is there */
+  --bas: 120px;
+  background: #dccff5;
+  touch-action: none;
+}
+.jeu::before {
+  display: none;
+}
+/* The hall is placed on the whole window, not between the bars. */
+.jeu > div {
+  position: static;
+  z-index: auto;
+}
+.jeu > div > div {
+  container-type: normal;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.jeu:not(:has(> footer)) > div {
+  margin-bottom: var(--bas);
+}
+.jeu > footer:has(.commandes, .souris) {
+  padding: 0;
+}
+.jeu > header h1 {
+  text-shadow: 0 1px 6px #1f125099;
+}
+
+/* --- The hall -----------------------------------------------------------------
+   From the back: hall 0, floor shadows 1, ball fallen behind 2, table alone 3,
+   far paddle 4, far ball 5, net 6, near ball 8, near paddle 9, veil 11, ball
+   fallen in front 12.                                                           */
+
+.salle {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.salle img,
+.salle span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.salle [hidden] {
+  display: none;
+}
+.salle::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  background: linear-gradient(#1f1250b8, #1f125000 170px, #1f125000 72%, #1f1250a8);
+}
+.table {
+  z-index: 3;
+}
+.ombreRaquette {
+  z-index: 1;
+  border-radius: 50%;
+  background: #1f125033;
+}
+.loin {
+  z-index: 4;
+}
+.filet {
+  z-index: 6;
+}
+.pres {
+  z-index: 9;
+}
+.loin,
+.pres,
+.balle,
+.ombre {
+  will-change: transform;
+}
+.ombre {
+  border-radius: 50%;
+  background: #0b0524;
+}
+.balle {
+  filter: drop-shadow(0 0 1.5px #5c2a00);
+}
+.rebond {
+  border: 3px solid #fff;
+  border-radius: 50%;
+}
+.salle .trace {
+  position: static;
+}
+.trace > span {
+  border-radius: 50%;
+  background: #ffd54a;
+}
+.trace[data-red="true"] > span {
+  background: #ff4a2e;
+}
+
+/* --- The score ---------------------------------------------------------------- */
+
+.score {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  width: calc(100% - 20px);
+  max-width: 420px;
+  margin-top: 8px;
+}
+.cote {
+  --visage: 36px;
+  --rond: 0px;
+  --trait: 0;
+  --camp: 21px;
+  --camp-x: -5px;
+  --camp-y: -5px;
+  --seul: 34px;
+  --seul-x: 0px;
+  --seul-y: -5px;
+  --marque: 16px;
+  --hote-x: -5px;
+  --hote-y: -5px;
+  --muet-x: -5px;
+  --muet-y: -5px;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 58px;
+  padding: 0 11px 0 9px;
+  border-radius: 20px 0 0 20px;
+  background: #14102bd9;
+}
+.cote + .cote {
+  flex-direction: row-reverse;
+  gap: 9px;
+  padding: 0 9px 0 11px;
+  border-left: 2px solid #ffffff24;
+  border-radius: 0 20px 20px 0;
+  text-align: right;
+}
+.nom {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.15;
+}
+.nom b,
+.nom small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nom b {
+  font: 400 clamp(13px, 3.95vw, 16px)/1.15 var(--font-lilita), sans-serif;
+}
+.nom small {
+  color: var(--doux);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.points {
+  flex: none;
+  min-width: 32px;
+  font: 400 36px/1 var(--font-lilita), sans-serif;
+  text-align: center;
+}
+.sert {
+  background: var(--jaune);
+  color: var(--encre);
+}
+.sert .nom small {
+  color: #5a4300;
+}
+.parti {
+  filter: grayscale(1);
+}
+/* The pot, the rally */
+.ligne {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 7px 0 6px;
+}
+.echange {
+  z-index: 2;
+  flex: none;
+  padding: 3px 13px;
+  border-radius: 13px;
+  background: #14102bb8;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.pot {
+  z-index: 2;
+  flex: none;
+}
+.pot p {
+  min-height: 34px;
+  padding: 1px 14px;
+  border-radius: 17px;
+  font-size: 13px;
+  line-height: 1.1;
+}
+.pot p strong {
+  font-size: 18px;
+}
+/* Above the bottom, that takes the whole width */
+.jeu .voix {
+  z-index: 4;
+  margin: 2px 0 0;
+}
+.libre {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+/* Requests to play, news of the connection */
+.nouvelles {
+  position: absolute;
+  z-index: 4;
+  top: 6px;
+  right: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  pointer-events: none;
+}
+.nouvelles > * {
+  pointer-events: auto;
+}
+
+/* --- The message between two points --------------------------------------------- */
+
+.annonce {
+  position: absolute;
+  z-index: 2;
+  top: 33%;
+  left: 50%;
+  width: 304px;
+  margin-left: -152px;
+  padding: 11px 14px 12px;
+  border-radius: 22px;
+  background: var(--jaune);
+  box-shadow: 0 5px 0 #b87c00, 0 12px 26px #1f125059;
+  color: var(--encre);
+  text-align: center;
+  pointer-events: none;
+}
+.annonce strong {
+  display: block;
+  font: 400 25px/1.1 var(--font-lilita), sans-serif;
+}
+.annonce span {
+  display: block;
+  margin-top: 2px;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.perdu {
+  background: #fffdf7;
+  box-shadow: 0 5px 0 #c9c0e0, 0 12px 26px #1f125059;
+}
+
+/* --- The thumbs: one slides, the other hits --------------------------------------- */
+
+.commandes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 560px;
+  padding: 0 12px 16px;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gaucher .commandes {
+  flex-direction: row-reverse;
+}
+.glisse {
+  position: relative;
+  flex: 1;
+  height: 92px;
+  border: 2px solid #ffffff52;
+  border-radius: 30px;
+  background: #14102b9e;
+}
+.glisse p {
+  position: absolute;
+  top: 9px;
+  right: 0;
+  left: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.rail {
+  position: absolute;
+  top: 59px;
+  right: 46px;
+  left: 46px;
+  height: 6px;
+  border-radius: 3px;
+  background: #ffffff47;
+}
+.curseur {
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 38px;
+  margin: -19px 0 0 -32px;
+  border-radius: 19px;
+  background: #fff;
+  box-shadow: 0 3px 0 #c9c0e0;
+  color: #5b3fd0;
+}
+.frappe {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: linear-gradient(#ff6a4f, #d92a1c);
+  box-shadow: 0 6px 0 #8f1a10, 0 0 0 5px #ffffff2e;
+  color: #fff;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.frappe:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 6px;
+}
+.frappe svg {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 1px;
+}
+.frappe b {
+  font: 400 21px/1 var(--font-lilita), sans-serif;
+}
+.frappe:active,
+.pret {
+  box-shadow: 0 2px 0 #8f1a10, 0 0 0 6px var(--jaune);
+  transform: translateY(4px);
+}
+.servir {
+  background: linear-gradient(var(--jaune), #f6b71c);
+  box-shadow: 0 6px 0 #b87c00, 0 0 0 5px #ffffff59;
+  color: var(--encre);
+  animation: appel 0.8s ease-in-out infinite alternate;
+}
+@keyframes appel {
+  to {
+    transform: scale(1.06);
+  }
+}
+
+/* --- With the mouse ----------------------------------------------------------------- */
+
+.souris {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 92px;
+  padding-bottom: 14px;
+}
+.aide {
+  display: flex;
+  gap: 18px;
+  padding: 10px 20px;
+  border-radius: 20px;
+  background: #14102bc7;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.aide b {
+  color: var(--jaune);
+}
+
+/* --- The windows ---------------------------------------------------------------------- */
+
+.finImage {
+  width: 118px;
+}
+.finScore {
+  color: #14102b;
+  font: 400 25px/1.2 var(--font-lilita), sans-serif;
+}
+.finScore b {
+  font-size: 46px;
+  font-weight: 400;
+}
+.dessin {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: #f1edfb;
+  color: #5b3fd0;
+}
+.dessin svg {
+  width: 36px;
+  height: 36px;
+}
+.dessin.dessin img {
+  width: 42px;
+  margin: 0;
+}
+.dessinFort {
+  border-radius: 50%;
+  background: #e23a2b;
+  color: #fff;
+}
+.dessinServir {
+  border-radius: 50%;
+  background: #ffd54a;
+  color: #14102b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .servir {
+    animation: none;
+  }
+  .frappe {
+    transition: none;
+  }
+  .trace,
+  .rebond {
+    visibility: hidden;
+  }
+}
+
+/* --- Small phones ------------------------------------------------------------------------ */
+
+@media (max-width: 1023px) and (max-height: 700px) {
+  .jeu {
+    --bas: 96px;
+  }
+  .score {
+    margin-top: 4px;
+  }
+  .cote {
+    height: 48px;
+  }
+  .points {
+    font-size: 30px;
+  }
+  .ligne {
+    margin-top: 5px;
+  }
+  .annonce {
+    padding: 8px 12px 9px;
+  }
+  .jeu:has(.voix) .annonce {
+    top: 40%;
+  }
+  .annonce strong {
+    font-size: 21px;
+  }
+  .commandes {
+    padding: 0 10px 12px;
+  }
+  .glisse {
+    height: 76px;
+  }
+  .rail {
+    top: 50px;
+  }
+  .glisse p {
+    top: 5px;
+  }
+  .frappe {
+    width: 84px;
+    height: 84px;
+  }
+  .frappe svg {
+    width: 32px;
+    height: 32px;
+  }
+  .frappe b {
+    font-size: 18px;
+  }
+  .jeu .voix {
+    padding: 3px 7px;
+  }
+}
+@media (max-width: 379px) {
+  .cote {
+    --visage: 30px;
+    --seul: 30px;
+    --camp: 18px;
+    gap: 6px;
+    padding-right: 6px;
+  }
+  .cote + .cote {
+    padding-left: 6px;
+  }
+  .nom b {
+    font-size: 13px;
+  }
+  .points {
+    min-width: 28px;
+    font-size: 32px;
+  }
+}
+@media (max-width: 359px) {
+  .cote {
+    --visage: 26px;
+    --seul: 26px;
+    --camp: 16px;
+    padding: 0 4px 0 7px;
+  }
+  .cote + .cote {
+    padding: 0 7px 0 4px;
+  }
+  .nom b {
+    font-size: 12px;
+  }
+  .nom small {
+    display: none;
+  }
+  .points {
+    min-width: 26px;
+    font-size: 28px;
+  }
+}
+
+/* --- Tablets ------------------------------------------------------------------------------- */
+
+@media (min-width: 700px) and (min-height: 521px) {
+  .jeu {
+    --bas: 146px;
+  }
+  .commandes {
+    max-width: 760px;
+    padding-bottom: 24px;
+  }
+  .glisse {
+    height: 104px;
+  }
+  .rail {
+    top: 66px;
+  }
+  .frappe {
+    width: 122px;
+    height: 122px;
+  }
+  .frappe svg {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+/* --- A phone on its side: the score on the left, the thumbs in the corners -------------------- */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .jeu {
+    --bas: 0px;
+  }
+  .salle::after {
+    background: linear-gradient(#1f125080, #1f125000 80px, #1f125000 78%, #1f125080);
+  }
+  .jeu > header {
+    padding: 6px 12px 0;
+  }
+  .jeu > header > button:first-child {
+    margin-right: auto;
+    padding: 0;
+  }
+  .jeu > header > button:first-child > span,
+  .jeu > header h1 {
+    display: none;
+  }
+  .score {
+    position: absolute;
+    top: 6px;
+    left: 68px;
+    width: 190px;
+    margin: 0;
+  }
+  .cote {
+    height: 46px;
+  }
+  .nom {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .points {
+    flex: 1;
+    font-size: 30px;
+  }
+  .ligne {
+    display: contents;
+  }
+  .echange {
+    position: absolute;
+    top: 15px;
+    left: 270px;
+    margin: 0;
+  }
+  .pot {
+    position: absolute;
+    top: 10px;
+    left: 390px;
+    margin: 0;
+  }
+  .jeu .voix {
+    position: absolute;
+    top: 58px;
+    bottom: auto;
+    left: 10px;
+    margin: 0;
+    padding: 4px;
+    transform: none;
+  }
+  .voix > div {
+    flex-direction: column;
+    gap: 4px;
+  }
+  /* With someone watching, two rows of buttons: the thumb zone stays free */
+  .voix > div:has(> :nth-child(7)) {
+    display: grid;
+    grid-template-columns: 38px 38px;
+  }
+  .jeu .voix > div > button {
+    width: 38px;
+    height: 38px;
+  }
+  .annonce {
+    top: 27%;
+  }
+  .libre {
+    position: absolute;
+    inset: 0;
+  }
+  .nouvelles {
+    top: 58px;
+  }
+  .jeu > footer:has(.commandes) {
+    position: absolute;
+    bottom: 0;
+    pointer-events: none;
+  }
+  .commandes {
+    justify-content: space-between;
+    max-width: none;
+    padding: 0 18px 14px;
+  }
+  .commandes > * {
+    pointer-events: auto;
+  }
+  .glisse {
+    flex: none;
+    width: 210px;
+    height: 72px;
+  }
+  .glisse p {
+    top: 4px;
+  }
+  .rail {
+    top: 47px;
+  }
+  .frappe {
+    width: 92px;
+    height: 92px;
+  }
+}
+
+/* --- Computer ------------------------------------------------------------------------------------ */
+
+@media (min-width: 1024px) and (min-height: 521px) {
+  .salle::after {
+    background: linear-gradient(#1f125080, #1f125000 110px, #1f125000 72%, #1f1250a8);
+  }
+  .score {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    width: 580px;
+    max-width: none;
+    margin: 0 0 0 -290px;
+  }
+  .cote {
+    --visage: 48px;
+    --camp: 26px;
+    --camp-x: -8px;
+    --camp-y: -4px;
+    --seul: 45px;
+    --seul-y: -6px;
+    --marque: 18px;
+    gap: 14px;
+    height: 72px;
+    padding: 0 34px 0 14px;
+    border-radius: 26px 0 0 26px;
+  }
+  .cote + .cote {
+    padding: 0 14px 0 34px;
+    border-radius: 0 26px 26px 0;
+  }
+  .nom b {
+    font-size: 22px;
+  }
+  .nom small {
+    font-size: 14px;
+  }
+  .points {
+    min-width: 46px;
+    font-size: 48px;
+  }
+  .echange {
+    position: absolute;
+    top: 36px;
+    left: 50%;
+    margin: 0 0 0 304px;
+    font-size: 15px;
+  }
+  .ligne {
+    display: contents;
+  }
+  .pot {
+    margin-top: 32px;
+  }
+  .jeu .voix {
+    position: absolute;
+    top: auto;
+    right: 24px;
+    bottom: 20px;
+    left: auto;
+    margin: 0;
+    transform: none;
+  }
+  .jeu .voix [popover] {
+    top: auto;
+    bottom: 96px;
+  }
+  .annonce {
+    top: 27%;
+    width: 420px;
+    margin-left: -210px;
+    padding: 14px 18px 16px;
+  }
+  .annonce strong {
+    font-size: 32px;
+  }
+  .annonce span {
+    font-size: 16.5px;
+  }
+  .libre {
+    margin-top: 38px;
+  }
+  .ligne:has(.pot) ~ .libre {
+    margin-top: 14px;
+  }
+  .finImage {
+    width: 140px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) and (min-height: 521px) {
+  .score {
+    width: 480px;
+    margin-left: -240px;
+  }
+  .cote,
+  .cote + .cote {
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .nom b {
+    font-size: 19px;
+  }
+  .points {
+    min-width: 40px;
+    font-size: 42px;
+  }
+  .echange {
+    margin-left: 252px;
+  }
+}
+@media (min-width: 1024px) and (min-height: 521px) and (hover: hover) {
+  .jeu {
+    --bas: 92px;
+  }
+}
+/* A big tablet: the thumbs need the bottom, the voice goes under the score. */
+@media (min-width: 1024px) and (min-height: 521px) and (hover: none) {
+  .jeu .voix {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    margin-top: 32px;
+  }
+  .voix ~ .libre {
+    margin-top: 6px;
+  }
+}

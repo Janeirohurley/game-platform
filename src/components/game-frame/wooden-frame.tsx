@@ -162,10 +162,12 @@ export function Portrait({
 
 /** What the game does, no more: the lines change with its rules. */
 export function RulesCard({
+  title = "Les règles",
   rules,
   note,
   onClose,
 }: {
+  title?: string;
   rules: { image: ReactNode; title: string; text: string }[];
   note?: string;
   onClose: () => void;
@@ -174,7 +176,7 @@ export function RulesCard({
     <FrameCard
       key="rules"
       className={styles.fenetre}
-      title="Les règles"
+      title={title}
       onClose={onClose}
       actions={
         <CardButton main onClick={onClose}>
@@ -198,6 +200,8 @@ export function RulesCard({
   );
 }
 
+/** The bar of the voice, for a frame that puts it somewhere else. */
+export const VOICE = styles.voix;
 /** The size of these windows, and of the piece above the end card. */
 export const CARD_SIZE = styles.fenetre;
 export const END_IMAGE = styles.finImage;
