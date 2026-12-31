@@ -135,3 +135,28 @@ jobs:
           labels: ${{ steps.meta-tools.outputs.labels }}
           cache-from: type=gha,scope=tools
           cache-to: type=gha,mode=max,scope=tools
+
+      # Backup program (`backup` stage): Postgres 16 tools, rclone and age.
+      #   ghcr.io/janeirohurley/game-platform:0.9.0-backup
+      - id: meta-backup
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch
+            type=sha
+          flavor: |
+            latest=auto
+            suffix=-backup,onlatest=true
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: backup
+          push: true
+          tags: ${{ steps.meta-backup.outputs.tags }}
+          labels: ${{ steps.meta-backup.outputs.labels }}
+          cache-from: type=gha,scope=backup
+          cache-to: type=gha,mode=max,scope=backup

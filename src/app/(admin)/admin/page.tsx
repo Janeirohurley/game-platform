@@ -42,6 +42,7 @@ import { listActiveRealtimeRooms } from "@/lib/admin/realtime-rooms";
 import { requireAdminSession } from "@/lib/admin/session";
 import { getBudgetState, isBudgetLow } from "@/lib/admin/site-account";
 import { readParams, type RawParams } from "@/lib/admin/url-params";
+import { readBackup } from "@/lib/backup/client";
 import { getReferralSettings, isComplete } from "@/lib/referral/settings";
 import { getWalletSettings } from "@/lib/wallet/settings";
 import { cn } from "cn";
@@ -157,6 +158,18 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
   const noReferral = !isComplete(await getReferralSettings());
   const budget = await getBudgetState();
   const lowBudget = isBudgetLow(budget);
+  const backup = await readBackup(2000);
+  const noBackup = !backup
+    ? "Le programme de sauvegarde ne répond pas"
+    : backup.error
+      ? "La dernière copie n’a pas marché"
+      : backup.places.some(({ ok }) => ok === false)
+        ? "Un endroit ne reçoit plus les copies"
+        : backup.downloadDue
+          ? "C’est l’heure de télécharger une copie"
+          : !backup.settings.rhythm.on && !backup.settings.reminder.on
+            ? "Aucune copie de la base ne se fait seule"
+            : null;
 
   return (
     <>
@@ -170,9 +183,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
         </Link>
       </PageHeader>
 
-      {handle.count === 0 && !noPrice && !noReferral && !lowBudget ? (
+      {handle.count === 0 && !noPrice && !noReferral && !lowBudget && !noBackup ? (
         <EmptyBlock icon="done" color="#12a35a" title="Rien ne t’attend">
-          Aucun retrait à traiter, le budget, les prix et le parrainage sont bons.
+          Aucun retrait à traiter, le budget, les prix, le parrainage et les sauvegardes sont bons.
         </EmptyBlock>
       ) : (
         <div className="grid gap-2.5 md:grid-cols-[repeat(auto-fit,minmax(300px,1fr))] lg:gap-4">
@@ -196,6 +209,9 @@ export default async function AdminDashboardPage({ searchParams }: { searchParam
               action="Voir le budget"
               href="/admin/caisse"
             />
+          )}
+          {noBackup && (
+            <Todo icon="download" color="#e23a2b" title="Sauvegardes" text={noBackup} action="Voir les sauvegardes" href="/admin/sauvegardes" />
           )}
           {noPrice && (
             <Todo

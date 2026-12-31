@@ -77,6 +77,30 @@ RUN bun run build
 
 
 # ---------------------------------------------------------------------------
+# backup: the program which copies the database (see backup/). Same Postgres
+# as the server, so that pg_dump and pg_restore always match it.
+# ---------------------------------------------------------------------------
+FROM oven/bun:1.4.2-alpine AS bun-alpine
+
+FROM postgres:16-alpine AS backup
+
+RUN apk add --no-cache age libgcc libstdc++ openssh-client-default openssh-keygen openssh-keyscan rclone
+
+COPY --from=bun-alpine /usr/local/bin/bun /usr/local/bin/bun
+
+WORKDIR /app
+
+COPY drizzle ./drizzle
+COPY backup ./backup
+
+RUN install -d -o postgres -g postgres -m 700 /data
+USER postgres
+VOLUME /data
+EXPOSE 8090
+ENTRYPOINT []
+CMD ["bun", "backup/main.ts"]
+
+# ---------------------------------------------------------------------------
 # runner: ships only the standalone server, its traced dependencies and the
 # static assets. No install step, no source, no dev tooling.
 # ---------------------------------------------------------------------------
