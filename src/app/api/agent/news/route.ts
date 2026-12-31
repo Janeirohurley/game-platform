@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { getOperationOfPlayer, getRequestForPlayer } from "@/lib/agents/operations";
 import { auth } from "@/lib/auth";
 
-/** Read every few seconds by « Tes points »: what an agent prepared, and where `operation` is. */
+/** Read every few seconds by « Tes points »: what an agent prepared (its number is only given for the code secret), and where `operation` is. */
 export async function GET(request: Request) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -13,5 +13,5 @@ export async function GET(request: Request) {
     getRequestForPlayer(session.user.id),
     id ? getOperationOfPlayer(id.slice(0, 64), session.user.id) : null,
   ]);
-  return NextResponse.json({ request: waiting, status }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ request: waiting && { ...waiting, secret: null }, status }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -63,6 +63,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     label: "Suivi",
     items: [
       { title: "Statistiques", href: null, icon: "statistics" },
+      { title: "Mails", href: "/admin/mails", icon: "mail" },
       { title: "Journal", href: "/admin/audit", icon: "journal" },
     ],
   },
@@ -75,7 +76,8 @@ const FOCUS_VIOLET =
 
 /** The page itself or one below it: a player sheet lights « Joueurs ». */
 const isOpen = (href: string | null, path: string) =>
-  href !== null && (path === href || (href !== "/admin" && path.startsWith(`${href}/`)));
+  href !== null &&
+  (path === href || (href !== "/admin" && path.startsWith(`${href}/`)) || (href === "/admin/gamers" && path.startsWith("/admin/comptes/")));
 
 function Brand({ children }: { children?: ReactNode }) {
   return (

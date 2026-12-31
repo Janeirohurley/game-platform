@@ -57,7 +57,7 @@ function Operations({ rows }: { rows: OperationRow[] }) {
 const BIG = cn("rounded-[20px] px-4 py-3.5 text-[#14102b] transition-transform active:translate-y-0.5 motion-reduce:transition-none", FOCUS);
 
 export default async function AgentPage({ searchParams }: { searchParams: Promise<{ vue?: string | string[]; page?: string | string[] }> }) {
-  const { agent, open, stopped } = await requireAgent();
+  const { agent, open, stopped, closed } = await requireAgent();
   const params = await searchParams;
   const view = VIEWS.find(([id]) => id === params.vue)?.[0] ?? "";
   const page = /^\d{1,4}$/.test(String(params.page)) ? Math.max(1, Number(params.page)) : 1;
@@ -120,8 +120,8 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
           <div className="grid grid-cols-2 gap-3">
             {(
               [
-                ["/agent/depot", "Dépôt", "Un joueur te donne de l’argent"],
-                ["/agent/retrait", "Retrait", "Un joueur veut son argent"],
+                ["/agent/depot", "Dépôt", closed.includes("deposit:agent") ? "Fermé pour le moment" : "Un joueur te donne de l’argent"],
+                ["/agent/retrait", "Retrait", closed.includes("withdrawal:agent") ? "Fermé pour le moment" : "Un joueur veut son argent"],
                 ["/agent/points", "Plus de points", "Demander un approvisionnement"],
                 ["/agent/cash", "Du cash", "Rendre des points au bureau"],
               ] as const

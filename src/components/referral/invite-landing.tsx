@@ -64,7 +64,7 @@ export function InviteLanding({
               <>
                 Crée ton compte, puis finis 3 parties en&nbsp;ligne{" "}
                 <span className="max-lg:hidden">contre 3 joueurs différents </span>
-                pour le recevoir.
+                pour le recevoir. Il sert à jouer, il ne se retire pas.
               </>
             ) : (
               "Crée ton compte, et joue avec tes amis."

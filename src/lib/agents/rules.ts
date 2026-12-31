@@ -4,6 +4,8 @@ import { dayStart } from "@/lib/leaderboard/periods";
 /** A number to type lives ten minutes, and dies after five mistakes. */
 export const SECRET_MINUTES = 10;
 export const SECRET_TRIES = 5;
+/** Wrong numbers in one day, for an agent and for a player: then it is a guess. */
+export const DAILY_TRIES = 15;
 
 export const DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
 
@@ -41,3 +43,7 @@ export const nextPayday = (payday: number, now = Date.now()) => new Date(lastPay
 /** What the difference between the two prices leaves, in hundredths of a percent. */
 export const marginBps = ({ buyMinorPerPoint: buy, sellMinorPerPoint: sell }: Prices) =>
   buy ? Math.floor(((buy - sell) * 10_000) / buy) : 0;
+
+/** A deposit then a withdrawal of the same points: the site gives more than it keeps, again and again. */
+export const losesPoints = (given: { depositBps: number | null; withdrawalBps: number | null }, prices: Prices) =>
+  (given.depositBps ?? 0) + (given.withdrawalBps ?? 0) > marginBps(prices);

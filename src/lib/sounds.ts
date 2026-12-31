@@ -37,6 +37,19 @@ export const sounds = {
     src: ["/sounds/start-game.mp3"],
     volume: 0.45,
   }),
+  /** The three made by scripts/ice-sounds.py. */
+  freeze: new Howl({
+    src: ["/sounds/freeze.mp3"],
+    volume: 0.6,
+  }),
+  iceNo: new Howl({
+    src: ["/sounds/ice-no.mp3"],
+    volume: 0.6,
+  }),
+  thaw: new Howl({
+    src: ["/sounds/thaw.mp3"],
+    volume: 0.6,
+  }),
 };
 
 export const playSound = (soundName: keyof typeof sounds) => {

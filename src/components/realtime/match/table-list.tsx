@@ -9,7 +9,8 @@ import { Coin } from "@/components/coins";
 import { BoxFace, BOX_SIZE } from "@/components/game-box";
 import { PayCard } from "@/components/paid/pay-card";
 import { Face } from "@/components/profile/profile-shared";
-import { gainsOf, ofName, whole } from "@/lib/games/paid";
+import { FrozenAlert } from "@/components/wallet/frozen-points";
+import { FROZEN, gainsOf, ofName, whole } from "@/lib/games/paid";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
 import { entryOf } from "@/lib/parties/parties";
 import { freeSeats, seatsToTakeOver } from "@/lib/realtime/quick-play";
@@ -112,7 +113,8 @@ export function TableList({
         Changer de jeu
       </Link>
 
-      {error && (
+      {error === FROZEN && <FrozenAlert />}
+      {error && error !== FROZEN && (
         <p
           role="alert"
           className="mb-4 rounded-2xl bg-[#fde8e6] px-4 py-3 text-center font-semibold text-[#a51d12]"

@@ -96,6 +96,48 @@ const ICONS = {
   previous: <path d="M3 -6L-3 0L3 6" />,
   next: <path d="M-3 -6L3 0L-3 6" />,
   open: <path d="M-5 -2.5L0 2.5L5 -2.5" />,
+  up: <path d="M0 8V-8M-6 -2L0 -8L6 -2" />,
+  down: <path d="M0 -8V8M-6 2L0 8L6 2" />,
+  back: <path d="M8 0a8 8 0 1 1-2.500 -5.800L8 -3.500M8 -8V-3.500H3.500" />,
+  gift: <path d="M-8 -1H8V8H-8ZM-9 -5H9V-1H-9ZM0 -5V8M0 -5C-5 -5 -5 -9 -2.500 -9S0 -5 0 -5S0 -9 2.500 -9S5 -5 0 -5" />,
+  lock: (
+    <>
+      <rect x="-7" y="-1" width="14" height="10" rx="2.500" />
+      <path d="M-4 -1V-5a4 4 0 0 1 8 0V-1" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle r="8.500" />
+      <path d="M-6 -6L6 6" />
+    </>
+  ),
+  note: <path d="M-8 8L-7 3L4 -8L8 -4L-3 7Z" />,
+  clock: (
+    <>
+      <circle r="8.500" />
+      <path d="M0 -5V0L4 3" />
+    </>
+  ),
+  erase: <path d="M-8 -5H8M-3 -5V-8H3V-5M-6 -5L-5 9H5L6 -5M-1.500 -1V5M1.500 -1V5" />,
+  info: (
+    <>
+      <circle r="8.500" />
+      <path d="M0 -1V4M0 -4.500V-4.500" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="-9" y="-7" width="18" height="14" rx="2.500" />
+      <path d="M-8 -5L0 1.500L8 -5" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="-5.500" y="-9.500" width="11" height="19" rx="2.500" />
+      <path d="M-1 6H1" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type AdminIconName = keyof typeof ICONS;

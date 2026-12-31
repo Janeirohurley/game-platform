@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { SecretCodeCard } from "@/components/account/secret-code";
 import { ThreePiles } from "@/components/coins";
 import { Face } from "@/components/profile/profile-shared";
-import { CARD, CARD_TITLE, count, LINES, points } from "@/components/wallet/wallet-shared";
-import { acceptRulesAction, cancelOperationAction, createTicketAction, findAgentAction, withdrawAtAgentAction } from "@/lib/agents/actions";
+import { CanWithdraw, CARD, CARD_TITLE, count, LINES, points } from "@/components/wallet/wallet-shared";
+import { acceptRulesAction, cancelOperationAction, createTicketAction, findAgentAction, showNumberAction, withdrawAtAgentAction } from "@/lib/agents/actions";
 import type { OpenAgent } from "@/lib/agents/agents";
 import type { PlayerRequest } from "@/lib/agents/operations";
 import { newId } from "@/lib/new-id";
@@ -30,7 +31,7 @@ const NARROW = cn(CARD, "mx-auto w-full max-w-[560px] pt-[18px] pb-7 lg:pt-8 lg:
 export type Way = "system" | "agent";
 
 /** « Le système » or « Un agent ». */
-export function Ways({ value, onChange, system }: { value: Way; onChange: (way: Way) => void; system: string }) {
+export function Ways({ value, onChange, system, closed }: { value: Way; onChange: (way: Way) => void; system: string; closed: readonly Way[] }) {
   return (
     <div role="group" aria-label="Avec qui ?" className="mt-3.5 grid grid-cols-2 gap-2.5 lg:mt-5">
       {(
@@ -42,12 +43,13 @@ export function Ways({ value, onChange, system }: { value: Way; onChange: (way: 
         <button
           key={way}
           type="button"
-          aria-pressed={value === way}
+          aria-pressed={value === way && !closed.includes(way)}
+          disabled={closed.includes(way)}
           onClick={() => onChange(way)}
-          className="cursor-pointer rounded-[16px] border-[2.5px] border-[#d5cee9] bg-white px-3.5 py-2.5 text-left align-top outline-offset-3 outline-[#5b3fd0] focus-visible:outline-3 aria-pressed:border-[#5b3fd0] aria-pressed:bg-[#f1edfb]"
+          className="cursor-pointer rounded-[16px] border-[2.5px] border-[#d5cee9] bg-white px-3.5 py-2.5 text-left align-top outline-offset-3 outline-[#5b3fd0] focus-visible:outline-3 aria-pressed:border-[#5b3fd0] aria-pressed:bg-[#f1edfb] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-[#f4f1fa]"
         >
           <strong className="block text-[16px] leading-5 lg:text-[18px]">{title}</strong>
-          <span className={cn(GREY, "mt-1 block text-[13px] leading-[18px] lg:text-[15px]")}>{text}</span>
+          <span className={cn(GREY, "mt-1 block text-[13px] leading-[18px] lg:text-[15px]")}>{closed.includes(way) ? "Fermé pour le moment" : text}</span>
         </button>
       ))}
     </div>
@@ -127,6 +129,8 @@ function AgentList({ list }: { list: OpenAgent[] }) {
 }
 
 interface PanelProps {
+  /** This way is closed by the system, and the other one too. */
+  closed: boolean;
   agents: AgentsView;
   ways: React.ReactNode;
   rulesRead: boolean;
@@ -134,13 +138,15 @@ interface PanelProps {
 }
 
 /** The player gives money, the agent sends the points: here, only a name to say. */
-export function AgentBuy({ agents, ways, rulesRead, onRulesRead }: PanelProps) {
+export function AgentBuy({ agents, ways, closed, rulesRead, onRulesRead }: PanelProps) {
   return (
     <div className="grid items-start gap-[21px] lg:grid-cols-2 lg:gap-10">
       <section className={NARROW}>
         <h2 className={CARD_TITLE}>Acheter des points</h2>
         {ways}
-        {rulesRead ? (
+        {closed ? (
+          <Warning>Les dépôts sont fermés pour le moment. Reviens un peu plus tard.</Warning>
+        ) : rulesRead ? (
           <>
             <p className={cn(LABEL, "mt-5")}>Donne ce nom à l’agent</p>
             <Dark>@{agents.username}</Dark>
@@ -239,18 +245,21 @@ function TicketCard({ ticket, onDone, onClose }: { ticket: Ticket; onDone: () =>
 export function AgentWithdraw({
   agents,
   ways,
+  closed,
   rulesRead,
   onRulesRead,
   onRulesUnread,
   settings,
   balance,
+  gift,
   onChanged,
-}: PanelProps & { onRulesUnread: () => void; settings: WalletSettingsDto; balance: number; onChanged: () => void }) {
+}: PanelProps & { onRulesUnread: () => void; settings: WalletSettingsDto; balance: number; gift: number; onChanged: () => void }) {
   const [code, setCode] = useState(agents.code);
   const [typed, setTyped] = useState("");
   const [agent, setAgent] = useState<OpenAgent | null>(null);
   const [together, setTogether] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [asking, setAsking] = useState(false);
   const [given, setGiven] = useState<{ amount: string; taken: number } | null>(null);
   const key = useRef(newId());
   const { pending, problem, setProblem, send } = useSend();
@@ -262,7 +271,7 @@ export function AgentWithdraw({
     : wanted === null
       ? "Écris un nombre entier."
       : wanted > balance
-        ? `C’est plus que ton solde de ${points(balance)}.`
+        ? (gift > 0 ? `Tu peux retirer ${points(balance)} au plus.` : `C’est plus que ton solde de ${points(balance)}.`)
         : wanted < minimum
           ? `Le minimum est ${points(minimum)}.`
           : null;
@@ -271,6 +280,7 @@ export function AgentWithdraw({
 
   // This page may be older than the account: the rules come back, what is typed stays.
   const askRules = () => {
+    setAsking(false);
     setAgent(null);
     setTogether(false);
     onRulesUnread();
@@ -284,6 +294,15 @@ export function AgentWithdraw({
     setTyped("");
     onChanged();
   }, [ticket, onChanged]);
+
+  const card = {
+    pending,
+    problem,
+    onClose: () => {
+      setAsking(false);
+      setProblem(null);
+    },
+  };
 
   if (given) {
     return <Given {...given} onClose={() => setGiven(null)} />;
@@ -312,24 +331,32 @@ export function AgentWithdraw({
         <button
           type="button"
           disabled={!together || pending}
-          onClick={() =>
-            void send(
-              () => withdrawAtAgentAction({ code: agent.code, points: wanted, moneyMinor, key: key.current }),
-              () => {
-                key.current = newId();
-                setGiven({ amount, taken: wanted });
-                setAgent(null);
-                setTyped("");
-                setTogether(false);
-                onChanged();
-              },
-              askRules,
-            )
-          }
+          onClick={() => setAsking(true)}
           className={YELLOW}
         >
           {pending ? "Un instant…" : "Confirmer le retrait"}
         </button>
+        {asking && (
+          <SecretCodeCard
+            {...card}
+            what={`Retirer ${points(wanted)} chez ${agent.name}`}
+            onCode={(secret) =>
+              void send(
+                () => withdrawAtAgentAction({ code: agent.code, points: wanted, moneyMinor, key: key.current }, secret),
+                () => {
+                  key.current = newId();
+                  setAsking(false);
+                  setGiven({ amount, taken: wanted });
+                  setAgent(null);
+                  setTyped("");
+                  setTogether(false);
+                  onChanged();
+                },
+                askRules,
+              )
+            }
+          />
+        )}
         <button
           type="button"
           disabled={pending}
@@ -354,14 +381,16 @@ export function AgentWithdraw({
       <section className={NARROW}>
         <h2 className={CARD_TITLE}>Retirer des points</h2>
         {ways}
-        {rulesRead ? (
+        {closed ? (
+          <Warning>Les retraits sont fermés pour le moment. Tes points restent à toi.</Warning>
+        ) : rulesRead ? (
           <form
             onSubmit={(event) => {
               event.preventDefault();
               if (wanted && !wrong) void send(() => findAgentAction(code), setAgent);
             }}
           >
-            <p className={cn(GREY, "mt-3 text-[15px] lg:text-[17px]")}>Solde disponible : {points(balance)}</p>
+            <CanWithdraw balance={balance} gift={gift} className="mt-3" />
             <ScanButton
               label="Scanner le QR code de l’agent"
               kinds={OF_AN_AGENT}
@@ -400,12 +429,28 @@ export function AgentWithdraw({
             <button type="submit" disabled={!code.trim() || !wanted || wrong !== null || pending} className={YELLOW}>
               {pending ? "Un instant…" : "Continuer"}
             </button>
-            <button type="button" disabled={!wanted || wrong !== null || pending} onClick={() => void send(() => createTicketAction({ points: wanted, key: newId() }), setTicket, askRules)} className={MAUVE}>
+            <button type="button" disabled={!wanted || wrong !== null || pending} onClick={() => setAsking(true)} className={MAUVE}>
               Sans code : montrer un QR code
             </button>
           </form>
         ) : (
           <AgentRules onRead={onRulesRead} />
+        )}
+        {asking && wanted && (
+          <SecretCodeCard
+            {...card}
+            what={`Retirer ${points(wanted)} chez un agent`}
+            onCode={(secret) =>
+              void send(
+                () => createTicketAction({ points: wanted, key: newId() }, secret),
+                (made) => {
+                  setAsking(false);
+                  setTicket(made);
+                },
+                askRules,
+              )
+            }
+          />
         )}
       </section>
       <AgentList list={agents.list} />
@@ -421,9 +466,13 @@ type News = { request: PlayerRequest | null; status: "pending" | "done" | "cance
  */
 export function AgentRequest({ rulesRead, onRulesRead, onChanged }: { rulesRead: boolean; onRulesRead: () => void; onChanged: () => void }) {
   const [request, setRequest] = useState<PlayerRequest | null>(null);
+  /** The request whose card is open. */
+  const [asking, setAsking] = useState<string | null>(null);
+  /** Given for the code secret, and only for the request it was asked for. */
+  const [number, setNumber] = useState<{ id: string; secret: string } | null>(null);
   const [given, setGiven] = useState<{ amount: string; taken: number } | null>(null);
   const shown = useRef<PlayerRequest | null>(null);
-  const { pending, problem, send } = useSend();
+  const { pending, problem, setProblem, send } = useSend();
 
   const look = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
@@ -460,6 +509,7 @@ export function AgentRequest({ rulesRead, onRulesRead, onChanged }: { rulesRead:
     );
   }
   if (!request) return null;
+  const secret = number?.id === request.id ? number.secret : null;
   return (
     <section aria-label="Demande d’un agent" className={cn(NARROW, "mt-[18px]")}>
       <p className="w-fit rounded-full bg-[#fff0bf] px-3.5 py-1 text-[14px] font-bold text-[#6b4700]">Demande d’un agent</p>
@@ -472,17 +522,41 @@ export function AgentRequest({ rulesRead, onRulesRead, onChanged }: { rulesRead:
       <Line label="L’agent te donne" tone="yellow">
         {money(request.moneyMinor, request.currency)}
       </Line>
-      {request.secret ? (
+      {secret ? (
         <>
           <p className={cn(LABEL, "mt-4")}>Ton code à lui montrer</p>
           <Dark className="text-[46px] leading-[54px] tracking-[0.08em] lg:text-[58px] lg:leading-[66px]">
-            {request.secret.slice(0, 3)} {request.secret.slice(3)}
+            {secret.slice(0, 3)} {secret.slice(3)}
           </Dark>
           <Warning red>Tu n’es pas avec {request.name} ? Ne donne ce code à personne.</Warning>
           <p className={cn(GREY, "mt-3 text-[14px] leading-5 lg:text-[16px]")}>Le code marche une seule fois, pendant 10 minutes.</p>
         </>
+      ) : rulesRead ? (
+        <button type="button" onClick={() => setAsking(request.id)} className={YELLOW}>
+          Accepter ce retrait
+        </button>
       ) : (
-        !rulesRead && <AgentRules onRead={onRulesRead} />
+        <AgentRules onRead={onRulesRead} />
+      )}
+      {asking === request.id && !secret && (
+        <SecretCodeCard
+          what={`Retirer ${points(request.points)} chez ${request.name}`}
+          pending={pending}
+          problem={problem}
+          onClose={() => {
+            setAsking(null);
+            setProblem(null);
+          }}
+          onCode={(code) =>
+            void send(
+              () => showNumberAction(request.id, code),
+              (found) => {
+                setAsking(null);
+                setNumber({ id: request.id, secret: found });
+              },
+            )
+          }
+        />
       )}
       <Problem>{problem}</Problem>
       <button

@@ -3,12 +3,12 @@
  * administrator looks for the money, then the points move.
  *
  *  - the price and the points are fixed when the request is sent;
- *  - one payment reference buys once (unique in the database);
+ *  - one payment reference buys once, with or without its dots and dashes;
  *  - receiving sells the points and writes the money in ONE transaction,
  *    with the request locked: two clicks give the points once.
  */
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { agents } from "@/lib/db/schema/agents";
@@ -18,12 +18,12 @@ import { profiles } from "@/lib/db/schema/profiles";
 import { wallets } from "@/lib/db/schema/wallet";
 import { recordCash } from "./cash";
 import { postInternalMovementInTx, type DbTx } from "./engine";
-import { WalletError } from "./errors";
+import { refuseOwn, WalletError } from "./errors";
 import { fromSitePosting } from "./ledger";
 import { POINTS_CURRENCY, type DepositStatus } from "./points-types";
 import { pointsFor } from "./prices";
 import { getWalletSettings } from "./settings";
-import { ensureWallet } from "./wallet";
+import { assertWalletOperable, ensureWallet } from "./wallet";
 
 export type DepositRow = typeof depositRequests.$inferSelect;
 
@@ -42,14 +42,22 @@ export async function createDeposit(input: {
 
   return db.transaction(async (tx) => {
     // One request of this player at a time, and never during the deletion of the account.
-    await tx.select({ id: wallets.id }).from(wallets).where(eq(wallets.id, wallet.id)).for("update");
+    const [locked] = await tx.select().from(wallets).where(eq(wallets.id, wallet.id)).for("update");
     const sent = await tx.$count(depositRequests, eq(depositRequests.idempotencyKey, idempotencyKey));
     if (sent) return { duplicate: true };
+    assertWalletOperable(locked);
 
     if (input.currency !== settings.currency || pointsFor(input.moneyMinor, settings.buyMinorPerPoint) !== input.points) {
       throw new WalletError("invalid_state", "The price changed.", { deposit: "price" });
     }
-    const written = await tx
+    // « AB.12 » and « AB12 » are one payment: the unique index compares the text only.
+    const plain = input.reference.replace(/[^A-Z0-9]/g, "");
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`deposit-reference:${plain}`}))`);
+    const used = await tx.$count(
+      depositRequests,
+      and(sql`regexp_replace(${depositRequests.reference}, '[^A-Z0-9]', '', 'g') = ${plain}`, inArray(depositRequests.status, ["pending", "received"])),
+    );
+    const written = used ? [] : await tx
       .insert(depositRequests)
       .values({
         id: randomUUID(),
@@ -120,6 +128,7 @@ export async function receiveDeposit(id: string, adminId: string): Promise<{ dep
   return db.transaction(async (tx) => {
     const deposit = await lockDeposit(tx, id);
     if (isDone(deposit, "received")) return { deposit, duplicate: true };
+    refuseOwn(adminId, deposit.userId);
 
     const [wallet] = await tx
       .select({ id: wallets.id })
@@ -136,6 +145,7 @@ export async function receiveDeposit(id: string, adminId: string): Promise<{ dep
       posting: fromSitePosting({ walletId: wallet.id, amountMinor: deposit.amountMinor }),
       idempotencyKey: key,
       metadata: { reason, adminId, direction: "credit", kind: "sale", depositRequestId: id },
+      evenFrozen: true,
     });
     await recordCash(tx, {
       kind: "sale",

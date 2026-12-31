@@ -33,6 +33,7 @@ import {
   settleStakes,
   getMatchStake,
 } from "../match-stakes";
+import { withHistoryOpen } from "./fund";
 
 const HAS_DB = !!process.env.DATABASE_URL;
 const dbSuite = HAS_DB ? describe : describe.skip;
@@ -96,7 +97,7 @@ dbSuite("match-stakes service (database)", () => {
     walletC = (await ensureWallet(USER_C, CURRENCY)).id;
   }, 120_000);
 
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}, ${USER_C}))`;
     const txScope = sql`(select id from wallet_transactions where wallet_id in ${walletsOf})`;
     const roomScope = sql`(select id from match_stakes where room_id like 'room-%')`;
@@ -106,7 +107,7 @@ dbSuite("match-stakes service (database)", () => {
     await db.delete(walletTransactions).where(sql`wallet_id in ${walletsOf}`);
     await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B}, ${USER_C})`);
     await db.delete(user).where(sql`id in (${USER_A}, ${USER_B}, ${USER_C})`);
-  }, 120_000);
+  }), 120_000);
 
   test("createMatchStake is idempotent per room", async () => {
     const roomId = room();

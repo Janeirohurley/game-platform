@@ -8,7 +8,7 @@ import { requireAgent, termsOf } from "@/lib/agents/page";
 export const metadata: Metadata = { title: "Retrait — Espace agent" };
 
 export default async function AgentWithdrawalPage() {
-  const { agent, open, stopped } = await requireAgent();
+  const { agent, open, stopped } = await requireAgent("withdrawal");
   return (
     <AgentFrame title="Retrait" back>
       <AgentCard>{stopped || !open ? <Warning>{stopped}</Warning> : <WithdrawalForm terms={termsOf(open)} code={agent.code} />}</AgentCard>

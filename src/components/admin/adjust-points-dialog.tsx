@@ -168,7 +168,7 @@ export function PointsWindow({
           required={!sale}
           className={cn(FIELD, "mt-2 h-[50px]")}
         />
-        <p className={cn(HINT, "mt-1.5")}>{target.name} verra ce mouvement dans son historique.</p>
+        <p className={cn(HINT, "mt-1.5")}>{target.name} verra ce mouvement dans son historique{!sale && ", et lira ce texte dans son mail"}.</p>
         <div
           id="points-after"
           aria-live="polite"

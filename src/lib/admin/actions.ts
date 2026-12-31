@@ -21,6 +21,7 @@
 import { headers } from "next/headers";
 
 import { requestDeletion, REFUSALS } from "@/lib/account/deletion";
+import { keepOpenConnections } from "@/lib/account/connections";
 import { getSeat } from "@/lib/admin/realtime-rooms";
 import { formatDay } from "@/lib/admin/format";
 import { auth } from "@/lib/auth";
@@ -35,7 +36,7 @@ export interface AdminActionResult {
 
 export async function banUserAction(input: {
   userId: string;
-  /** Mandatory: it stays in the journal, the player never reads it. */
+  /** Mandatory: it stays in the journal, and it is in the mail to the player. */
   reason: string;
   /** Duration in days; 0 / undefined = permanent. */
   days?: number;
@@ -63,7 +64,12 @@ export async function banUserAction(input: {
     },
   };
 
+  // Excluded says more than disabled: lifting or changing it goes another way.
+  if (target.excluded) return { ok: false, message: "Ce compte est déjà exclu." };
+
   try {
+    // Better Auth deletes the sessions: what they prove stays.
+    await keepOpenConnections(input.userId);
     await auth.api.banUser({
       body: {
         userId: input.userId,
@@ -100,6 +106,8 @@ export async function unbanUserAction(input: {
     target,
   };
 
+  if (target.excluded) return { ok: false, message: "Ce compte est exclu. Lève d’abord l’exclusion." };
+
   try {
     await auth.api.unbanUser({
       body: { userId: input.userId },
@@ -132,6 +140,7 @@ export async function setUserRoleAction(input: {
   if (target.isBot) {
     return { ok: false, message: "Un robot ne peut pas être admin." };
   }
+  if (target.excluded) return { ok: false, message: "Ce compte est exclu. Lève d’abord l’exclusion." };
   const auditBase = {
     actor: { id: session.user.id, email: session.user.email },
     target,
@@ -175,6 +184,7 @@ export async function revokeUserSessionsAction(input: {
   };
 
   try {
+    await keepOpenConnections(input.userId);
     await auth.api.revokeUserSessions({
       body: { userId: input.userId },
       headers: await headers(),

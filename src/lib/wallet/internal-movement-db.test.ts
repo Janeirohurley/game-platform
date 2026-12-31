@@ -36,6 +36,7 @@ import {
   stakeRefundPosting,
 } from "./ledger";
 import { ensureWallet } from "./wallet";
+import { withHistoryOpen } from "./__tests__/fund";
 
 const HAS_DB = !!process.env.DATABASE_URL;
 const dbSuite = HAS_DB ? describe : describe.skip;
@@ -110,14 +111,14 @@ dbSuite("postInternalMovement (game stakes, database)", () => {
     walletB = (await ensureWallet(USER_B, CURRENCY)).id;
   }, 30_000);
 
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     const walletsOf = sql`(select id from wallets where user_id in (${USER_A}, ${USER_B}))`;
     const txScope = sql`(select id from wallet_transactions where wallet_id in ${walletsOf})`;
     await db.delete(ledgerEntries).where(sql`transaction_id in ${txScope}`);
     await db.delete(walletTransactions).where(sql`wallet_id in ${walletsOf}`);
     await db.delete(wallets).where(sql`user_id in (${USER_A}, ${USER_B})`);
     await db.delete(user).where(sql`id in (${USER_A}, ${USER_B})`);
-  }, 30_000);
+  }), 30_000);
 
   test("a stake debits the wallet into the per-match escrow", async () => {
     await fund(walletA, 5_000);

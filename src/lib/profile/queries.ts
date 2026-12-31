@@ -364,6 +364,7 @@ export async function getProfileByUsername(username: string) {
             and(
                 sql`lower(${profiles.username}) = lower(${username})`,
                 isNull(user.deletionRequestedAt),
+                isNull(user.excludedAt),
             ),
         )
         .limit(1);

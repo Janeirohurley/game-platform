@@ -95,6 +95,7 @@ export function assertWalletOperable(wallet: WalletRow): void {
     throw new WalletError(
       "forbidden",
       `This wallet is ${wallet.status} and cannot move money.`,
+      { reason: "frozen" },
     );
   }
 }

@@ -77,6 +77,20 @@ suite("deposits (database)", () => {
     expect(both.filter(Boolean)).toEqual(["reference"]);
   });
 
+  test("dots and dashes do not make another payment", async () => {
+    const plain = randomUUID().replaceAll("-", "").toUpperCase();
+    const dotted = `${plain.slice(0, 4)}.${plain.slice(4)}`;
+    const both = await Promise.all([fails(buy({ reference: plain })), fails(buy({ reference: dotted, userId: TWO }))]);
+    expect(both.filter(Boolean)).toEqual(["reference"]);
+  });
+
+  test("an administrator does not receive their own purchase", async () => {
+    await buy();
+    const { id } = await last();
+    expect(await fails(receiveDeposit(id, ONE))).toBe("forbidden");
+    expect((await last()).status).toBe("pending");
+  });
+
   test("the same send twice is one purchase; a refused one can be sent again", async () => {
     const sent = { reference: randomUUID().toUpperCase(), idempotencyKey: randomUUID() };
     expect([await buy(sent), await buy(sent)]).toEqual([{ duplicate: false }, { duplicate: true }]);

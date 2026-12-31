@@ -56,8 +56,10 @@ export function ProfileSecurity({
   const load = useCallback(async () => {
     const { data, error: failure } = await authClient
       .listSessions()
-      .catch(() => ({ data: null, error: true }));
-    if (failure) setError("Impossible de voir tes appareils. Réessaie.");
+      .catch(() => ({ data: null, error: { status: 0 } }));
+    // The list is only given to someone who signed in less than a day ago.
+    if (failure?.status === 403) setError("Pour voir tes appareils, déconnecte-toi puis reconnecte-toi.");
+    else if (failure) setError("Impossible de voir tes appareils. Réessaie.");
     else setDevices((data ?? []) as Device[]);
   }, []);
 
@@ -200,6 +202,11 @@ export function ProfileSecurity({
         <Box icon="mot-de-passe" title="Mot de passe" text="On t’envoie un lien par mail.">
           <Link href="/forgot-password" className={ACTION}>
             Changer mon mot de passe
+          </Link>
+        </Box>
+        <Box icon="mot-de-passe" title="Code secret" text="Il protège tes points quand ils partent.">
+          <Link href="/code-secret" className={ACTION}>
+            Choisir ou changer
           </Link>
         </Box>
         {onChangeVisibility && (

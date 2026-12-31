@@ -25,6 +25,7 @@ export async function GET(request: Request) {
         minStakePoints: settings.minStakePoints,
         maxStakePoints: settings.maxStakePoints,
         contactInstructions: settings.contactInstructions,
+        closed: settings.closed.filter((rule) => /^(deposit|withdrawal):/.test(rule)),
       },
     });
   } catch (error) {

@@ -608,6 +608,14 @@
 /* --- A phone lying down: you and your buttons on the left, the other on the right ------------ */
 
 @media (orientation: landscape) and (max-height: 520px) {
+  /* The chat, the players: over the table, which keeps its size */
+  .jeu > div > section {
+    position: absolute;
+    top: 56px;
+    right: 10px;
+    bottom: 8px;
+    height: auto;
+  }
   .jeu > header {
     position: absolute;
     top: 0;

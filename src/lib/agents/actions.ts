@@ -4,7 +4,10 @@ import { randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { ZodError } from "zod";
 
+import { CodeError } from "@/lib/account/code-guard";
+import { checkSecretCode } from "@/lib/account/secret-code";
 import { auth } from "@/lib/auth";
+import { notify } from "@/lib/mails/notify";
 import { depositRequestSchema } from "@/lib/validation/wallet";
 import { createDeposit } from "@/lib/wallet/deposit-requests";
 import { WalletError } from "@/lib/wallet/errors";
@@ -32,10 +35,12 @@ const searches = new RateLimiter({ windowMs: 60_000, max: 40 });
 const sends = new RateLimiter({ windowMs: 60_000, max: 15 });
 
 function messageOf(error: unknown): string {
-  if (error instanceof AgentError) return error.message;
+  if (error instanceof AgentError || error instanceof CodeError) return error.message;
   if (error instanceof ZodError) return "Ces informations ne vont pas. Vérifie-les.";
   if (error instanceof WalletError) {
+    if (error.details?.gift) return "Les points offerts par le parrainage servent à jouer. Ils ne se retirent pas.";
     if (error.code === "insufficient_funds") return "Il n’y a pas assez de points pour cette opération.";
+    if (error.details?.reason === "frozen") return "Les points de ce compte sont bloqués pour le moment.";
     if (error.code === "budget_low") return "Le système n’a plus assez de points pour le moment. Réessaie plus tard.";
     if (error.details?.deposit === "reference") return "Cette référence a déjà servi. Vérifie-la.";
     if (error.details?.deposit === "price") return "Le prix vient de changer. Regarde le nouveau nombre de points.";
@@ -56,6 +61,12 @@ async function run<Value>(limiter: RateLimiter, work: (userId: string) => Promis
   }
 }
 
+/** Points leave this account: its owner typed their own 6 digits, which are read before anything else. */
+const withCode = async <Value>(userId: string, code: string, work: () => Promise<Value>) => {
+  await checkSecretCode(userId, secretSchema.parse(code));
+  return work();
+};
+
 /** Only an agent may look for a player by name. */
 async function agentOnly(userId: string) {
   if ((await getAgent(userId))?.status !== "active") refuse("Ton compte agent n’est pas en service.");
@@ -73,18 +84,29 @@ export async function acceptRulesAction() {
   return run(sends, (userId) => operations.acceptAgentRules(userId));
 }
 
-export async function withdrawAtAgentAction(input: unknown) {
+export async function withdrawAtAgentAction(input: unknown, code: string) {
   return run(sends, async (playerId) => {
-    const { doneAt } = await operations.withdrawAtAgent({ playerId, ...withdrawSchema.parse(input) });
+    const { doneAt } = await withCode(playerId, code, () => operations.withdrawAtAgent({ playerId, ...withdrawSchema.parse(input) }));
     return { doneAt };
   });
 }
 
-export async function createTicketAction(input: unknown) {
+export async function createTicketAction(input: unknown, code: string) {
   return run(sends, async (playerId) => {
-    const { id, points, moneyMinor, currency } = await operations.createTicket({ playerId, ...pointsSchema.parse(input) });
+    const { id, points, moneyMinor, currency } = await withCode(playerId, code, () => operations.createTicket({ playerId, ...pointsSchema.parse(input) }));
     return { id, points, moneyMinor, currency };
   });
+}
+
+/** The number an agent waits for: it is what makes the points leave. */
+export async function showNumberAction(id: string, code: string) {
+  return run(sends, (playerId) =>
+    withCode(playerId, code, async () => {
+      const request = await operations.getRequestForPlayer(playerId);
+      if (request?.id !== idSchema.parse(id)) return refuse("Cette demande n’est plus valable. Demande à l’agent de recommencer.");
+      return request.secret ?? refuse("Lis d’abord les quatre règles.");
+    }),
+  );
 }
 
 /** For the player and for the agent: the service checks whose it is. */
@@ -101,6 +123,7 @@ export async function applyAsAgentAction(input: unknown) {
     const { fullName, phone, town, place } = applicationSchema.parse(input);
     if (!(await getOpenAgents())) refuse("Les agents sont fermés pour le moment.");
     await applyAsAgent(userId, { fullName, phone, town, place });
+    notify("agent.ask", userId);
   });
 }
 
@@ -112,9 +135,9 @@ export async function findPlayerAction(username: string) {
   });
 }
 
-export async function depositAtAgentAction(input: unknown) {
+export async function depositAtAgentAction(input: unknown, code: string) {
   return run(sends, async (agentId) => {
-    const { points, moneyMinor, currency, commission } = await operations.depositAtAgent({ agentId, ...depositSchema.parse(input) });
+    const { points, moneyMinor, currency, commission } = await withCode(agentId, code, () => operations.depositAtAgent({ agentId, ...depositSchema.parse(input) }));
     return { points, moneyMinor, currency, commission };
   });
 }
@@ -142,14 +165,15 @@ export async function askSupplyAction(input: { office: boolean } & Record<string
     await agentOnly(userId);
     const reference = input.office ? `BUREAU-${randomBytes(3).toString("hex").toUpperCase()}` : input.reference;
     const sent = depositRequestSchema.parse({ ...input, reference, payerNumber: input.office ? "00000000" : input.payerNumber });
-    await createDeposit({ userId, ...sent, payerNumber: input.office ? null : sent.payerNumber });
+    const { duplicate } = await createDeposit({ userId, ...sent, payerNumber: input.office ? null : sent.payerNumber });
+    if (!duplicate) notify("wallet.deposit.ask", userId, sent);
     return { reference: sent.reference };
   });
 }
 
-export async function askCashAction(input: unknown) {
+export async function askCashAction(input: unknown, code: string) {
   return run(sends, async (agentId) => {
-    await operations.askCash({ agentId, ...pointsSchema.parse(input) });
+    await withCode(agentId, code, () => operations.askCash({ agentId, ...pointsSchema.parse(input) }));
   });
 }
 

@@ -20,13 +20,18 @@ const never = () => () => {};
 export function QrCode({ path, label }: { path: string; label: string }) {
   // The address the visitor uses, so known by the browser only.
   const origin = useSyncExternalStore(never, () => window.location.origin, () => "");
+  return <QrPicture text={origin && origin + path} label={label} />;
+}
+
+/** Nothing to say yet: an empty square keeps the place. */
+export function QrPicture({ text, label }: { text: string; label: string }) {
   const { size, squares } = useMemo(() => {
-    const rows = encodeQR(origin + path, "raw", { border: 4 });
+    const rows = encodeQR(text || " ", "raw", { border: 4 });
     return { size: rows.length, squares: rows.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ""))).join("") };
-  }, [origin, path]);
+  }, [text]);
   return (
     <svg role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="mx-auto mt-3 block w-full max-w-[260px] rounded-[18px] border-2 border-[#d5cee9] bg-white">
-      {origin && <path d={squares} fill="#14102b" />}
+      {text && <path d={squares} fill="#14102b" />}
     </svg>
   );
 }

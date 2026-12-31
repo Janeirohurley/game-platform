@@ -9,7 +9,7 @@ import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { referrals } from "@/lib/db/schema/referrals";
 import { ledgerEntries, wallets } from "@/lib/db/schema/wallet";
 import type { DbTx } from "@/lib/wallet/engine";
-import { refuse } from "./errors";
+import { OWN, refuse } from "./errors";
 
 export type Agent = typeof agents.$inferSelect;
 
@@ -64,6 +64,7 @@ export async function lockAgent(tx: DbTx, by: { userId: string } | { code: strin
 
 /** Accept, refuse, suspend, put back. Gives the agent as it is now. */
 export async function decideAgent(userId: string, wanted: "active" | "refused" | "suspended", adminId: string, note?: string): Promise<Agent> {
+  if (wanted === "active" && userId === adminId) refuse(OWN);
   return db.transaction(async (tx) => {
     // Two agents accepted together must not take the same code.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('agent-code'))`);
@@ -149,6 +150,11 @@ export const agentAtWork = (tx: DbTx, userId: string) => tx.$count(agents, and(e
 /** The account is emptied: the operations stay, without who it was. */
 export async function forgetAgent(tx: DbTx, userId: string) {
   await tx.update(agents).set({ fullName: "", phone: "", town: "", place: "" }).where(eq(agents.userId, userId));
+  await forgetPending(tx, userId);
+}
+
+/** Its codes shown and not used yet do nothing any more. */
+export async function forgetPending(tx: DbTx, userId: string) {
   await tx
     .update(agentOperations)
     .set({ status: "cancelled", secret: null })

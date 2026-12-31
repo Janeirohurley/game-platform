@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { SecretCodeCard } from "@/components/account/secret-code";
 import { ThreePiles } from "@/components/coins";
 import { CARD_TITLE, points } from "@/components/wallet/wallet-shared";
 import {
@@ -116,6 +117,7 @@ export function DepositForm({ terms, balance, initialPlayer }: { terms: Terms; b
   const [player, setPlayer] = useState<Found | null>(null);
   const [cash, setCash] = useState("");
   const [done, setDone] = useState<{ sent: number; to: string; commission: number } | null>(null);
+  const [asking, setAsking] = useState(false);
   const key = useRef(newId());
   const { pending, problem, setProblem, send } = useSend();
 
@@ -152,58 +154,74 @@ export function DepositForm({ terms, balance, initialPlayer }: { terms: Terms; b
   }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!player || !amount || moneyMinor === null || wrong) return;
-        void send(
-          () => depositAtAgentAction({ username: player.name, moneyMinor, points: amount, key: key.current }),
-          ({ points: sent, commission }) => {
-            key.current = newId();
-            setDone({ sent, to: player.name, commission });
-            router.refresh();
-          },
-        );
-      }}
-    >
-      <AgentScan
-        className="mt-0"
-        onPlayer={(scanned) => {
-          if (scanned === name) return;
-          setName(scanned);
-          setPlayer(null);
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (player && amount && !wrong) setAsking(true);
         }}
-      />
-      <PlayerField typed={name} onType={setName} player={player} onFound={setPlayer}>
-        Demande-lui si c’est bien lui
-      </PlayerField>
-      <TextField
-        id="deposit-cash"
-        label="Argent reçu en main"
-        unit={terms.currency}
-        inputMode="decimal"
-        value={cash}
-        aria-invalid={wrong !== null}
-        onChange={(event) => {
-          setCash(event.target.value);
-          setProblem(null);
-        }}
-      />
-      <Line label="Il reçoit" tone="yellow">
-        {points(wrong ? 0 : (amount ?? 0))}
-      </Line>
-      <Line label="Il te restera" tone="mauve">
-        {points(balance - (wrong ? 0 : (amount ?? 0)))}
-      </Line>
-      <Line label="Tu gagnes" tone="green">
-        + {points(commissionOf(wrong ? 0 : (amount ?? 0), terms.depositBps))}
-      </Line>
-      <Warning>Compte l’argent avant. Un dépôt envoyé ne s’annule pas ici.</Warning>
-      <Problem>{wrong ?? problem}</Problem>
-      <button type="submit" disabled={!player || !amount || wrong !== null || pending} className={YELLOW}>
-        {pending ? "Envoi…" : amount && !wrong ? `Envoyer ${points(amount)}` : "Envoyer"}
-      </button>
-    </form>
+      >
+        <AgentScan
+          className="mt-0"
+          onPlayer={(scanned) => {
+            if (scanned === name) return;
+            setName(scanned);
+            setPlayer(null);
+          }}
+        />
+        <PlayerField typed={name} onType={setName} player={player} onFound={setPlayer}>
+          Demande-lui si c’est bien lui
+        </PlayerField>
+        <TextField
+          id="deposit-cash"
+          label="Argent reçu en main"
+          unit={terms.currency}
+          inputMode="decimal"
+          value={cash}
+          aria-invalid={wrong !== null}
+          onChange={(event) => {
+            setCash(event.target.value);
+            setProblem(null);
+          }}
+        />
+        <Line label="Il reçoit" tone="yellow">
+          {points(wrong ? 0 : (amount ?? 0))}
+        </Line>
+        <Line label="Il te restera" tone="mauve">
+          {points(balance - (wrong ? 0 : (amount ?? 0)))}
+        </Line>
+        <Line label="Tu gagnes" tone="green">
+          + {points(commissionOf(wrong ? 0 : (amount ?? 0), terms.depositBps))}
+        </Line>
+        <Warning>Compte l’argent avant. Un dépôt envoyé ne s’annule pas ici.</Warning>
+        <Problem>{wrong ?? problem}</Problem>
+        <button type="submit" disabled={!player || !amount || wrong !== null || pending} className={YELLOW}>
+          {pending ? "Envoi…" : amount && !wrong ? `Envoyer ${points(amount)}` : "Envoyer"}
+        </button>
+      </form>
+      {asking && player && amount && moneyMinor !== null && (
+        <SecretCodeCard
+          what={`Envoyer ${points(amount)} à ${player.name}`}
+          pending={pending}
+          problem={problem}
+          onClose={() => {
+            setAsking(false);
+            setProblem(null);
+          }}
+          onCode={(code) =>
+            void send(
+              () => depositAtAgentAction({ username: player.name, moneyMinor, points: amount, key: key.current }, code),
+              ({ points: sent, commission }) => {
+                key.current = newId();
+                setAsking(false);
+                setDone({ sent, to: player.name, commission });
+                router.refresh();
+              },
+            )
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -512,40 +530,55 @@ function Place({ label = "Où aller", children }: { label?: string; children: st
 
 export function CashForm({ buyMinorPerPoint, currency, balance, office }: { buyMinorPerPoint: number; currency: string; balance: number; office: string }) {
   const router = useRouter();
+  const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
   const { pending, problem, setProblem, send } = useSend();
   const wanted = readPoints(typed);
   const wrong = !typed.trim() ? null : wanted === null ? "Écris un nombre entier." : wanted > balance ? `Tu n’as que ${points(balance)}.` : null;
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (wanted && !wrong) void send(() => askCashAction({ points: wanted, key: newId() }), () => router.refresh());
-      }}
-    >
-      <p className={cn(GREY, "text-[15px] lg:text-[17px]")}>Tu as {points(balance)}.</p>
-      <TextField
-        id="cash-points"
-        label="Points à rendre"
-        unit="points"
-        inputMode="numeric"
-        value={typed}
-        aria-invalid={wrong !== null}
-        onChange={(event) => {
-          setTyped(event.target.value);
-          setProblem(null);
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (wanted && !wrong) setAsking(true);
         }}
-      />
-      <Line label="Le bureau te donne" tone="yellow">
-        {money((wrong ? 0 : (wanted ?? 0)) * buyMinorPerPoint, currency)}
-      </Line>
-      <Place>{office}</Place>
-      <Warning>Tes points partent quand tu donnes ton code au bureau. Donne-le après avoir reçu l’argent.</Warning>
-      <Problem>{wrong ?? problem}</Problem>
-      <button type="submit" disabled={!wanted || wrong !== null || pending} className={YELLOW}>
-        {pending ? "Un instant…" : "Préparer mon passage"}
-      </button>
-    </form>
+      >
+        <p className={cn(GREY, "text-[15px] lg:text-[17px]")}>Tu as {points(balance)}.</p>
+        <TextField
+          id="cash-points"
+          label="Points à rendre"
+          unit="points"
+          inputMode="numeric"
+          value={typed}
+          aria-invalid={wrong !== null}
+          onChange={(event) => {
+            setTyped(event.target.value);
+            setProblem(null);
+          }}
+        />
+        <Line label="Le bureau te donne" tone="yellow">
+          {money((wrong ? 0 : (wanted ?? 0)) * buyMinorPerPoint, currency)}
+        </Line>
+        <Place>{office}</Place>
+        <Warning>Tes points partent quand tu donnes ton code au bureau. Donne-le après avoir reçu l’argent.</Warning>
+        <Problem>{wrong ?? problem}</Problem>
+        <button type="submit" disabled={!wanted || wrong !== null || pending} className={YELLOW}>
+          {pending ? "Un instant…" : "Préparer mon passage"}
+        </button>
+      </form>
+      {asking && wanted && (
+        <SecretCodeCard
+          what={`Rendre ${points(wanted)} au bureau`}
+          pending={pending}
+          problem={problem}
+          onClose={() => {
+            setAsking(false);
+            setProblem(null);
+          }}
+          onCode={(code) => void send(() => askCashAction({ points: wanted, key: newId() }, code), () => router.refresh())}
+        />
+      )}
+    </>
   );
 }
 

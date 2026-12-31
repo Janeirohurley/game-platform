@@ -265,8 +265,9 @@ button.adversaire:focus-visible {
   }
   .jeu > div > section {
     inset: auto 8px 8px;
+    width: auto;
     height: 55%;
-    max-height: none;
+    max-height: 480px;
   }
   .corps {
     display: flex;

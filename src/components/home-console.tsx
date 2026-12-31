@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import ControllerViewer, {
 } from "@/components/controller-viewer";
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { controllerViewerConfig } from "@/lib/controller-config";
+import { getGameBySlug } from "@/lib/games/registry";
 import { HOME_GAMES, HOME_SCREENS } from "@/lib/home-games";
 import { cn } from "cn";
 
@@ -43,9 +44,22 @@ function Key({ path }: { path: string }) {
 }
 
 /** The controller is the menu: arrows change the game, the cross plays it. */
-export default function HomeConsole() {
+export default function HomeConsole({ closed }: { closed: readonly string[] }) {
   const router = useRouter();
-  const [selected, setSelected] = useState(0);
+  /** The places of the games people see: the screens and the colours go by place. */
+  const shown = useMemo(() => {
+    const open = HOME_GAMES.flatMap(({ slug }, index) =>
+      closed.includes(`game:${getGameBySlug(slug)!.id}`) ? [] : [index],
+    );
+    return open.length > 0 ? open : HOME_GAMES.map((_, index) => index);
+  }, [closed]);
+  const [chosen, setSelected] = useState(shown[0]);
+  const selected = shown.includes(chosen) ? chosen : shown[0];
+  const move = useCallback(
+    (offset: number) =>
+      setSelected((index) => shown[(Math.max(0, shown.indexOf(index)) + offset + shown.length) % shown.length]),
+    [shown],
+  );
   const [autoplay, setAutoplay] = useState(true);
 
   const game = HOME_GAMES[selected];
@@ -55,10 +69,8 @@ export default function HomeConsole() {
 
   const step = useCallback((offset: number) => {
     setAutoplay(false);
-    setSelected(
-      (index) => (index + offset + HOME_GAMES.length) % HOME_GAMES.length,
-    );
-  }, []);
+    move(offset);
+  }, [move]);
 
   useEffect(() => {
     if (
@@ -70,12 +82,12 @@ export default function HomeConsole() {
     }
 
     const timer = window.setInterval(
-      () => setSelected((index) => (index + 1) % HOME_GAMES.length),
+      () => move(1),
       AUTOPLAY_MS,
     );
 
     return () => window.clearInterval(timer);
-  }, [autoplay]);
+  }, [autoplay, move]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -167,7 +179,7 @@ export default function HomeConsole() {
           aria-label="Choisir un jeu"
           className="flex w-full max-w-[390px] justify-between px-3 md:max-w-[640px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
         >
-          {HOME_GAMES.map(({ slug, name, image }, index) => (
+          {shown.map((index) => [HOME_GAMES[index], index] as const).map(([{ slug, name, image }, index]) => (
             <button
               key={slug}
               type="button"

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { IkibuguzoLocalClient } from "./ikibuguzo-local-client";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   ...gamePreview("ikibuguzo"),
 };
 
-export default function IkibuguzoLocalPage() {
-  return <IkibuguzoLocalClient />;
+export default async function IkibuguzoLocalPage() {
+  return (await closedGamePage("ikibuguzo")) ?? <IkibuguzoLocalClient />;
 }

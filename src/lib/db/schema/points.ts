@@ -86,6 +86,9 @@ export const walletSettings = pgTable(
     /** « Budget bas » at this number of points or under. Null: no warning. */
     budgetAlertPoints: bigint("budget_alert_points", { mode: "number" }),
 
+    /** What an administrator closed (see lib/site-rules.ts). Empty: all is open. */
+    closed: text("closed").array().notNull().default([]),
+
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at")
       .defaultNow()

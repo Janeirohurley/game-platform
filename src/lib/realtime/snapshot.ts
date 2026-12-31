@@ -4,6 +4,7 @@ import type { Room } from "@colyseus/sdk";
 
 import { NO_STAKE } from "@/lib/games/stake";
 
+import { readTalk } from "./talk";
 import type {
   LobbyPendingRequestView,
   LobbyJoinRequestResultView,
@@ -38,6 +39,8 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
         currentTurn?: string | null;
         turnDeadline?: number;
         turnDurationMs?: number;
+        siteOff?: string;
+        hostOff?: string;
         stake?: {
           amount: number;
           split: Iterable<number>;
@@ -68,6 +71,9 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
       returnSeconds: stake?.returnSeconds ?? 0,
       refunded: stake?.refunded ?? "",
     },
+    siteOff: readTalk(state.siteOff),
+    hostOff: readTalk(state.hostOff),
+    off: readTalk(`${state.siteOff ?? ""},${state.hostOff ?? ""}`),
     gameId: state.gameId,
     gameName: state.gameName,
     minPlayers: state.minPlayers,

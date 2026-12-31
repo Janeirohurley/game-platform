@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { ChessLocalClient } from "./chess-local-client";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   ...gamePreview("chess"),
 };
 
-export default function ChessLocalPage() {
-  return <ChessLocalClient />;
+export default async function ChessLocalPage() {
+  return (await closedGamePage("chess")) ?? <ChessLocalClient />;
 }

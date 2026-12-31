@@ -1,5 +1,7 @@
 import "server-only";
 
+import { readTalk, type Talk } from "@/lib/realtime/talk";
+
 /**
  * Admin → realtime-server client for the Rooms table (Phase 7).
  *
@@ -27,6 +29,10 @@ export interface AdminRealtimeRoom {
   playerIds: string[];
   /** LIFECYCLE phase string published by the room. */
   phase: string;
+  /** Closed at this table: in all (`siteOff`), by its host, by an administrator. */
+  siteOff: Talk[];
+  hostOff: Talk[];
+  adminOff: Talk[];
 }
 
 export type AdminRoomsResult =
@@ -60,15 +66,52 @@ function readSecret(): string {
  * Asks the game server to compare its paid tables with the site now, instead
  * of at its next check, a minute later. Silent: that check comes anyway.
  */
-export async function askPaidCheck(): Promise<void> {
+export async function askPaidCheck(): Promise<boolean> {
   try {
-    await fetch(`${resolveRealtimeServerUrl()}/api/admin/paid-check`, {
+    const { ok } = await fetch(`${resolveRealtimeServerUrl()}/api/admin/paid-check`, {
       method: "POST",
       headers: { [SECRET_HEADER]: readSecret() },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    return ok;
   } catch (error) {
     console.error("[admin] paid check:", error);
+    return false;
+  }
+}
+
+/** Closes the chat, the sound or the picture of one table. False: it is gone. */
+export async function setTableOff(roomId: string, off: Talk[]): Promise<boolean> {
+  try {
+    const response = await fetch(`${resolveRealtimeServerUrl()}/api/admin/room-talk`, {
+      method: "POST",
+      headers: { [SECRET_HEADER]: readSecret(), "content-type": "application/json" },
+      body: JSON.stringify({ roomId, off }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return response.ok && ((await response.json()) as { ok?: boolean }).ok === true;
+  } catch (error) {
+    console.error("[admin] table talk:", error);
+    return false;
+  }
+}
+
+/**
+ * Takes a player out of every table, at once. True also when they sat nowhere;
+ * false: no answer. `back`: the exclusion is lifted, they may sit again at once.
+ */
+export async function removeFromTable(userId: string, back = false): Promise<boolean> {
+  try {
+    const { ok } = await fetch(`${resolveRealtimeServerUrl()}/api/admin/remove-player`, {
+      method: "POST",
+      headers: { [SECRET_HEADER]: readSecret(), "content-type": "application/json" },
+      body: JSON.stringify({ userId, back }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return ok;
+  } catch (error) {
+    console.error("[admin] remove player:", error);
+    return false;
   }
 }
 
@@ -103,6 +146,9 @@ export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
           spectators?: number;
           playerIds?: unknown;
           phase?: string;
+          siteOff?: string;
+          hostOff?: string;
+          adminOff?: string;
         };
       }[];
     };
@@ -119,6 +165,9 @@ export async function listActiveRealtimeRooms(): Promise<AdminRoomsResult> {
         ? room.metadata.playerIds.map(String)
         : [],
       phase: room.metadata?.phase ?? "",
+      siteOff: readTalk(room.metadata?.siteOff),
+      hostOff: readTalk(room.metadata?.hostOff),
+      adminOff: readTalk(room.metadata?.adminOff),
     }));
     return { ok: true, rooms };
   } catch (error) {

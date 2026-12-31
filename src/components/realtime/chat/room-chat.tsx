@@ -8,6 +8,9 @@ import { SidePanel } from "@/components/game-frame/game-frame";
 import { useRoomChat } from "@/lib/realtime";
 import { CHAT_MAX_CONTENT_LENGTH } from "@/lib/realtime/types";
 
+import { cn } from "cn";
+
+import styles from "./chat.module.css";
 import { MessageList } from "./message-list";
 
 /**
@@ -18,12 +21,15 @@ import { MessageList } from "./message-list";
 export function RoomChat({
   room,
   viewerUserId,
+  faces,
   open,
   onClose,
   onUnreadChange,
 }: {
   room: Room;
   viewerUserId: string;
+  /** The picture of each person, by user id. */
+  faces: Record<string, string>;
   open: boolean;
   onClose: () => void;
   onUnreadChange: (unread: number) => void;
@@ -31,6 +37,8 @@ export function RoomChat({
   const { messages, error, send, dismissError, typingUsers, notifyTyping } =
     useRoomChat(room);
   const [draft, setDraft] = useState("");
+  /** How many were sent: each one makes the plane take off. */
+  const [sent, setSent] = useState(0);
   const inputId = useId();
 
   // Opening the panel marks everything as seen, adjusted during render.
@@ -47,34 +55,25 @@ export function RoomChat({
     if (draft.trim().length === 0) return;
     send(draft);
     setDraft("");
+    setSent((count) => count + 1);
   };
 
   return (
     <SidePanel title="Chat" onClose={onClose}>
-      <MessageList messages={messages} viewerUserId={viewerUserId} />
-
-      {typingUsers.length > 0 && (
-        <p className="px-4 py-1 text-sm text-[#5d5679]" aria-live="polite">
-          {typingUsers.length === 1
-            ? `${typingUsers[0].name} écrit…`
-            : typingUsers.length === 2
-              ? `${typingUsers[0].name} et ${typingUsers[1].name} écrivent…`
-              : `${typingUsers[0].name} et ${typingUsers.length - 1} autres écrivent…`}
-        </p>
-      )}
+      <MessageList messages={messages} viewerUserId={viewerUserId} faces={faces} typingUsers={typingUsers} />
 
       {error && (
         <button
           type="button"
           role="alert"
           onClick={dismissError}
-          className="cursor-pointer bg-[#fde8e6] px-4 py-2 text-left text-sm text-[#a51d12]"
+          className={cn("shrink-0 cursor-pointer bg-[#fde8e6] px-4 py-2 text-left text-sm text-[#a51d12]", styles.refused)}
         >
           {error}
         </button>
       )}
 
-      <form onSubmit={submit} className="flex gap-2 p-2.5">
+      <form onSubmit={submit} className="flex shrink-0 gap-2 border-t-[1.5px] border-[#ece7f7] p-2.5">
         <label htmlFor={inputId} className="sr-only">
           Ton message
         </label>
@@ -89,15 +88,18 @@ export function RoomChat({
           maxLength={CHAT_MAX_CONTENT_LENGTH}
           autoComplete="off"
           placeholder="Écris un message"
-          className="h-11 min-w-0 flex-1 rounded-xl border-2 border-[#a79fc9] bg-white px-3 text-base outline-[#5b3fd0] placeholder:text-[#6b6380] focus-visible:outline-3"
+          className="h-11 min-w-0 flex-1 rounded-full border-2 border-[#a79fc9] bg-white px-4 text-base outline-none placeholder:text-[#6b6380] focus-visible:border-[#5b3fd0] focus-visible:ring-2 focus-visible:ring-[#5b3fd0]"
         />
         <button
           type="submit"
           disabled={draft.trim().length === 0}
           aria-label="Envoyer"
-          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl bg-[#ffd54a] outline-[#5b3fd0] focus-visible:outline-3 disabled:cursor-default disabled:opacity-50"
+          className={cn(
+            "grid size-11 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full bg-linear-to-b from-[#ffd54a] to-[#f6b71c] outline-[#5b3fd0] transition-transform focus-visible:outline-3 active:scale-90 disabled:cursor-default disabled:bg-none disabled:bg-[#ece7f7] disabled:text-[#6b6380] motion-reduce:transition-none",
+            draft.trim().length > 0 && styles.ready,
+          )}
         >
-          <SendHorizontal aria-hidden strokeWidth={2.4} className="size-5" />
+          <SendHorizontal key={sent} aria-hidden strokeWidth={2.4} className={cn("size-5", sent > 0 && styles.plane)} />
         </button>
       </form>
     </SidePanel>

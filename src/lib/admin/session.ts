@@ -1,7 +1,15 @@
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
+import { DOOR_COOKIE, doorIsOpen } from "./app-code";
+
+type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
+
+/** The digits of the phone, asked once for this session: a password or a mailbox alone opens nothing. */
+export async function requireAdminCode(session: Session) {
+  if (!(await doorIsOpen(session, (await cookies()).get(DOOR_COOKIE)?.value))) redirect("/code-admin");
+}
 
 /**
  * Page-level admin guard. The (admin) layout already shows the
@@ -26,6 +34,8 @@ export async function requireAdminSession() {
     // The layout renders the forbidden screen; the page adds nothing.
     redirect("/admin");
   }
+
+  await requireAdminCode(session);
 
   return session;
 }

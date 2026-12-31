@@ -10,9 +10,10 @@
  *    account of the site, never by the player.
  */
 import { randomInt, randomUUID } from "node:crypto";
-import { and, desc, eq, gte, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
+import { isBanned } from "@/lib/admin/format";
 import { db } from "@/lib/db";
 import { agentOperations, agents } from "@/lib/db/schema/agents";
 import { user } from "@/lib/db/schema/auth";
@@ -21,13 +22,17 @@ import { wallets } from "@/lib/db/schema/wallet";
 import { dayStart } from "@/lib/leaderboard/periods";
 import { recordCash } from "@/lib/wallet/cash";
 import { postInternalMovementInTx, type DbTx } from "@/lib/wallet/engine";
+import { assertGiftKept, getGiftMinor } from "@/lib/wallet/gifts";
 import { fromSitePosting, invert, SITE_ACCOUNT, type PostingLeg } from "@/lib/wallet/ledger";
 import { POINTS_CURRENCY } from "@/lib/wallet/points-types";
 import { pointsFor } from "@/lib/wallet/prices";
+import { getWalletSettings } from "@/lib/wallet/settings";
 import { ensureWallet } from "@/lib/wallet/wallet";
+import { notify } from "@/lib/mails/notify";
+import { readClosedRules } from "@/lib/site-rules";
 import { lockAgent, type Agent } from "./agents";
-import { refuse, RulesError } from "./errors";
-import { commissionOf, lastPayday, SECRET_MINUTES, SECRET_TRIES, withdrawalTerms } from "./rules";
+import { AGENT_CLOSED, OWN, refuse, RulesError } from "./errors";
+import { commissionOf, DAILY_TRIES, lastPayday, SECRET_MINUTES, SECRET_TRIES, withdrawalTerms } from "./rules";
 import { getAgentSettings, getOpenAgents } from "./settings";
 
 export type Operation = typeof agentOperations.$inferSelect;
@@ -38,6 +43,11 @@ const PRICE = "Le prix vient de changer. Regarde le nouveau montant.";
 const LATE = "Cette demande n’est plus valable. Recommence.";
 
 const openAgents = async (): Promise<Open> => (await getOpenAgents()) ?? refuse(CLOSED);
+/** For a new operation: one already prepared goes to its end. */
+async function openFor(kind: "deposit" | "withdrawal"): Promise<Open> {
+  if ((await readClosedRules()).includes(`${kind}:agent`)) refuse(AGENT_CLOSED[kind]);
+  return openAgents();
+}
 const inTenMinutes = () => new Date(Date.now() + SECRET_MINUTES * 60_000);
 const newSecret = () => String(randomInt(1_000_000)).padStart(6, "0");
 const isLate = (operation: Operation) => operation.expiresAt !== null && operation.expiresAt <= new Date();
@@ -118,6 +128,11 @@ async function finish(tx: DbTx, operation: Operation, agent: Agent, { settings, 
   if ((await handledToday(tx, agent.userId, currency)) + moneyMinor > settings.dailyLimitMinor) {
     refuse("Cet agent a atteint sa limite du jour.");
   }
+  const people = await tx
+    .select({ banned: user.banned, banExpires: user.banExpires })
+    .from(user)
+    .where(inArray(user.id, [agent.userId, operation.playerId!]));
+  if (people.length < 2 || people.some((account) => isBanned(account))) refuse("Un des deux comptes est bloqué.");
   // The price of the line must still be the one of today.
   const terms = kind === "deposit" ? { moneyMinor: points * prices.buyMinorPerPoint, agentPoints: points } : withdrawalTerms(points, prices);
   if (currency !== prices.currency || terms?.moneyMinor !== moneyMinor || terms.agentPoints !== agentPoints) refuse(PRICE);
@@ -149,6 +164,8 @@ async function finish(tx: DbTx, operation: Operation, agent: Agent, { settings, 
       operationId: id,
     },
   });
+  // The one who sends the points receives money for them.
+  await assertGiftKept(tx, deposit ? own.id : players.id, transaction.id);
   const [done] = await tx
     .update(agentOperations)
     .set({
@@ -161,6 +178,7 @@ async function finish(tx: DbTx, operation: Operation, agent: Agent, { settings, 
     })
     .where(eq(agentOperations.id, id))
     .returning();
+  notify(`agent.${deposit ? "deposit" : "withdrawal"}`, operation.playerId!, { points, moneyMinor, currency, code: agent.code });
   return done;
 }
 
@@ -191,7 +209,7 @@ function termsOf(points: number, { prices, settings }: Open) {
 // ---------------------------------------------------------------------------
 
 export async function depositAtAgent(input: { agentId: string; username: string; moneyMinor: number; points: number; key: string }) {
-  const open = await openAgents();
+  const open = await openFor("deposit");
   const player = await playerFor(input.username, input.agentId);
   if (pointsFor(input.moneyMinor, open.prices.buyMinorPerPoint) !== input.points) refuse(PRICE);
   return db.transaction(async (tx) => {
@@ -211,7 +229,7 @@ export async function depositAtAgent(input: { agentId: string; username: string;
 
 /** 1. The player types the code of the agent, and confirms. */
 export async function withdrawAtAgent(input: { playerId: string; code: string; points: number; moneyMinor: number; key: string }) {
-  const open = await openAgents();
+  const open = await openFor("withdrawal");
   const terms = termsOf(input.points, open);
   if (terms.moneyMinor !== input.moneyMinor) refuse(PRICE);
   await playerWallet(input.playerId);
@@ -228,7 +246,7 @@ export async function withdrawAtAgent(input: { playerId: string; code: string; p
 
 /** 2. The agent prepares it; the player reads a number, the agent types it. The number stays here. */
 export async function prepareWithdrawal(input: { agentId: string; username: string; points: number; key: string }) {
-  const open = await openAgents();
+  const open = await openFor("withdrawal");
   const player = await playerFor(input.username, input.agentId);
   const terms = termsOf(input.points, open);
   return db.transaction(async (tx) => {
@@ -266,6 +284,28 @@ async function trySecret(tx: DbTx, operation: Operation, typed: string): Promise
   return false;
 }
 
+/** A number is worth five tries, and a new request gives a new one: the day has its own limit. */
+async function refuseGuessing(tx: DbTx, { agentId, playerId }: Operation) {
+  const [wallet] = await tx.select({ rules: wallets.agentRulesAt }).from(wallets).where(and(eq(wallets.userId, playerId!), eq(wallets.currency, POINTS_CURRENCY)));
+  // Before the rules, the player cannot see the number.
+  if (!wallet?.rules) refuse("Le joueur doit d’abord lire les règles sur son téléphone.");
+  const wrong = (who: typeof agentOperations.agentId | typeof agentOperations.playerId, id: string) =>
+    sql<number>`coalesce(sum(${agentOperations.tries}) filter (where ${who} = ${id}), 0)::int`;
+  const [today] = await tx
+    .select({ agent: wrong(agentOperations.agentId, agentId!), player: wrong(agentOperations.playerId, playerId!) })
+    .from(agentOperations)
+    .where(
+      and(
+        eq(agentOperations.kind, "withdrawal"),
+        or(eq(agentOperations.agentId, agentId!), eq(agentOperations.playerId, playerId!)),
+        gte(agentOperations.createdAt, new Date(dayStart(Date.now()))),
+      ),
+    );
+  if (Math.max(today.agent, today.player) >= DAILY_TRIES) {
+    refuse("Trop de mauvais codes aujourd’hui. Le joueur peut encore faire son retrait depuis son téléphone.");
+  }
+}
+
 /** Null: a wrong number. It is an answer and not an error, or the try would not be written. */
 export async function confirmWithdrawal(input: { agentId: string; id: string; secret: string }): Promise<Operation | null> {
   const open = await openAgents();
@@ -278,13 +318,14 @@ export async function confirmWithdrawal(input: { agentId: string; id: string; se
       .for("update");
     if (!operation) return refuse(LATE);
     if (operation.status === "done") return operation;
+    await refuseGuessing(tx, operation);
     return (await trySecret(tx, operation, input.secret)) ? finish(tx, operation, agent, open) : null;
   });
 }
 
 /** 3. The player prepares it and shows it; the agent who opens the address takes it. */
 export async function createTicket(input: { playerId: string; points: number; key: string }) {
-  const open = await openAgents();
+  const open = await openFor("withdrawal");
   const terms = termsOf(input.points, open);
   await playerWallet(input.playerId);
   return db.transaction(async (tx) => {
@@ -341,7 +382,7 @@ export async function askCash(input: { agentId: string; points: number; key: str
   return db.transaction(async (tx) => {
     const agent = await lockAgent(tx, { userId: input.agentId });
     if (!agent?.code) refuse("Ton compte agent n’est pas en service.");
-    if (input.points > (await balanceOf(tx, own.id))) refuse("Tu n’as pas assez de points.");
+    if (input.points > (await balanceOf(tx, own.id)) - (await getGiftMinor(own.id, tx))) refuse("Tu n’as pas assez de points.");
     const key = `agent:${input.agentId}:${input.key}`;
     await tx
       .update(agentOperations)
@@ -349,10 +390,11 @@ export async function askCash(input: { agentId: string; points: number; key: str
       .where(
         and(eq(agentOperations.agentId, input.agentId), eq(agentOperations.kind, "cash_out"), eq(agentOperations.status, "pending"), ne(agentOperations.idempotencyKey, key)),
       );
-    const { operation } = await write(tx, {
+    const { operation, again } = await write(tx, {
       kind: "cash_out", agentId: input.agentId, playerId: null, points: input.points, agentPoints: input.points,
       moneyMinor: input.points * prices.buyMinorPerPoint, currency: prices.currency, secret: newSecret(), idempotencyKey: key,
     });
+    if (!again) notify("agent.cash.ask", input.agentId, operation);
     return operation;
   });
 }
@@ -364,7 +406,8 @@ async function balanceOf(tx: Pick<typeof db, "execute">, walletId: string): Prom
 
 /** The administrator gave the money and types the number of the agent. Null: a wrong number. */
 export async function giveCash(input: { agentId: string; id: string; secret: string; adminId: string }): Promise<Operation | null> {
-  const own = await ensureWallet(input.agentId, POINTS_CURRENCY);
+  if (input.agentId === input.adminId) refuse(OWN);
+  const [own, prices] = await Promise.all([ensureWallet(input.agentId, POINTS_CURRENCY), getWalletSettings()]);
   return db.transaction(async (tx) => {
     const agent = (await lockAgent(tx, { userId: input.agentId })) ?? refuse("Cet agent est introuvable.");
     const [operation] = await tx
@@ -374,6 +417,10 @@ export async function giveCash(input: { agentId: string; id: string; secret: str
       .for("update");
     if (!operation) return refuse(LATE);
     if (operation.status === "done") return operation;
+    // The agent may have asked days ago: the money must be the one of today.
+    if (operation.currency !== prices.currency || operation.moneyMinor !== operation.points * (prices.buyMinorPerPoint ?? 0)) {
+      refuse("Le prix a changé depuis cette demande. L’agent doit en faire une nouvelle.");
+    }
     if (!(await trySecret(tx, operation, input.secret))) return null;
 
     const key = `agent:${operation.id}`;
@@ -386,6 +433,7 @@ export async function giveCash(input: { agentId: string; id: string; secret: str
       idempotencyKey: key,
       metadata: { kind: "agent_cash", direction: "debit", reason, adminId: input.adminId, operationId: operation.id },
     });
+    await assertGiftKept(tx, own.id, transaction.id);
     await recordCash(tx, {
       kind: "agent", amountMinor: -operation.moneyMinor, currency: operation.currency, reason,
       adminId: input.adminId, idempotencyKey: key, transactionId: transaction.id,
@@ -425,6 +473,7 @@ export async function receiveCommissions(agentId: string): Promise<number> {
       idempotencyKey: `agent-commissions:${paid.map(({ id }) => id).sort()[0]}`,
       metadata: { kind: "commission", direction: "credit", reason: "Commissions d’agent" },
     });
+    notify("agent.commission", agentId, { points: total });
     return total;
   });
 }

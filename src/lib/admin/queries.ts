@@ -23,6 +23,8 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
+  notInArray,
   or,
   sql,
   type AnyColumn,
@@ -382,30 +384,6 @@ export async function listMatches(options: Slice & MatchFilters) {
 }
 
 // ---------------------------------------------------------------------------
-// Player sheet — the same server-owned numbers as the profile page.
-// ---------------------------------------------------------------------------
-
-export async function getGamerDetail(username: string) {
-  const [gamer] = await readGamers().where(eq(profiles.username, username)).limit(1);
-  if (!gamer) return null;
-
-  const perGame = await db
-    .select()
-    .from(gameStats)
-    .where(eq(gameStats.userId, gamer.userId))
-    .orderBy(desc(gameStats.gamesPlayed));
-
-  const rooms = await db
-    .select({ id: gameMatches.roomId })
-    .from(gameMatches)
-    .where(eq(gameMatches.userId, gamer.userId))
-    .orderBy(desc(gameMatches.playedAt))
-    .limit(8);
-
-  return { gamer, perGame, recentMatches: await readMatches(rooms.map((room) => room.id)) };
-}
-
-// ---------------------------------------------------------------------------
 // Games overview — the registry IS the catalogue (no games table by design):
 // the games nobody played show zeros instead of disappearing.
 // ---------------------------------------------------------------------------
@@ -472,15 +450,18 @@ export async function listAuditLog(
     actorId?: string;
     /** Only what was done to this account (user.id). */
     targetUserId?: string;
+    /** Without the successes of these actions: told another way. */
+    except?: string[];
   },
 ) {
   const actor = alias(user, "actor");
   const target = alias(user, "target");
-  const { search, action, actorId, targetUserId } = options;
+  const { search, action, actorId, targetUserId, except } = options;
   const where = and(
     action ? eq(adminAuditLog.action, action) : undefined,
     actorId ? eq(adminAuditLog.actorId, actorId) : undefined,
     targetUserId ? eq(adminAuditLog.targetUserId, targetUserId) : undefined,
+    except ? or(notInArray(adminAuditLog.action, except), ne(adminAuditLog.status, "ok")) : undefined,
     search
       ? or(
           contains(adminAuditLog.targetEmail, search),

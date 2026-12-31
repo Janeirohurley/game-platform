@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { CheckersLocalClient } from "./checkers-local-client";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   ...gamePreview("checkers"),
 };
 
-export default function CheckersLocalPage() {
-  return <CheckersLocalClient />;
+export default async function CheckersLocalPage() {
+  return (await closedGamePage("checkers")) ?? <CheckersLocalClient />;
 }

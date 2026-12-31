@@ -77,6 +77,8 @@ export const wallets = pgTable(
     currency: text("currency").notNull(),
 
     status: text("status").notNull().default("active"),
+    /** Why an administrator froze it. */
+    frozenReason: text("frozen_reason"),
 
     /** When the owner accepted the rules of the agents: always face to face. */
     agentRulesAt: timestamp("agent_rules_at"),
@@ -234,6 +236,8 @@ export const ledgerEntries = pgTable(
     // performed under FOR UPDATE in the engine.
     index("ledger_entries_wallet_time_idx").on(table.walletId, table.createdAt),
     index("ledger_entries_transaction_idx").on(table.transactionId),
+    // The pot of a match: « escrow:… ».
+    index("ledger_entries_account_idx").on(table.account),
     check("ledger_entries_amount_non_zero", sql`${table.amountMinor} <> 0`),
     check(
       "ledger_entries_currency_format",

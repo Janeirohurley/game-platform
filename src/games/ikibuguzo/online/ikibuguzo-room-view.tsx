@@ -41,6 +41,8 @@ export function IkibuguzoRoomView({
   const [card, setCard] = useState<"how" | null>(null);
   /** The rules whose window was put away, to talk about them. */
   const [talking, setTalking] = useState<string | null>(null);
+  /** Nothing to talk with at this table. */
+  const silent = lobby.off.includes("chat") && lobby.off.includes("voice");
 
   const linked =
     connection.status === "connected" || connection.status === "degraded";
@@ -188,7 +190,7 @@ export function IkibuguzoRoomView({
                     J’accepte, je joue
                   </CardButton>
                   <CardButton tone="mauve" onClick={() => setTalking(live.rules)}>
-                    En parler avec {hostName}
+                    {silent ? "Regarder la table" : `En parler avec ${hostName}`}
                   </CardButton>
                   <CardButton tone="link" onClick={() => leave()}>
                     Voir les autres tables
@@ -196,7 +198,7 @@ export function IkibuguzoRoomView({
                 </>
               }
             >
-              Vous pouvez en parler avant de jouer.
+              {silent ? "Lis-les avant de jouer." : "Vous pouvez en parler avant de jouer."}
               <RulesTable rules={rules} />
             </FrameCard>
           ) : (

@@ -6,7 +6,9 @@
  *    always reflects spendable points); the debit is a normal ledger
  *    movement (`type: "withdrawal"`): the points wait in `hold:withdrawals`;
  *  - a rejection posts the exact INVERSE movement (`type: "refund"`);
- *  - approving only advances the request status;
+ *  - approving only advances the request status, and reserves the request to
+ *    this administrator: nobody else pays it a second time, nor gives the
+ *    points back after the money went out;
  *  - marking paid brings the points back to the account of the site and
  *    writes the money that went out — the payment itself happens outside.
  *
@@ -29,9 +31,11 @@ import { profiles } from "@/lib/db/schema/profiles";
 import { recordCash } from "./cash";
 import { invert, toAmount, withdrawalPaidPosting, withdrawalPosting } from "./ledger";
 import { postInternalMovementInTx, type DbTx } from "./engine";
+import { assertGiftKept } from "./gifts";
 import { estimateWithdrawalMinor, getWalletSettings } from "./settings";
 import { ensureWallet } from "./wallet";
-import { WalletError } from "./errors";
+import { refuseOwn, WalletError } from "./errors";
+import { isFrozen } from "./freeze";
 import { POINTS_CURRENCY } from "./points-types";
 
 export type WithdrawalRequestRow = typeof withdrawalRequests.$inferSelect;
@@ -171,6 +175,7 @@ export async function createWithdrawalRequest(
         reason: "withdrawal_request",
       },
     });
+    await assertGiftKept(tx, wallet.id, movement.transaction.id);
 
     const updated = await tx
       .update(withdrawalRequests)
@@ -207,6 +212,15 @@ export interface AdminDecisionInput {
   adminId: string;
 }
 
+/** An approved request belongs to who approved it, as long as they are an administrator. */
+async function refuseTaken(tx: DbTx, request: WithdrawalRequestRow, adminId: string): Promise<void> {
+  if (request.status !== "approved" || !request.decidedBy || request.decidedBy === adminId) return;
+  const [taker] = await tx.select({ name: user.name, role: user.role, banned: user.banned }).from(user).where(eq(user.id, request.decidedBy));
+  if (taker?.role?.split(",").includes("admin") && !taker.banned) {
+    throw new WalletError("forbidden", "Another administrator approved this request.", { takenBy: taker.name });
+  }
+}
+
 /** pending → approved. No money movement: the points were debited at creation. */
 export async function approveWithdrawalRequest(
   input: AdminDecisionInput,
@@ -222,6 +236,7 @@ export async function approveWithdrawalRequest(
         `This request is ${request.status} and cannot be approved.`,
       );
     }
+    refuseOwn(input.adminId, request.userId);
     const updated = await tx
       .update(withdrawalRequests)
       .set({
@@ -237,7 +252,10 @@ export async function approveWithdrawalRequest(
 
 /** approved → paid (the admin paid outside the app). Idempotent. */
 export async function markWithdrawalRequestPaid(
-  input: AdminDecisionInput,
+  input: AdminDecisionInput & {
+    /** The administrator read that the points of this player are frozen. */
+    seenFrozen?: boolean;
+  },
 ): Promise<WithdrawalRequestRow> {
   const settings = await getWalletSettings();
   return db.transaction(async (tx) => {
@@ -248,6 +266,11 @@ export async function markWithdrawalRequestPaid(
         "invalid_state",
         "Only an approved request can be marked as paid.",
       );
+    }
+    refuseOwn(input.adminId, request.userId);
+    await refuseTaken(tx, request, input.adminId);
+    if (!input.seenFrozen && (await isFrozen(request.userId, tx))) {
+      throw new WalletError("invalid_state", "The points of this player are frozen.", { unseen: true });
     }
     const movement = await postInternalMovementInTx(tx, {
       type: "withdrawal_paid",
@@ -307,6 +330,7 @@ export async function rejectWithdrawalRequest(
         "A paid request cannot be rejected.",
       );
     }
+    await refuseTaken(tx, request, input.adminId);
 
     const movement = await postInternalMovementInTx(tx, {
       type: "refund",
@@ -378,9 +402,11 @@ export async function listWithdrawalRequestsAdmin(options: {
       userName: user.name,
       userImage: user.image,
       gamerTag: profiles.username,
+      frozen: sql<boolean>`${wallets.status} = 'frozen'`,
     })
     .from(withdrawalRequests)
     .innerJoin(user, eq(user.id, withdrawalRequests.userId))
+    .innerJoin(wallets, eq(wallets.id, withdrawalRequests.walletId))
     .leftJoin(profiles, eq(profiles.userId, withdrawalRequests.userId))
     .where(
       options.filter === "all"

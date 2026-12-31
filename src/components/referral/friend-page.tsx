@@ -116,6 +116,7 @@ export function FriendPage({ view }: { view: FriendView }) {
           <FindTable className="mt-[26px] lg:hidden" />
           <p className="mt-[23px] text-center text-[14.5px] leading-6 font-medium text-[#d6cff0] lg:mt-[27px] lg:text-[17px]">
             Seules les parties en ligne finies comptent.
+            {gift && " Les points offerts servent à jouer, ils ne se retirent pas."}
           </p>
         </div>
       </div>

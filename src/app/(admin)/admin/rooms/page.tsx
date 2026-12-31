@@ -3,6 +3,7 @@ import Link from "next/link";
 import { inArray } from "drizzle-orm";
 
 import { seats, ServerDot, tableState } from "@/components/admin/live";
+import { TableTalk } from "@/components/admin/rule-switches";
 import { RefreshButton } from "@/components/admin/refresh-button";
 import {
   BLOCK,
@@ -75,6 +76,9 @@ export default async function AdminLivePage() {
     </div>
   );
   const heading = "mt-4 mb-2.5 px-1 text-[17px] leading-6 font-bold lg:mt-[18px] lg:px-0 lg:text-[18px]";
+  const talk = ({ roomId, gameId, siteOff, hostOff, adminOff, ...room }: AdminRealtimeRoom) => (
+    <TableTalk table={{ roomId, gameId, siteOff, hostOff, adminOff, name: gameLabel(gameId) || room.gameName }} />
+  );
   const spoken = (person: Person) =>
     person.room ? `${tableName(person.room)}, ouverte ${openedText(person.room)}` : person.channel.gameRoomId ? "Table fermée" : person.channel.name;
   const account = (person: Person) =>
@@ -141,15 +145,18 @@ export default async function AdminLivePage() {
             { title: "Ouverte", className: "text-[#6b6380]", cell: openedText },
             {
               title: "",
-              className: "w-32 text-right",
+              className: "w-[270px]",
               cell: (room) => {
                 const href = watchHref(room);
                 return (
-                  href && (
-                    <Link href={href} className={cn(BUTTON_MAUVE, SMALL)} aria-label={`Regarder la table de ${tableName(room)}`}>
-                      Regarder
-                    </Link>
-                  )
+                  <span className="flex justify-end gap-2">
+                    {talk(room)}
+                    {href && (
+                      <Link href={href} className={cn(BUTTON_MAUVE, SMALL)} aria-label={`Regarder la table de ${tableName(room)}`}>
+                        Regarder
+                      </Link>
+                    )}
+                  </span>
                 );
               },
             },
@@ -157,6 +164,7 @@ export default async function AdminLivePage() {
           block={(room) => {
             const { label, tone } = tableState(room);
             return (
+              <>
               <Link href={watchHref(room) ?? "/games"} className={cn("flex min-h-[66px] items-center gap-3 rounded-lg py-2", FOCUS)}>
                 <GameIcon game={room.gameId} />
                 <NameLines name={`${tableName(room)}, ${seats(room)}`}>
@@ -165,6 +173,8 @@ export default async function AdminLivePage() {
                 </NameLines>
                 <Pill tone={tone}>{label}</Pill>
               </Link>
+              <div className="pb-3 pl-[50px]">{talk(room)}</div>
+              </>
             );
           }}
         />

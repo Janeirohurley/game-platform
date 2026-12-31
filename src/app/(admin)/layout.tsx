@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/admin/admin-shell";
 import ArcadeShell from "@/components/arcade-shell";
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
+import { requireAdminCode } from "@/lib/admin/session";
 import { countAgentRequests } from "@/lib/agents/agents";
 import { auth } from "@/lib/auth";
 import { countOpenReports } from "@/lib/reports/reports";
@@ -44,13 +45,14 @@ function Locked() {
 
 /**
  * Server-side gate for the ENTIRE /admin section (this layout wraps every
- * admin route). Two layers, both here, both server-side:
+ * admin route). Three layers, all here, all server-side:
  *
  *   1. no session at all        → /sign-in (same as (protected));
  *   2. session without the
  *      platform `admin` role    → an explicit refusal, never a silent
  *                                 redirect: `children` is not rendered, so
- *                                 no page reads any data.
+ *                                 no page reads any data;
+ *   3. the code of the phone not typed in this session → /code-admin.
  *
  * The role is read from the Better Auth admin plugin (`user.role`): there is
  * no client-side or env-based escape hatch.
@@ -92,6 +94,8 @@ export default async function AdminSectionLayout({ children }: { children: React
       </ArcadeShell>
     );
   }
+
+  await requireAdminCode(session);
 
   const [deposits, withdrawals, agents, reports] = await Promise.all([
     countDepositsToCheck(),

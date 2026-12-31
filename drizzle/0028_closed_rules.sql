@@ -1,0 +1,1 @@
+ALTER TABLE "wallet_settings" ADD COLUMN "closed" text[] DEFAULT '{}' NOT NULL;

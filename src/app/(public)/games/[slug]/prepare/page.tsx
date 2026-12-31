@@ -8,6 +8,7 @@ import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import ArcadeShell from "@/components/arcade-shell";
 import { FOCUS } from "@/components/arcade-styles";
 import { SeatBanner } from "@/components/seat-banner";
+import { closedGamePage } from "@/components/closed-game";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { auth } from "@/lib/auth";
 import { gameName, getGameBySlug, playersLabel, type GameId } from "@/lib/games/registry";
@@ -42,6 +43,8 @@ export default async function PreparePage({
 }: PreparePageProps) {
   const game = getGameBySlug((await params).slug);
   if (!game) notFound();
+  const closed = await closedGamePage(game.id);
+  if (closed) return closed;
 
   const ways = waysOf(game);
   const open = game.status === "live" && ways.length > 0;

@@ -5,6 +5,7 @@ import ArcadeShell from "@/components/arcade-shell";
 import { LivePreview } from "@/components/parties/live-preview";
 import { listGames } from "@/lib/games/registry";
 import { getPartyViewer } from "@/lib/parties/viewer";
+import { getClosedRules } from "@/lib/site-rules";
 import { GamesBrowser } from "./games-browser";
 
 export const metadata: Metadata = {
@@ -18,10 +19,11 @@ async function Live() {
   return <LivePreview viewer={await getPartyViewer()} />;
 }
 
-export default function GamesPage() {
+export default async function GamesPage() {
+  const closed = await getClosedRules();
   return (
     <ArcadeShell>
-      <GamesBrowser games={listGames()} />
+      <GamesBrowser games={listGames().filter(({ id }) => !closed.includes(`game:${id}`))} />
       <Suspense>
         <Live />
       </Suspense>

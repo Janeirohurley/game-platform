@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/schema/wallet";
 import type { TransactionFilter } from "@/lib/validation/wallet";
 import { getBalanceMinor, getLedgerForTransaction } from "./ledger";
+import { getGiftMinor } from "./gifts";
 import { defaultWalletCurrency } from "./currencies";
 import { ensureWallet, type WalletRow } from "./wallet";
 import type { TransactionRow } from "./engine";
@@ -26,6 +27,8 @@ import type { TransactionRow } from "./engine";
 export interface WalletOverview {
   wallet: WalletRow;
   balanceMinor: number;
+  /** The part which can be played but not withdrawn. */
+  giftMinor: number;
 }
 
 /** The user's wallet for the default currency, created on first view. */
@@ -34,8 +37,8 @@ export async function getWalletOverview(
   currency?: string,
 ): Promise<WalletOverview> {
   const wallet = await ensureWallet(userId, currency ?? defaultWalletCurrency());
-  const balanceMinor = await getBalanceMinor(wallet.id);
-  return { wallet, balanceMinor };
+  const [balanceMinor, giftMinor] = await Promise.all([getBalanceMinor(wallet.id), getGiftMinor(wallet.id)]);
+  return { wallet, balanceMinor, giftMinor };
 }
 
 /**

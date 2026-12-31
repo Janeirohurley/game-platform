@@ -14,6 +14,8 @@
 import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 
+import { losesPoints } from "@/lib/agents/rules";
+import { getAgentSettings } from "@/lib/agents/settings";
 import { db } from "@/lib/db";
 import { withdrawalRequests } from "@/lib/db/schema/points";
 import { adjustUserPoints } from "@/lib/wallet/admin-adjustments";
@@ -191,6 +193,8 @@ export async function rejectWithdrawalAction(input: {
 
 export async function markWithdrawalPaidAction(
   requestId: string,
+  /** They read that the points are frozen. */
+  seenFrozen = false,
 ): Promise<AdminActionResult> {
   const session = await requireAdminSession();
   const audit = {
@@ -198,7 +202,7 @@ export async function markWithdrawalPaidAction(
   };
   try {
     const target = await requestTarget(requestId);
-    const request = await markWithdrawalRequestPaid({ requestId, adminId: session.user.id });
+    const request = await markWithdrawalRequestPaid({ requestId, adminId: session.user.id, seenFrozen: seenFrozen === true });
     await writeAuditLog({
       action: "wallet.withdrawal.paid",
       status: "ok",
@@ -231,6 +235,10 @@ export async function updateWalletSettingsAction(
   };
   try {
     const parsed = walletSettingsUpdateSchema.parse(input);
+    const agentRules = await getAgentSettings();
+    if (agentRules.open && losesPoints(agentRules, parsed)) {
+      return { ok: false, message: "Avec ces prix, les commissions des agents donnent plus que ce que le site garde. Baisse-les d’abord dans les réglages des agents." };
+    }
     const updated = await updateWalletSettings({
       ...parsed,
       updatedBy: session.user.id,

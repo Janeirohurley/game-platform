@@ -3,6 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
+import { SecretCodeCard } from "@/components/account/secret-code";
 import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import {
   walletApi,
@@ -14,6 +15,7 @@ import { readMoney, type MoneyView } from "@/lib/wallet/rates";
 import { newId } from "@/lib/new-id";
 import { cn } from "cn";
 import {
+  CanWithdraw,
   CARD,
   CARD_TITLE,
   count,
@@ -52,21 +54,28 @@ export function WithdrawPointsPanel({
   settings,
   view,
   balance,
+  gift,
   requests,
   ways,
+  closed,
   onChanged,
 }: {
+  /** By an administrator: nothing new, the requests already sent stay. */
+  closed: boolean;
   /** « Le système » or « Un agent », while the agents are open. */
   ways?: ReactNode;
   settings: WalletSettingsDto;
   view: MoneyView | null;
+  /** What can leave: without the gifts. */
   balance: number;
+  gift: number;
   requests: WithdrawalRequestDto[];
   onChanged: () => void;
 }) {
   const [typed, setTyped] = useState("");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   /** The same key until the server answers: a second send is not a second request. */
   const idempotencyKey = useRef(newId());
@@ -82,13 +91,13 @@ export function WithdrawPointsPanel({
   let problem: string | null = null;
   if (digits) {
     if (!Number.isSafeInteger(wanted)) problem = "Écris un nombre entier.";
-    else if (wanted > balance) problem = `C’est plus que ton solde de ${points(balance)}.`;
+    else if (wanted > balance) problem = gift > 0 ? `Tu peux retirer ${points(balance)} au plus.` : `C’est plus que ton solde de ${points(balance)}.`;
     else if (wanted < minimum) problem = `Le minimum est ${points(minimum)}.`;
   }
   const error = problem ?? refusal;
   const ready = digits !== "" && !problem;
 
-  async function submit() {
+  async function submit(code: string) {
     if (!ready || submitting) return;
     setRefusal(null);
     setSubmitting(true);
@@ -96,9 +105,11 @@ export function WithdrawPointsPanel({
       const { duplicate } = await walletApi.createWithdrawalRequest({
         points: wanted,
         note: note.trim() || undefined,
+        code,
         idempotencyKey: idempotencyKey.current,
       });
       idempotencyKey.current = newId();
+      setAsking(false);
       setTyped("");
       setNote("");
       toast.success(
@@ -116,18 +127,25 @@ export function WithdrawPointsPanel({
 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:gap-8">
+      {closed ? (
+        <section className={cn(CARD, "pt-[18px] pb-9 lg:pt-8 lg:pb-7")}>
+          <h2 className={CARD_TITLE}>Retirer des points</h2>
+          {ways}
+          <p className="mt-3 rounded-[14px] bg-[#fff0bf] px-4 py-3 text-[15px] leading-5 font-semibold text-[#6b4700] lg:mt-5 lg:text-[17px] lg:leading-6">
+            Les retraits sont fermés pour le moment. Tes points restent à toi.
+          </p>
+        </section>
+      ) : (
       <form
         className={cn(CARD, "pt-[18px] pb-9 lg:pt-8 lg:pb-7")}
         onSubmit={(event) => {
           event.preventDefault();
-          void submit();
+          if (ready) setAsking(true);
         }}
       >
         <h2 className={CARD_TITLE}>Retirer des points</h2>
         {ways}
-        <p className={cn(GREY, "mt-1.5 text-[15px] leading-5 lg:text-[17px] lg:leading-6")}>
-          Solde disponible : {points(balance)}
-        </p>
+        <CanWithdraw balance={balance} gift={gift} className="mt-1.5" />
 
         <label htmlFor="withdraw-points" className={cn(LABEL, "mt-3.5 lg:mt-5")}>
           Points à retirer
@@ -213,6 +231,19 @@ export function WithdrawPointsPanel({
           {submitting ? "Envoi…" : "Demander le retrait"}
         </button>
       </form>
+      )}
+      {asking && (
+        <SecretCodeCard
+          what={`Retirer ${points(wanted)}`}
+          pending={submitting}
+          problem={refusal}
+          onCode={(code) => void submit(code)}
+          onClose={() => {
+            setAsking(false);
+            setRefusal(null);
+          }}
+        />
+      )}
 
       <div>
         <section className={cn(CARD, "pt-[19px] pb-[26px] lg:pt-8 lg:pb-7")}>

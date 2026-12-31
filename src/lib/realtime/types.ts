@@ -1,4 +1,5 @@
 import type { Stake } from "@/lib/games/stake";
+import type { Talk } from "./talk";
 /**
  * Identity and room contracts shared with the realtime server.
  *
@@ -117,6 +118,10 @@ export interface LobbyStakeView extends Stake {
 
 export interface LobbySnapshot {
   stake: LobbyStakeView;
+  /** Closed at this table: by the site, by the host, and both together. */
+  siteOff: Talk[];
+  hostOff: Talk[];
+  off: Talk[];
   gameId: string;
   gameName: string;
   minPlayers: number;
@@ -263,7 +268,8 @@ export type ChatRejectionReason =
   | "empty"
   | "too-long"
   | "rate-limited"
-  | "not-in-room";
+  | "not-in-room"
+  | "closed";
 
 /** Mirrors the server's MAX_CONTENT_LENGTH, for the input's own limit. */
 export const CHAT_MAX_CONTENT_LENGTH = 300;

@@ -7,7 +7,7 @@ import { points, wide } from "@/components/wallet/wallet-shared";
 import { decideAgent } from "@/lib/agents/agents";
 import { AgentError } from "@/lib/agents/errors";
 import { giveCash } from "@/lib/agents/operations";
-import { DAYS } from "@/lib/agents/rules";
+import { DAYS, losesPoints } from "@/lib/agents/rules";
 import { getAgentSettings, isComplete, saveAgentSettings, type AgentSettings } from "@/lib/agents/settings";
 import { agentSettingsSchema, idSchema, secretSchema } from "@/lib/agents/validation";
 import { rakeText } from "@/lib/games/paid";
@@ -88,6 +88,9 @@ export async function saveAgentSettingsAction(input: unknown): Promise<AdminActi
     if (values.open && !prices.buyMinorPerPoint) throw new AgentError("Choisis d’abord le prix d’achat dans Tarifs.");
     if (values.open && prices.sellMinorPerPoint > prices.buyMinorPerPoint!) {
       throw new AgentError("Le prix de retrait est plus grand que le prix d’achat. Change-le d’abord dans Tarifs.");
+    }
+    if (values.open && losesPoints(values, prices)) {
+      throw new AgentError("Tes deux commissions donnent plus que ce que le site garde. Baisse-les, ou change d’abord les prix dans Tarifs.");
     }
     await saveAgentSettings(values, session.user.id);
     for (const [what, say] of rules(prices.currency)) {

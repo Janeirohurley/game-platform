@@ -15,7 +15,7 @@ import { choiceLabel, PartyFilters } from "@/components/parties/party-filters";
 import { usePartyJoin } from "@/components/parties/use-party-join";
 import { FOCUS_CARD, plural } from "@/components/profile/profile-shared";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { gameName, GAMES, isGamePlayableOnline } from "@/lib/games/registry";
+import { gameName, onlineGames } from "@/lib/games/registry";
 import {
   countWith, filterParties, keepOrder, NO_FILTERS, partiesHref, prepareHref, readFilters,
   SORTS, sortParties, withFilter, type FilterKey, type Filters, type Group, type Party,
@@ -29,7 +29,6 @@ import { cn } from "cn";
 
 /** Beyond it, « Voir plus ». */
 const PAGE = 30;
-const ONLINE = GAMES.filter(({ slug }) => isGamePlayableOnline(slug));
 
 const GROUPS: { id: Group; title: string; note: string }[] = [
   { id: "rejoindre", title: "À rejoindre", note: "Il reste de la place" },
@@ -55,7 +54,8 @@ const quoted = (word: string) => `«\u00a0${word}\u00a0»`;
 export function PartiesBrowser({ viewer }: { viewer: PartyViewer }) {
   const router = useRouter();
   const search = useSearchParams();
-  const { answered, failing, offset } = useLiveRooms();
+  const { answered, failing, offset, closedGames } = useLiveRooms();
+
   const now = useServerNow(offset, 5_000);
   const { parties } = useParties();
   const [open, setOpen] = useState(false);
@@ -140,7 +140,7 @@ export function PartiesBrowser({ viewer }: { viewer: PartyViewer }) {
         .map(({ room }) => room),
     );
     const party = parties.find(({ id }) => id === best?.roomId);
-    if (!party) router.push(prepareHref({ jeu: filters.jeu, monnaie: "", prix: "" }));
+    if (!party) router.push(prepareHref({ jeu: filters.jeu || (onlineGames(closedGames)[0]?.slug ?? ""), monnaie: "", prix: "" }));
     else if (viewer.signedIn) go(party.game.slug, { roomId: party.id, mode: "play" });
     else play(party);
   };
@@ -441,6 +441,7 @@ function NothingFound({
 }
 
 function Nobody() {
+  const online = onlineGames(useLiveRooms().closedGames);
   return (
     <Panel>
       <span aria-hidden className="mb-3.5 flex items-end justify-center gap-2">
@@ -454,7 +455,7 @@ function Nobody() {
         Les autres la verront ici tout de suite, avec le lien pour te rejoindre.
       </p>
       <ul className="mt-[18px] mb-2.5 flex flex-wrap justify-center gap-2.5">
-        {ONLINE.map((game) => (
+        {online.map((game) => (
           <li key={game.id}>
             <Link
               href={prepareHref({ jeu: game.slug, monnaie: "", prix: "" })}
@@ -466,7 +467,7 @@ function Nobody() {
           </li>
         ))}
       </ul>
-      <Link href="/games/ludo/prepare?mode=solo" className={cn(LINK, "inline-block p-2")}>
+      <Link href={online.some(({ slug }) => slug === "ludo") ? "/games/ludo/prepare?mode=solo" : "/games"} className={cn(LINK, "inline-block p-2")}>
         Jouer contre l’ordinateur en attendant
       </Link>
     </Panel>

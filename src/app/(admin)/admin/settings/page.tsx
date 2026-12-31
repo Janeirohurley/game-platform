@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 
 import { BudgetAlertForm } from "@/components/admin/budget-alert-form";
-import { PageHeader } from "@/components/admin/ui";
+import { RuleSwitch } from "@/components/admin/rule-switches";
+import { BLOCK, HINT, LINES, PageHeader, TITLE } from "@/components/admin/ui";
 import { PaidSettingsForm } from "@/components/admin/paid-settings-form";
 import { ReferralSettingsForm } from "@/components/admin/referral-settings-form";
 import { ReferralDecisions } from "@/components/admin/referral-decisions";
@@ -13,8 +14,10 @@ import { requireAdminSession } from "@/lib/admin/session";
 import { readParams, type RawParams } from "@/lib/admin/url-params";
 import { listUndecided } from "@/lib/referral/referrals";
 import { countReferrals, getReferralSettings, isComplete } from "@/lib/referral/settings";
+import { getOpenAgents } from "@/lib/agents/settings";
 import { getRates } from "@/lib/wallet/rates";
 import { getWalletSettings } from "@/lib/wallet/settings";
+import { cn } from "cn";
 
 export const metadata: Metadata = {
   title: "Tarifs — Administration",
@@ -68,6 +71,37 @@ async function PaidSettings() {
   );
 }
 
+const WAYS = [
+  ["deposit:system", "Dépôt avec le système", "Le joueur paie par téléphone"],
+  ["deposit:agent", "Dépôt avec un agent", "Le joueur donne l’argent en main"],
+  ["withdrawal:system", "Retrait avec le système", "Le joueur est payé sur son téléphone"],
+  ["withdrawal:agent", "Retrait avec un agent", "L’agent donne l’argent en main"],
+] as const;
+
+/** Closed: nothing new. The requests already sent stay, and can be finished. */
+function Ways({ closed, agents }: { closed: string[]; agents: boolean }) {
+  return (
+    <section className={cn(BLOCK, "mb-4 px-4 py-3.5 lg:px-6 lg:py-5")}>
+      <h2 className={TITLE}>Dépôts et retraits</h2>
+      <p className={cn(HINT, "mt-1")}>
+        Fermé, un joueur ne peut plus en demander. Les demandes déjà envoyées restent à finir.
+        {!agents && " Tous les agents sont fermés dans Réglages agents."}
+      </p>
+      <ul className={cn(LINES, "mt-1.5 lg:grid lg:grid-cols-2 lg:gap-x-12")}>
+        {WAYS.map(([rule, title, text]) => (
+          <li key={rule} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0 font-bold">
+              {title}
+              <span className={cn(HINT, "block font-medium")}>{text}</span>
+            </span>
+            <RuleSwitch rule={rule} label={title} open={!closed.includes(rule)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * Tariffs are data: every rate the points layer uses is edited here, then
  * read back by the user screens and the withdrawal service.
@@ -78,7 +112,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
   if (tab === "parrainage") return <ReferralSettings />;
   if (tab === "payantes") return <PaidSettings />;
 
-  const [settings, rates] = await Promise.all([getWalletSettings(), getRates()]);
+  const [settings, rates, agents] = await Promise.all([getWalletSettings(), getRates(), getOpenAgents()]);
 
   return (
     <>
@@ -88,6 +122,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
         phoneSubtitle="Vaut tout de suite, pour les nouvelles demandes"
       />
       <SettingsTabs open="prices" />
+      <Ways closed={settings.closed} agents={agents !== null} />
       <WalletSettingsForm
         rates={rates}
         lastChange={await changeText(settings)}

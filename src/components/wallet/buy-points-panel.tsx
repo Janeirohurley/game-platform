@@ -59,8 +59,11 @@ export function BuyPointsPanel({
   view,
   deposits,
   ways,
+  closed,
   onChanged,
 }: {
+  /** By an administrator: nothing new, the purchases already sent stay. */
+  closed: boolean;
   /** « Le système » or « Un agent », while the agents are open. */
   ways?: ReactNode;
   settings: WalletSettingsDto;
@@ -69,7 +72,7 @@ export function BuyPointsPanel({
   onChanged: () => void;
 }) {
   const instructions = settings.contactInstructions.trim();
-  const open = instructions !== "" && settings.buyMinorPerPoint !== null;
+  const open = !closed && instructions !== "" && settings.buyMinorPerPoint !== null;
 
   return (
     <div className="grid items-start gap-[21px] lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)] lg:gap-[66px]">
@@ -84,7 +87,9 @@ export function BuyPointsPanel({
           <BuyForm settings={settings} instructions={instructions} onSent={onChanged} />
         ) : (
           <p className="mt-3 rounded-[16px] border-2 border-[#d5cee9] bg-white px-4 py-3.5 text-[15px] leading-6 whitespace-pre-line wrap-anywhere lg:mt-5 lg:rounded-[20px] lg:px-[22px] lg:py-5 lg:text-[18px] lg:leading-[30px]">
-            {instructions || "Les achats ne sont pas encore ouverts. Reviens un peu plus tard."}
+            {closed
+              ? "Les achats sont fermés pour le moment. Reviens un peu plus tard."
+              : instructions || "Les achats ne sont pas encore ouverts. Reviens un peu plus tard."}
           </p>
         )}
         <p className="mt-5 flex items-center gap-2 text-[15px] font-medium text-[#0b6b3a] lg:mt-6 lg:gap-3 lg:text-[17px]">

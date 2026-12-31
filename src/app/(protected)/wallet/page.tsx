@@ -82,6 +82,7 @@ export default async function WalletPage({
         initialOverview={{
           wallet: overview.wallet,
           balanceMinor: overview.balanceMinor,
+          giftMinor: overview.giftMinor,
           currency: getCurrency(overview.wallet.currency),
         }}
         initialSettings={{
@@ -93,6 +94,7 @@ export default async function WalletPage({
           minStakePoints: settings.minStakePoints,
           maxStakePoints: settings.maxStakePoints,
           contactInstructions: settings.contactInstructions,
+          closed: settings.closed.filter((rule) => /^(deposit|withdrawal):/.test(rule)),
         }}
         initialWithdrawals={withdrawals.map((request) => ({
           id: request.id,

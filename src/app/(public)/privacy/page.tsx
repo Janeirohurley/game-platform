@@ -136,6 +136,10 @@ const SECTIONS: LegalSection[] = [
           <li>des journaux de sécurité et d’erreurs.</li>
         </ul>
         <p>
+          Nous notons chaque connexion à ton compte, réussie ou refusée&nbsp;: la date, l’adresse IP et l’appareil. Cela
+          nous aide à protéger ton compte et à repérer plusieurs comptes ouverts par la même personne.
+        </p>
+        <p>
           Dans ton profil, l’onglet «&nbsp;Sécurité&nbsp;» te montre les appareils où ton compte est ouvert. Tu peux les
           déconnecter.
         </p>
@@ -271,7 +275,15 @@ const SECTIONS: LegalSection[] = [
             ["Ton compte et ton profil", `Jusqu’à ${deletionDays} jours après ta demande de suppression`],
             ["Les messages d’une table", "Jusqu’à la fermeture de la table"],
             ["Tes parties et tes points", "Gardés sans ton nom après la suppression"],
+            [
+              "Tes connexions",
+              `${LEGAL.connectionDays} jours. Si ton compte est exclu : jusqu’à ce qu’il soit effacé`,
+            ],
             ["Les signalements et les sanctions", "Le temps de protéger les joueurs contre les abus répétés"],
+            [
+              "L’adresse d’un compte exclu",
+              "Après l’effacement, nous gardons seulement une empreinte. Elle ne montre pas ton adresse, mais elle empêche de l’utiliser pour une nouvelle inscription",
+            ],
           ]}
         />
       </>

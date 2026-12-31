@@ -2,7 +2,7 @@ import { toast } from "sonner";
 
 import { FOCUS } from "@/components/arcade-styles";
 import { WalletApiError } from "@/lib/wallet/api-client";
-import { ofName } from "@/lib/games/paid";
+import { FROZEN, ofName } from "@/lib/games/paid";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
 import type { PaidMovement } from "@/lib/wallet/queries";
 import type { WalletErrorCode } from "@/lib/wallet/errors";
@@ -59,6 +59,10 @@ export function errorText(error: unknown): string {
     if (error.status === 0) return "Pas de réseau. Vérifie ta connexion.";
     const minimum = error.details?.minWithdrawalPoints;
     if (typeof minimum === "number") return `Le minimum est ${points(minimum)}.`;
+    if (typeof error.details?.secretCode === "string") return error.details.secretCode;
+    if (error.details?.closed) return "C’est fermé pour le moment.";
+    if (error.details?.reason === "frozen") return FROZEN;
+    if (error.details?.gift) return "Les points offerts par le parrainage servent à jouer. Ils ne se retirent pas.";
     if (error.details?.deposit === "reference") return "Cette référence a déjà servi. Vérifie-la.";
     if (error.details?.deposit === "price") return "Le prix vient de changer. Regarde le nouveau nombre de points.";
     const field = FIELDS[String(error.details?.field)];
@@ -67,6 +71,23 @@ export function errorText(error: unknown): string {
     if (text) return text;
   }
   return "Ça n’a pas marché. Réessaie.";
+}
+
+/** Above both withdrawal forms: what can leave, and why it is not the whole balance. */
+export function CanWithdraw({ balance, gift, className }: { balance: number; gift: number; className?: string }) {
+  return (
+    <p className={cn("text-[15px] leading-5 text-[#6b6380] lg:text-[17px] lg:leading-6", className)}>
+      {gift === 0 ? (
+        <>Solde disponible : {points(balance)}</>
+      ) : (
+        <>
+          Tu peux retirer : <strong className="text-[#14102b]">{points(balance)}</strong>.{" "}
+          {gift === 1 ? "1 point offert par le parrainage sert" : `${points(gift)} offerts par le parrainage servent`} à jouer, sans pouvoir être{" "}
+          {gift === 1 ? "retiré" : "retirés"}.
+        </>
+      )}
+    </p>
+  );
 }
 
 export function showWalletError(error: unknown): void {

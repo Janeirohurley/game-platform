@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 
 import ArcadeShell from "@/components/arcade-shell";
+import { closedGamePage } from "@/components/closed-game";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { JoinTable } from "@/components/realtime/match";
 import { auth } from "@/lib/auth";
@@ -47,6 +48,8 @@ export default async function JoinPage({ params }: JoinPageProps) {
   const { slug, roomId } = await params;
   const game = getGameBySlug(slug);
   if (!game) notFound();
+  const hidden = await closedGamePage(game.id, { seated: true });
+  if (hidden) return hidden;
 
   if (!isGamePlayableOnline(game.slug)) {
     return (

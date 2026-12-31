@@ -7,7 +7,8 @@ import { CircleUser, Gamepad2, LogIn, Plus, Radio, WalletCards } from "lucide-re
 
 import { useResilientSession } from "@/components/auth/use-resilient-session";
 import { LiveCount } from "@/components/parties/live-count";
-import { GAMES, getGameBySlug } from "@/lib/games/registry";
+import { GAMES, getGameBySlug, onlineGames } from "@/lib/games/registry";
+import { useLiveRooms } from "@/lib/realtime/live-rooms";
 
 const ICON = { "aria-hidden": true, strokeWidth: 2.2, className: "size-6" } as const;
 const ITEM =
@@ -50,6 +51,8 @@ export function BottomBar() {
   const router = useRouter();
   const pathname = usePathname();
   const { session, isLoadingSession } = useResilientSession();
+  const { closedGames } = useLiveRooms();
+  const first = onlineGames(closedGames)[0] ?? GAMES[0];
   // The site draws the page without the session: the first drawing here too.
   const mounted = useSyncExternalStore(subscribe, () => true, () => false);
 
@@ -63,12 +66,13 @@ export function BottomBar() {
         <LiveCount className="absolute top-[5px] left-9 h-[18px] min-w-[18px] px-[5px] text-[11.5px] leading-[18px]" />
       </Item>
       <Link
-        href={`/games/${GAMES[0].slug}/prepare`}
+        href={`/games/${first.slug}/prepare`}
         onClick={(event) => {
           // The game on screen, or the one of the filters, before the first one.
           const slug = /^\/games\/([^/]+)/.exec(pathname)?.[1] ??
             new URLSearchParams(window.location.search).get("jeu");
-          if (!slug || !getGameBySlug(slug)) return;
+          const game = slug && getGameBySlug(slug);
+          if (!game || closedGames.includes(game.id)) return;
           event.preventDefault();
           router.push(`/games/${slug}/prepare`);
         }}

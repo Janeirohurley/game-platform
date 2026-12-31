@@ -153,10 +153,10 @@ export async function reconnectRoom(
  * Read from the matchmaker by the realtime server: rooms publish their
  * players, spectators and phase as they live, absent ones no longer exist.
  */
-export async function listAllRooms(): Promise<{ now: number; rooms: RoomListing[] }> {
+export async function listAllRooms(): Promise<{ now: number; rooms: RoomListing[]; closedGames: string[] }> {
   const { data } = await getRealtimeClient().http.get("/api/rooms");
-  const { now, rooms } = data as { now?: number; rooms?: RoomListing[] };
+  const { now, rooms, closedGames = [] } = data as { now?: number; rooms?: RoomListing[]; closedGames?: string[] };
   // Anything else than the list is a failure, not « nobody plays ».
   if (!Array.isArray(rooms)) throw new Error("The list of tables is unreadable.");
-  return { now: now ?? Date.now(), rooms };
+  return { now: now ?? Date.now(), rooms, closedGames };
 }

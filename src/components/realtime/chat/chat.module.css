@@ -1,0 +1,108 @@
+/* The life of the chat: what comes in, who is typing, what leaves. */
+
+.list {
+  /* A real spring: it goes a little too far, then settles. */
+  --spring: linear(0, 0.3 11%, 0.74 23%, 1.02 34%, 1.1 43%, 1.08 52%, 1.01 67%, 0.985 77%, 1);
+}
+
+/* From the others: out of their picture. From me: up from the field. */
+.theirs {
+  transform-origin: 0 0;
+  animation: theirs 460ms var(--spring) backwards;
+}
+.mine {
+  transform-origin: 100% 100%;
+  animation: mine 460ms var(--spring) backwards;
+}
+.face {
+  animation: pop 420ms var(--spring) backwards;
+}
+.name {
+  animation: fade 260ms ease-out backwards;
+}
+
+.typing {
+  transform-origin: 0 100%;
+  animation: theirs 420ms var(--spring) backwards;
+}
+.leaving {
+  animation: leave 180ms ease-in forwards;
+}
+.typing i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #5b3fd0;
+  animation: hop 1.15s ease-in-out infinite;
+}
+.typing i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* The button wakes up with the first letter; its plane takes off. */
+.ready {
+  animation: wake 360ms cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.plane {
+  animation: plane 480ms ease-in-out;
+}
+.refused {
+  animation: refused 340ms ease-in-out;
+}
+
+@keyframes theirs {
+  from { opacity: 0; transform: translate(-22px, 10px) scale(0.45); }
+}
+@keyframes mine {
+  from { opacity: 0; transform: translate(6px, 52px) scale(0.55); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.2); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+}
+@keyframes leave {
+  to { opacity: 0; transform: translateY(8px) scale(0.6); }
+}
+@keyframes hop {
+  0%, 60%, 100% { transform: none; opacity: 0.45; }
+  30% { transform: translateY(-6px); opacity: 1; }
+}
+@keyframes wake {
+  from { transform: scale(0.8); }
+}
+@keyframes plane {
+  0% { transform: none; opacity: 1; }
+  45% { transform: translate(26px, -14px) rotate(-14deg); opacity: 0; }
+  46% { transform: translate(-22px, 10px); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes refused {
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+
+/* Asked for less movement: things appear and disappear, nothing travels. */
+@media (prefers-reduced-motion: reduce) {
+  .theirs,
+  .mine,
+  .face,
+  .typing {
+    animation: fade 160ms ease-out backwards;
+  }
+  .leaving {
+    animation: fade 120ms ease-in reverse forwards;
+  }
+  .typing i {
+    animation: none;
+  }
+  .ready,
+  .plane,
+  .refused {
+    animation: none;
+  }
+}

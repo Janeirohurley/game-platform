@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { LudoLocalClient } from "./ludo-local-client";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   ...gamePreview("ludo"),
 };
 
-export default function LudoLocalPage() {
-  return <LudoLocalClient />;
+export default async function LudoLocalPage() {
+  return (await closedGamePage("ludo")) ?? <LudoLocalClient />;
 }

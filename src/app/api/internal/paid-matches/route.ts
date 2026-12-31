@@ -1,13 +1,15 @@
 /**
  * POST /api/internal/paid-matches — the entries of the paid matches.
  *
- * Server-to-server, signed like `/api/internal/match-stakes`. The result comes
+ * Server-to-server, signed like `/api/internal/bots`. The result comes
  * through `/api/profile/match-results`, where the gains are computed.
  */
 
 import { after, NextResponse } from "next/server";
 
+import { dropOldConnections } from "@/lib/account/connections";
 import { emptyDueAccounts } from "@/lib/account/deletion";
+import { finishExclusions } from "@/lib/account/exclusion";
 import { verifyRealtimeSignature } from "@/lib/realtime/request-signature";
 import { paidMatchActionSchema } from "@/lib/validation/wallet";
 import { isWalletError } from "@/lib/wallet/errors";
@@ -20,6 +22,7 @@ import {
   startPaidMatch,
   voidPaidMatch,
 } from "@/lib/wallet/paid-matches";
+import { readClosedRules } from "@/lib/site-rules";
 import { getPaidRules } from "@/lib/wallet/paid-rules";
 
 export async function POST(request: Request) {
@@ -53,11 +56,16 @@ export async function POST(request: Request) {
         return walletJson({ refunded: await voidPaidMatch(data.roomId, data.reason) });
       case "check":
         // The only clock of the site: the game server calls every minute.
-        after(() => emptyDueAccounts().catch((error) => console.error("[account]", error)));
+        after(async () => {
+          for (const task of [finishExclusions, emptyDueAccounts, dropOldConnections]) {
+            await task().catch((error) => console.error("[account]", error));
+          }
+        });
         return walletJson({
           ...(await checkPaidMatches(data.rooms)),
           // The public list hides every price while they are closed.
           open: (await getPaidRules()) !== null,
+          closed: (await readClosedRules()).filter((rule) => !rule.startsWith("mail:")),
         });
     }
   } catch (error) {

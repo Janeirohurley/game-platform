@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useTransition,
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -169,7 +170,10 @@ export interface ActionResult {
 export function useAdminAction({ inWindow = false } = {}) {
   const router = useRouter();
   const running = useRef(false);
-  const [pending, setPending] = useState(false);
+  const [sending, setPending] = useState(false);
+  // Until the fresh page is there: the old value never comes back for a moment.
+  const [refreshing, startRefresh] = useTransition();
+  const pending = sending || refreshing;
   const [error, setError] = useState<string | null>(null);
 
   function fail(message: string) {
@@ -187,7 +191,7 @@ export function useAdminAction({ inWindow = false } = {}) {
       if (result.ok) {
         toast.success(result.message);
         onDone?.();
-        router.refresh();
+        startRefresh(() => router.refresh());
       } else {
         fail(result.message);
       }

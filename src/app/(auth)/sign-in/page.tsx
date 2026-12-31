@@ -7,6 +7,7 @@ import { LockPasswordIcon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
+import { DisabledAlert } from "@/components/auth/disabled-alert";
 import AuthShell, { AuthLoading } from "@/components/auth/auth-shell";
 import {
   Field,
@@ -19,7 +20,7 @@ import {
 } from "@/components/auth/form-parts";
 import MagicLinkForm from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
+import { describeAuthError, isDeadLink, type AuthErrorLike } from "@/lib/auth/errors";
 import {
   callbackWithRedirect,
   sanitizeCallbackUrl,
@@ -51,6 +52,7 @@ function SignInContent() {
 
   const [method, setMethod] = useState<AuthMethod>("magic");
   const [sent, setSent] = useState(false);
+  const [told, setTold] = useState(false);
 
   return (
     <AuthShell
@@ -75,6 +77,9 @@ function SignInContent() {
             : "Trouve quelqu’un. Choisis un jeu. Joue."
       }
     >
+      {errorCode === "BANNED_USER" && !told && (
+        <DisabledAlert until={searchParams.get("until")} onClose={() => setTold(true)} />
+      )}
       {errorCode && !sent && (
         <div className="mb-5">
           <Notice kind="error">{describeAuthError({ code: errorCode, until: searchParams.get("until") })}</Notice>
@@ -122,6 +127,7 @@ function PasswordSignIn({ redirectTo }: { redirectTo: string }) {
   const {
     register,
     handleSubmit,
+    getValues,
     setError,
     clearErrors,
     formState: { errors, isSubmitting },
@@ -131,17 +137,30 @@ function PasswordSignIn({ redirectTo }: { redirectTo: string }) {
     mode: "onSubmit",
   });
 
-  async function onSubmit(data: SignInInput) {
-    clearErrors("root.server");
+  const [disabled, setDisabled] = useState<AuthErrorLike | null>(null);
 
-    const { error } = await authClient.signIn.email({
+  const enter = (data: SignInInput, callbackURL?: string) =>
+    authClient.signIn.email({
       email: data.email,
       password: data.password,
       rememberMe: data.rememberMe,
-      callbackURL: redirectTo,
+      callbackURL,
     });
 
+  /** The padlock was pressed: the same door. Without an address, the page stays while the ice falls. */
+  async function isOpen() {
+    const { error } = await enter(getValues());
+    if (error && error.code !== "BANNED_USER") throw new Error(error.status === 429 ? "Attends une minute" : "Réessaie dans un moment");
+    if (error) setDisabled(error);
+    return !error;
+  }
+
+  async function onSubmit(data: SignInInput) {
+    clearErrors("root.server");
+    const { error } = await enter(data, redirectTo);
+
     if (error) {
+      if (error.code === "BANNED_USER") setDisabled(error);
       setError("root.server", {
         type: "server",
         message: describeAuthError(error),
@@ -155,6 +174,15 @@ function PasswordSignIn({ redirectTo }: { redirectTo: string }) {
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+      {disabled && (
+        <DisabledAlert
+          until={disabled.until}
+          reason={disabled.reason}
+          check={isOpen}
+          onFree={() => router.push(redirectTo)}
+          onClose={() => setDisabled(null)}
+        />
+      )}
       <Field
         id="email"
         label="Adresse e-mail"

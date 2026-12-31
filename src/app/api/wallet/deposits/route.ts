@@ -4,6 +4,8 @@
  * POST: « J'ai payé ». Nothing moves until an administrator saw the money.
  * GET : the caller's own purchases.
  */
+import { notify } from "@/lib/mails/notify";
+import { refuseClosed } from "@/lib/site-rules";
 import { createDeposit, listDepositsForUser } from "@/lib/wallet/deposit-requests";
 import { parseJsonBody, rateLimitResponse, walletErrorResponse, walletJson } from "@/lib/wallet/http";
 import { depositLimiter } from "@/lib/wallet/rate-limit";
@@ -26,7 +28,10 @@ export async function POST(request: Request) {
     if (!decision.allowed) return rateLimitResponse(decision);
 
     const body = await parseJsonBody(request, depositRequestSchema);
+    // Here and not in the service: an agent buys at the office through it.
+    await refuseClosed("deposit:system");
     const result = await createDeposit({ userId: session.user.id, ...body });
+    if (!result.duplicate) notify("wallet.deposit.ask", session.user.id, body);
     return walletJson(result, result.duplicate ? 200 : 201);
   } catch (error) {
     return walletErrorResponse(error);

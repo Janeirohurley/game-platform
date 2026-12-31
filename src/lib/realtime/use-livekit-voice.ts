@@ -248,6 +248,14 @@ export function useLiveKitVoice(
   );
   const [cameraOn, setCameraOn] = useState(false);
 
+  /** Closed at this table, by the site or by its host (see `talk.ts`). */
+  const voiceOff = snapshot?.off.includes("voice") ?? false;
+  const videoOff = snapshot?.off.includes("video") ?? false;
+  if (voiceOff && !muted) setMuted(true);
+  if (videoOff && cameraOn) setCameraOn(false);
+  /** Once closed, a micro never opens again by itself. */
+  const micByHand = useRef(false);
+
   /** The LiveKit Room object — the entire media connection. */
   const lkRoomRef = useRef<LkRoom | null>(null);
   /** Same object as state, for the RoomContext consumers. */
@@ -452,7 +460,7 @@ export function useLiveKitVoice(
       //    never trigger a permission prompt — their absence is by
       //    design, not a failure). The camera stays off: the user
       //    enables it explicitly.
-      if (canSpeak) {
+      if (canSpeak && !micByHand.current) {
         try {
           // The enable happens after connect, so it must carry the
           // capture options explicitly (they are not implied here).
@@ -518,7 +526,7 @@ export function useLiveKitVoice(
       false);
   const autoEngagedRef = useRef(false);
   useEffect(() => {
-    if (!autoListen || autoEngagedRef.current || !snapshot || !admitted) {
+    if (!autoListen || autoEngagedRef.current || !snapshot || !admitted || (voiceOff && videoOff)) {
       return;
     }
     // Deferred: the cleanup of a mount React replays at once would stop the
@@ -528,7 +536,26 @@ export function useLiveKitVoice(
       void engage();
     });
     return () => window.clearTimeout(timer);
-  }, [autoListen, snapshot, admitted, engage]);
+  }, [autoListen, snapshot, admitted, engage, voiceOff, videoOff]);
+
+  // Closed while people talk: my own micro and camera really stop.
+  useEffect(() => {
+    if (!voiceOff) return;
+    micByHand.current = true;
+    if (!videoOff) {
+      void lkRoomRef.current?.localParticipant.setMicrophoneEnabled(false).catch(() => undefined);
+      micRef.current = null;
+      return;
+    }
+    // Nothing left to send or to hear. It connects again when one opens.
+    autoEngagedRef.current = false;
+    const timer = window.setTimeout(stop);
+    return () => window.clearTimeout(timer);
+  }, [voiceOff, videoOff, status, stop]);
+  useEffect(() => {
+    if (!videoOff) return;
+    void lkRoomRef.current?.localParticipant.setCameraEnabled(false).catch(() => undefined);
+  }, [videoOff, status]);
 
   // A spectator who gets a seat holds a listen-only token: take a new one.
   useEffect(() => {
@@ -544,15 +571,18 @@ export function useLiveKitVoice(
   // ------------------------------------------------------------------
   const toggleVoice = useCallback((): void => {
     if (status === "off" || status === "error") {
+      micByHand.current = voiceOff;
       void engage();
       return;
     }
     stop();
-  }, [status, engage, stop]);
+  }, [status, engage, stop, voiceOff]);
 
   const toggleMic = useCallback((): void => {
+    if (voiceOff) return;
     const lk = lkRoomRef.current;
     if (!lk || status === "off" || status === "error") {
+      micByHand.current = false;
       void engage();
       return;
     }
@@ -584,11 +614,11 @@ export function useLiveKitVoice(
         emit(`mic → échec (${errorLabel(micError)})`);
       }
     })();
-  }, [status, canSpeak, muted, adminMuted, engage, emit, room, stop]);
+  }, [status, canSpeak, muted, adminMuted, engage, emit, room, stop, voiceOff]);
 
   const toggleCamera = useCallback((): void => {
     const lk = lkRoomRef.current;
-    if (!lk || status === "off" || status === "error") return;
+    if (videoOff || !lk || status === "off" || status === "error") return;
     void (async () => {
       try {
         const next = !cameraOn;
@@ -604,7 +634,7 @@ export function useLiveKitVoice(
         }
       }
     })();
-  }, [cameraOn, status, emit]);
+  }, [cameraOn, status, emit, videoOff]);
 
   const toggleIncoming = useCallback((): void => {
     setIncomingMuted((current) => {
@@ -637,14 +667,14 @@ export function useLiveKitVoice(
         if (!isMe) return;
         const mutedNow = payload.muted !== false;
         setAdminMuted(mutedNow);
-        setMuted(mutedNow);
+        setMuted(mutedNow || voiceOff);
         void lkRoomRef.current?.localParticipant
-          .setMicrophoneEnabled(!mutedNow, MICROPHONE_CAPTURE_OPTIONS)
+          .setMicrophoneEnabled(!mutedNow && !voiceOff, MICROPHONE_CAPTURE_OPTIONS)
           .catch(() => undefined);
       },
     );
     return unsub;
-  }, [room, snapshot, viewerUserId]);
+  }, [room, snapshot, viewerUserId, voiceOff]);
 
   // On media-room entry, announce the logical state so rosters agree
   // from the start (the schema default is muted=true; an engaging

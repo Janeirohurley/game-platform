@@ -55,6 +55,8 @@ function useHold(roomId: string, wanted: boolean): string | null {
 export function TableClosed({
   requested,
   gone,
+  removed,
+  lostEntry,
   won,
   roomId,
   paid,
@@ -65,6 +67,10 @@ export function TableClosed({
   requested: boolean;
   /** The server lost the table, nobody closed it. */
   gone: boolean;
+  /** An administrator closed the account of the viewer. */
+  removed: boolean;
+  /** Removed in the middle of a paid match. */
+  lostEntry: boolean;
   /** The host gave up against the viewer. */
   won: boolean;
   roomId: string;
@@ -79,6 +85,23 @@ export function TableClosed({
     paid?.seated && (paid.stake.refunded || hold === "released")
       ? paid.stake.refunded || "outage"
       : null;
+
+  if (removed) {
+    return (
+      <main lang="fr" className={cn(ARCADE_FONTS, "fixed inset-0 bg-[#33207a]")}>
+        <FrameCard
+          title="Ton compte est fermé"
+          actions={
+            <CardLink href="/" onClick={onLeave}>
+              Retour à l’accueil
+            </CardLink>
+          }
+        >
+          {`Tu as quitté la table.${lostEntry ? " Ton entrée reste dans la cagnotte." : ""}`}
+        </FrameCard>
+      </main>
+    );
+  }
 
   if (paid && back) {
     return (

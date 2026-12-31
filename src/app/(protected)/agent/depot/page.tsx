@@ -9,7 +9,7 @@ import { requireAgent, termsOf } from "@/lib/agents/page";
 export const metadata: Metadata = { title: "Dépôt — Espace agent" };
 
 export default async function AgentDepositPage({ searchParams }: { searchParams: Promise<{ joueur?: string | string[] }> }) {
-  const { agent, open, stopped } = await requireAgent();
+  const { agent, open, stopped } = await requireAgent("deposit");
   const { joueur } = await searchParams;
   const { balance } = await getAgentNumbers(agent.userId);
   return (

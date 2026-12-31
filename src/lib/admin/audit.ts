@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
 import { adminAuditLog } from "@/lib/db/schema/audit";
 import { profiles } from "@/lib/db/schema/profiles";
+import { notify } from "@/lib/mails/notify";
 
 /**
  * Audit-trail writer for admin actions (Phase 11).
@@ -36,6 +37,9 @@ export interface AuditEntry {
 }
 
 export async function writeAuditLog(entry: AuditEntry): Promise<void> {
+  // What was done to somebody is told to them, when the page « Mails » says so.
+  const { userId, email, gamerTag } = entry.target ?? {};
+  if (entry.status === "ok" && userId) notify(entry.action, userId, entry.details, email ? { email, name: gamerTag ?? "" } : undefined);
   try {
     await db.insert(adminAuditLog).values({
       id: randomUUID(),
@@ -58,7 +62,7 @@ export async function writeAuditLog(entry: AuditEntry): Promise<void> {
 /** Who an action is about: what the journal keeps, and the name for the message. */
 export async function targetOf(userId: string) {
   const [row] = await db
-    .select({ email: user.email, name: user.name, isBot: user.isBot, gamerTag: profiles.username })
+    .select({ email: user.email, name: user.name, isBot: user.isBot, excludedAt: user.excludedAt, gamerTag: profiles.username })
     .from(user)
     .leftJoin(profiles, eq(profiles.userId, user.id))
     .where(eq(user.id, userId))
@@ -68,6 +72,7 @@ export async function targetOf(userId: string) {
     email: row?.email,
     gamerTag: row?.gamerTag ?? null,
     isBot: row?.isBot ?? false,
+    excluded: Boolean(row?.excludedAt),
     name: row?.gamerTag ?? row?.name ?? "Ce compte",
   };
 }

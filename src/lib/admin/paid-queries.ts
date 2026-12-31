@@ -1,10 +1,11 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { adminAuditLog } from "@/lib/db/schema/audit";
-import { session, user } from "@/lib/db/schema/auth";
+import { connections } from "@/lib/db/schema/account-file";
+import { user } from "@/lib/db/schema/auth";
 import { matchResultsWaiting, matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
 import { profiles } from "@/lib/db/schema/profiles";
 import { referrals } from "@/lib/db/schema/referrals";
@@ -17,6 +18,10 @@ import { listActiveRealtimeRooms } from "./realtime-rooms";
 const PAID = isNotNull(matchStakes.returnSeconds);
 const LIVE = inArray(matchStakes.status, ["open", "playing"]);
 const BACK = or(eq(matchStakes.status, "void"), and(eq(matchStakes.status, "settled"), isNull(matchStakes.winnerUserId)));
+
+/** A connection which was allowed, from an address which says something: empty or local says nothing. */
+export const KNOWN_PLACE = sql`(${connections.result} = 'in' and ${connections.ipAddress} <> ''
+  and ${connections.ipAddress} not in ('127.0.0.1', '::1', '0000:0000:0000:0000:0000:0000:0000:0000', '0000:0000:0000:0000:0000:0000:0000:0001'))`;
 
 /** Their rank among the paid matches: no number is stored. */
 const number = sql<number>`(
@@ -175,25 +180,18 @@ export async function getPaidWatch(wrong: string[]): Promise<Map<string, string[
     matches.set(id, match);
   }
   const people = [...new Set(played.map(({ userId }) => userId))];
-  const [invited, connections] =
+  const [invited, addresses] =
     people.length === 0
       ? [[], []]
       : await Promise.all([
           db.select({ a: referrals.inviterId, b: referrals.friendId }).from(referrals).where(inArray(referrals.friendId, people)),
-          // Already kept with every session by the sign-in; empty or local: not known.
+          // The history of the connections: it outlives the sessions.
           db
-            .selectDistinct({ userId: session.userId, address: session.ipAddress })
-            .from(session)
-            .where(
-              and(
-                inArray(session.userId, people),
-                isNotNull(session.ipAddress),
-                ne(session.ipAddress, ""),
-                sql`${session.ipAddress} not in ('127.0.0.1', '::1', '0000:0000:0000:0000:0000:0000:0000:0000', '0000:0000:0000:0000:0000:0000:0000:0001')`,
-              ),
-            ),
+            .selectDistinct({ userId: connections.userId, address: connections.ipAddress })
+            .from(connections)
+            .where(and(inArray(connections.userId, people), KNOWN_PLACE)),
         ]);
-  const byAddress = Map.groupBy(connections, ({ address }) => address);
+  const byAddress = Map.groupBy(addresses, ({ address }) => address);
   const network = new Set<string>();
   for (const same of byAddress.values()) {
     same.forEach(({ userId }, index) => same.slice(index + 1).forEach((other) => network.add(pairKey(userId, other.userId))));

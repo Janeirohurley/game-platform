@@ -79,6 +79,8 @@ async function request<T>(
 export interface OverviewResponse {
   wallet: WalletRow;
   balanceMinor: number;
+  /** The part which can be played but not withdrawn. */
+  giftMinor: number;
   currency: CurrencyInfo | null;
 }
 
@@ -99,6 +101,8 @@ export interface TransactionDetailResponse {
 
 /** Public tariff rows — no admin identifiers. */
 export interface WalletSettingsDto {
+  /** What an administrator closed: `deposit:agent`, `withdrawal:system`… */
+  closed: string[];
   pointsCurrency: string;
   currency: string;
   /** Null until the administrator chooses a price. */
@@ -178,6 +182,8 @@ export const walletApi = {
   createWithdrawalRequest: (body: {
     points: number;
     note?: string;
+    /** The code secret. */
+    code: string;
     idempotencyKey: string;
   }) =>
     request<WithdrawalRequestCreateResponse>("/api/wallet/withdrawals", {

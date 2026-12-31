@@ -9,15 +9,18 @@ import { db } from "@/lib/db";
 import { agentOperations, agents } from "@/lib/db/schema/agents";
 import { user } from "@/lib/db/schema/auth";
 import { cashEntries } from "@/lib/db/schema/cash";
+import { wallets } from "@/lib/db/schema/wallet";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { getBudget, rechargeBudget } from "@/lib/wallet/budget";
 import { adjustUserPoints } from "@/lib/wallet/admin-adjustments";
-import { getBalanceMinor } from "@/lib/wallet/ledger";
+import { postInternalMovement } from "@/lib/wallet/engine";
+import { fromSitePosting, getBalanceMinor } from "@/lib/wallet/ledger";
 import { getWalletSettings, updateWalletSettings } from "@/lib/wallet/settings";
 import { ensureWallet } from "@/lib/wallet/wallet";
+import { setRule } from "@/lib/site-rules";
 import { agentObstacle, applyAsAgent, decideAgent, isAgent } from "./agents";
 import * as op from "./operations";
-import { commissionOf, lastPayday, nextPayday, withdrawalTerms } from "./rules";
+import { commissionOf, lastPayday, losesPoints, nextPayday, withdrawalTerms } from "./rules";
 import { getAgentSettings, saveAgentSettings } from "./settings";
 
 describe("rules", () => {
@@ -28,6 +31,11 @@ describe("rules", () => {
     expect(withdrawalTerms(10, { ...prices, sellMinorPerPoint: 110 })).toBeNull();
     expect(withdrawalTerms(10, { ...prices, buyMinorPerPoint: null })).toBeNull();
     expect(commissionOf(499, 200)).toBe(9);
+  });
+  test("commissions above the difference of the prices lose points", () => {
+    const prices = { buyMinorPerPoint: 100, sellMinorPerPoint: 90 };
+    expect(losesPoints({ depositBps: 500, withdrawalBps: 500 }, prices)).toBe(false);
+    expect(losesPoints({ depositBps: 501, withdrawalBps: 500 }, prices)).toBe(true);
   });
   test("the payday starts at midnight in Burundi", () => {
     const monday = Date.parse("2026-12-28T00:00:00+02:00");
@@ -81,6 +89,7 @@ suite("agents (database)", () => {
     expect(await isAgent(AGENT)).toBe(false);
     await decideAgent(AGENT, "refused", "admin", "Non");
     await applyAsAgent(AGENT, about);
+    expect(await no(decideAgent(AGENT, "active", AGENT))).toContain("propre compte");
     code = (await decideAgent(AGENT, "active", "admin")).code!;
     expect(Number(code)).toBeGreaterThan(1_000);
     expect(await isAgent(AGENT)).toBe(true);
@@ -152,6 +161,63 @@ suite("agents (database)", () => {
     expect(await op.getRequestForPlayer(PLAYER)).toBeNull();
   }, 60_000);
 
+  test("guessing stops for the day, and a number nobody read is never tried", async () => {
+    const prepare = () => op.prepareWithdrawal({ agentId: AGENT, username: tag(PLAYER), points: 100, key: key() });
+    const wrong = async (id: string) => {
+      const { secret } = await secretOf();
+      return no(op.confirmWithdrawal({ agentId: AGENT, id, secret: secret === "000000" ? "000001" : "000000" }));
+    };
+    const { id } = await prepare();
+    const rules = (at: Date | null) => db.update(wallets).set({ agentRulesAt: at }).where(eq(wallets.userId, PLAYER));
+    await rules(null);
+    expect(await no(op.confirmWithdrawal({ agentId: AGENT, id, secret: "000000" }))).toContain("règles");
+    await rules(new Date());
+    // As if fourteen mistakes were already made today.
+    await db.update(agentOperations).set({ tries: 0 }).where(eq(agentOperations.agentId, AGENT));
+    await db.update(agentOperations).set({ tries: 14 }).where(eq(agentOperations.id, id));
+    const { id: next } = await prepare();
+    expect(await wrong(next)).toBeNull();
+    expect(await no(op.confirmWithdrawal({ agentId: AGENT, id: next, secret: (await secretOf()).secret! }))).toContain("Trop de mauvais codes");
+    await op.cancelOperation(next, PLAYER);
+  }, 60_000);
+
+  test("a blocked account moves no points", async () => {
+    const send = () => op.depositAtAgent({ agentId: AGENT, username: tag(PLAYER), moneyMinor: 1_000, points: 10, key: key() });
+    await db.update(user).set({ banned: true }).where(eq(user.id, AGENT));
+    expect(await no(send())).toContain("bloqué");
+    // A ban which is over stops nothing, for one or for the other.
+    await db.update(user).set({ banned: true, banExpires: new Date(Date.now() - 60_000) }).where(inArray(user.id, [AGENT, PLAYER]));
+    const back = await op.withdrawAtAgent({ playerId: PLAYER, code, points: 100, moneyMinor: 9_000, key: key() });
+    expect(back.status).toBe("done");
+    await db.update(user).set({ banned: false, banExpires: null }).where(inArray(user.id, [AGENT, PLAYER]));
+    await db.delete(agentOperations).where(eq(agentOperations.id, back.id));
+    await adjustUserPoints({ targetUserId: PLAYER, amountMinor: 100, direction: "credit", kind: "gift", reason: "test", adminId: "admin" });
+    await adjustUserPoints({ targetUserId: AGENT, amountMinor: 90, direction: "debit", kind: "correction", reason: "test", adminId: "admin" });
+  }, 60_000);
+
+  test("a gift of the referral never becomes money at an agent, for a player or for the agent", async () => {
+    const gift = async (id: string, amountMinor: number) => {
+      const { id: walletId } = await ensureWallet(id, "PTS");
+      await postInternalMovement({
+        type: "adjustment", walletId, currency: "PTS", posting: fromSitePosting({ walletId, amountMinor }),
+        idempotencyKey: `referral:${randomUUID()}:ami`, metadata: { referralId: randomUUID(), role: "ami", direction: "credit" },
+      });
+    };
+    const mine = await points(PLAYER);
+    await gift(PLAYER, 200);
+    const all = { playerId: PLAYER, code, points: mine + 100, moneyMinor: (mine + 100) * 90, key: key() };
+    expect(await no(op.withdrawAtAgent(all))).toBe("insufficient_funds");
+    expect(await points(PLAYER)).toBe(mine + 200);
+    const stock = await points(AGENT);
+    await gift(AGENT, 100);
+    expect(await no(op.askCash({ agentId: AGENT, points: stock + 1, key: key() }))).toContain("pas assez");
+    expect(await no(op.depositAtAgent({ agentId: AGENT, username: tag(PLAYER), moneyMinor: (stock + 1) * 100, points: stock + 1, key: key() }))).not.toBeNull();
+    expect(await points(AGENT)).toBe(stock + 100);
+    for (const [id, amountMinor] of [[PLAYER, 200], [AGENT, 100]] as const) {
+      await adjustUserPoints({ targetUserId: id, amountMinor, direction: "debit", kind: "correction", reason: "test", adminId: "admin" });
+    }
+  }, 60_000);
+
   test("a ticket is taken by one agent only", async () => {
     await applyAsAgent(OTHER, about);
     await decideAgent(OTHER, "active", "admin");
@@ -194,11 +260,36 @@ suite("agents (database)", () => {
     expect(await no(op.askCash({ agentId: AGENT, points: before + 1, key: key() }))).toContain("pas assez");
     const { id, secret, moneyMinor } = await op.askCash({ agentId: AGENT, points: 300, key: key() });
     expect([moneyMinor, await points(AGENT)]).toEqual([30_000, before]);
+    expect(await no(op.giveCash({ agentId: AGENT, id, secret: secret!, adminId: AGENT }))).toContain("propre compte");
+    const prices = await getWalletSettings();
+    await updateWalletSettings({ ...prices, buyMinorPerPoint: 120, updatedBy: "admin" });
+    expect(await no(op.giveCash({ agentId: AGENT, id, secret: secret!, adminId: "admin" }))).toContain("prix a changé");
+    await updateWalletSettings({ ...prices, updatedBy: "admin" });
     const give = (typed: string) => op.giveCash({ agentId: AGENT, id, secret: typed, adminId: "admin" });
     expect(await give(secret === "000000" ? "000001" : "000000")).toBeNull();
     await Promise.all([give(secret!), give(secret!)]);
     expect(await points(AGENT)).toBe(before - 300);
     const lines = await db.select().from(cashEntries).where(eq(cashEntries.idempotencyKey, `agent:${id}`));
     expect(lines.map((line) => [line.kind, line.amountMinor, line.currency])).toEqual([["agent", -30_000, currency]]);
+  }, 60_000);
+
+  test("a closed way refuses what is new, not what was already shown to the agent", async () => {
+    await op.acceptAgentRules(PLAYER);
+    const ticket = await op.createTicket({ playerId: PLAYER, points: 100, key: key() });
+    await setRule("withdrawal:agent", false);
+    try {
+      const ask = { playerId: PLAYER, code, points: 100, moneyMinor: 9_000, key: key() };
+      expect(await no(op.withdrawAtAgent(ask))).toContain("retraits");
+      expect(await no(op.createTicket({ playerId: PLAYER, points: 100, key: key() }))).toContain("retraits");
+      expect(await no(op.prepareWithdrawal({ agentId: AGENT, username: tag(PLAYER), points: 100, key: key() }))).toContain("retraits");
+      expect((await op.takeTicket({ agentId: AGENT, id: ticket.id })).status).toBe("done");
+      const deposit = { agentId: AGENT, username: tag(PLAYER), moneyMinor: 10_000, points: 100, key: key() };
+      expect((await op.depositAtAgent(deposit)).status).toBe("done");
+      await setRule("deposit:agent", false);
+      expect(await no(op.depositAtAgent({ ...deposit, key: key() }))).toContain("dépôts");
+    } finally {
+      await Promise.all([setRule("withdrawal:agent", true), setRule("deposit:agent", true)]);
+      await db.update(wallets).set({ agentRulesAt: null }).where(eq(wallets.userId, PLAYER));
+    }
   }, 60_000);
 });
