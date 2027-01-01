@@ -84,7 +84,7 @@ FROM oven/bun:1.4.2-alpine AS bun-alpine
 
 FROM postgres:16-alpine AS backup
 
-RUN apk add --no-cache age libgcc libstdc++ openssh-client-default openssh-keygen openssh-keyscan rclone
+RUN apk add --no-cache age libgcc libstdc++ openssh-client-default openssh-keygen rclone
 
 COPY --from=bun-alpine /usr/local/bin/bun /usr/local/bin/bun
 
