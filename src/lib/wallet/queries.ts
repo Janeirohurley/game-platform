@@ -19,6 +19,7 @@ import {
 } from "@/lib/db/schema/wallet";
 import type { TransactionFilter } from "@/lib/validation/wallet";
 import { getBalanceMinor, getLedgerForTransaction } from "./ledger";
+import { getGiftMinor } from "./gifts";
 import { defaultWalletCurrency } from "./currencies";
 import { ensureWallet, type WalletRow } from "./wallet";
 import type { TransactionRow } from "./engine";
@@ -26,6 +27,8 @@ import type { TransactionRow } from "./engine";
 export interface WalletOverview {
   wallet: WalletRow;
   balanceMinor: number;
+  /** The part which can be played but not withdrawn. */
+  giftMinor: number;
 }
 
 /** The user's wallet for the default currency, created on first view. */
@@ -34,8 +37,8 @@ export async function getWalletOverview(
   currency?: string,
 ): Promise<WalletOverview> {
   const wallet = await ensureWallet(userId, currency ?? defaultWalletCurrency());
-  const balanceMinor = await getBalanceMinor(wallet.id);
-  return { wallet, balanceMinor };
+  const [balanceMinor, giftMinor] = await Promise.all([getBalanceMinor(wallet.id), getGiftMinor(wallet.id)]);
+  return { wallet, balanceMinor, giftMinor };
 }
 
 /**
@@ -145,6 +148,7 @@ export async function listTransactionsForUser(
   // Points bought outside the app are credited by an administrator, as an
   // adjustment: the player finds them with the added points.
   const credited = sql`${walletTransactions.metadata}->>'direction' = 'credit'`;
+  const atAgent = sql`${walletTransactions.metadata}->>'kind' = 'agent'`;
   if (filter.type === "deposit") {
     conditions.push(
       or(
@@ -152,10 +156,12 @@ export async function listTransactionsForUser(
         and(eq(walletTransactions.type, "adjustment"), credited),
       )!,
     );
+  } else if (filter.type === "withdrawal") {
+    conditions.push(or(eq(walletTransactions.type, "withdrawal"), and(atAgent, sql`(${credited}) is not true`))!);
   } else if (filter.type) {
     conditions.push(eq(walletTransactions.type, filter.type));
     if (filter.type === "adjustment") {
-      conditions.push(sql`(${credited}) is not true`);
+      conditions.push(sql`(${credited}) is not true and (${atAgent}) is not true`);
     }
   }
   if (filter.status) conditions.push(eq(walletTransactions.status, filter.status));

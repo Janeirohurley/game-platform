@@ -136,6 +136,23 @@ export const withdrawalRequestSchema = z.object({
 
 export type WithdrawalRequestInput = z.infer<typeof withdrawalRequestSchema>;
 
+/** POST /api/wallet/deposits — « J'ai payé ». */
+export const depositRequestSchema = z.object({
+  moneyMinor: amountSchema,
+  currency: z.enum(MONEY_CODES),
+  /** The points the player read on the screen: refused if the price changed since. */
+  points: amountSchema,
+  reference: z
+    .string()
+    .transform((value) => value.replace(/\s/g, "").toUpperCase())
+    .pipe(z.string().regex(/^[A-Z0-9][A-Z0-9./_-]{3,39}$/, "Invalid reference")),
+  payerNumber: z
+    .string()
+    .transform((value) => value.replace(/[\s.-]/g, ""))
+    .pipe(z.string().regex(/^\+?\d{8,15}$/, "Invalid phone number")),
+  idempotencyKey: idempotencyKeySchema,
+});
+
 const adminReasonSchema = z
   .string()
   .trim()

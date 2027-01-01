@@ -134,6 +134,8 @@ export interface InternalMovementInput {
   idempotencyKey: string;
   /** Sanitized extras (room id, pot, rake, reason…). Never secrets. */
   metadata?: Record<string, unknown>;
+  /** Decided by an administrator, or an account being emptied: a frozen wallet does not stop it. */
+  evenFrozen?: true;
 }
 
 /**
@@ -246,7 +248,7 @@ async function runInternalMovement(
     const owed =
       (input.type === "refund" || input.type === "payout") &&
       walletDeltas.get(id)! > 0;
-    if (!owed) assertWalletOperable(wallet);
+    if (!owed && !input.evenFrozen) assertWalletOperable(wallet);
   }
 
   // No overdraft — wallets first, then system (escrow) accounts.

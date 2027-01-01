@@ -15,7 +15,7 @@ import { startOfDay } from "./format";
 import type { Slice } from "./queries";
 
 /** What moves the account of the site. */
-export const SITE_KINDS = ["rake", "sale", "gift", "withdrawal", "recharge", "correction", "deleted"] as const;
+export const SITE_KINDS = ["rake", "sale", "gift", "withdrawal", "agent", "recharge", "correction", "deleted"] as const;
 export type SiteKind = (typeof SITE_KINDS)[number];
 
 const { metadata, type } = walletTransactions;
@@ -28,6 +28,7 @@ const KIND = sql<SiteKind>`case
   when ${type} = 'withdrawal_paid' then 'withdrawal'
   when ${metadata}->>'kind' = 'sale' then 'sale'
   when ${metadata}->>'kind' = 'gift' or ${metadata}->>'referralId' is not null then 'gift'
+  when ${metadata}->>'kind' in ('agent', 'commission', 'agent_cash') then 'agent'
   when ${metadata}->>'kind' = 'account_deleted' then 'deleted'
   else 'correction' end`;
 

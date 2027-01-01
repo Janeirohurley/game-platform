@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { walletTransactions } from "@/lib/db/schema/wallet";
@@ -25,4 +26,17 @@ export async function fund(walletId: string, amountMinor: number, currency = "PT
       ],
     },
   });
+}
+
+/** Test-only: the base refuses to delete history, so a test which cleans up behind it opens the lock meanwhile. */
+export async function withHistoryOpen(work: () => Promise<unknown>): Promise<void> {
+  const locks = async (state: "disable" | "enable") => {
+    for (const table of ["ledger_entries", "admin_audit_log"]) await db.execute(sql.raw(`alter table ${table} ${state} trigger history_locked`));
+  };
+  await locks("disable");
+  try {
+    await work();
+  } finally {
+    await locks("enable");
+  }
 }

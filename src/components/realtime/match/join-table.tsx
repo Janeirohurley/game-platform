@@ -32,16 +32,20 @@ type Mode = "play" | "watch";
 export function JoinTable({
   gameId,
   roomId,
+  closed: closedAtFirst,
   viewerUserId,
 }: {
   gameId: string;
   roomId: string;
+  /** The table is no longer in the list of the game server. */
+  closed: boolean;
   viewerUserId: string;
 }) {
   const router = useRouter();
   const [seat, setSeat] = useState<{ room: Room; mode: Mode } | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [closed, setClosed] = useState(closedAtFirst);
   const [askSignIn, setAskSignIn] = useState(false);
 
   useEffect(() => {
@@ -86,11 +90,8 @@ export function JoinTable({
     } catch (joinError) {
       clearRoomSession(roomId);
       const message = joinError instanceof Error ? joinError.message : "";
-      setError(
-        /not found/i.test(message)
-          ? "Cette table n’existe plus. Demande un nouveau lien, ou choisis une autre table."
-          : message || "Impossible de rejoindre cette table.",
-      );
+      if (/not found/i.test(message)) setClosed(true);
+      else setError(message || "Impossible de rejoindre cette table.");
     } finally {
       setBusy(false);
     }
@@ -120,6 +121,22 @@ export function JoinTable({
     <ArcadeShell>
       {askSignIn ? (
         <SignInCard onClose={() => setAskSignIn(false)} />
+      ) : closed ? (
+        <FrameCard
+          title="Cette table est fermée"
+          actions={
+            <>
+              <CardLink main href={`/games/${gameId}/prepare?mode=online`}>
+                Ouvrir une table
+              </CardLink>
+              <CardLink href={`/games/${gameId}/play`}>
+                Voir les autres tables
+              </CardLink>
+            </>
+          }
+        >
+          {`${game ? gameName(game) : gameId}. Demande un nouveau lien à ton ami, ou ouvre ta table et invite-le.`}
+        </FrameCard>
       ) : (
         <FrameCard
           title="Une table t’attend"

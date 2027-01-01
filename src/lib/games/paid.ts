@@ -1,3 +1,4 @@
+import { LEGAL } from "@/lib/legal";
 import { sharePaidPot, siteShare, splitFits } from "./paid-share";
 import { autoSplitNear, gapOf, isSplit, NO_STAKE, type Stake } from "./stake";
 
@@ -75,6 +76,9 @@ export function cleanEntry(raw: unknown, players: number): PaidStake | null {
 export const ofName = (name: string) =>
   /^([aeiouàâéèêëîïôûœ]|y[^aeiou])/i.test(name) ? `d’${name}` : `de ${name}`;
 
+/** Said to a player whose points an administrator froze. */
+export const FROZEN = `Tes points sont bloqués pour le moment. Écris-nous à ${LEGAL.contact}.`;
+
 /** Why the game server or the site refused, in words. */
 export function refusalText(reason: string | undefined): string | undefined {
   const texts: Record<string, string> = {
@@ -85,6 +89,7 @@ export function refusalText(reason: string | undefined): string | undefined {
     account: "Ton compte ne peut pas payer. Vérifie d’abord ton e-mail.",
     "other-match": "Tu as déjà payé une autre partie. Finis-la d’abord.",
     "no-points": "Il te manque des points.",
+    frozen: FROZEN,
     started: "La partie a déjà commencé.",
     unavailable: "Le site ne répond pas. Si tes points sont partis, ils reviennent tout seuls.",
   };

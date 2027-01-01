@@ -79,6 +79,7 @@ const REFUSALS: Record<number, string> = {
   4011: "La table est pleine. Tu peux la regarder.",
   4012: "Cette table est fermée.",
   4013: "Tu as quitté cette partie. Tu peux seulement la regarder.",
+  4014: "Ce jeu n’est pas disponible pour le moment.",
 };
 
 type PendingJoin = {
@@ -312,11 +313,12 @@ export function PlayOnline({
             return;
           }
           setError(
-            stake
+            REFUSALS[(createError as { code?: number }).code === 4014 ? 4014 : 0] ??
+            (stake
               ? paidRefusal(createError)
               : createError instanceof Error
               ? createError.message
-              : "Ta table n’a pas pu s’ouvrir. Réessaie.",
+              : "Ta table n’a pas pu s’ouvrir. Réessaie."),
           );
         } finally {
           setCreating(false);

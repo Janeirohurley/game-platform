@@ -17,11 +17,13 @@ export interface LiveRooms {
   failing: boolean;
   /** Clock of the server minus the clock of this device, in milliseconds. */
   offset: number;
+  /** Hidden by an administrator: no page offers them. */
+  closedGames: readonly string[];
 }
 
 const EVERY_MS = 5_000;
 const TIMEOUT_MS = 8_000;
-const NOTHING: LiveRooms = { rooms: [], answered: false, failing: false, offset: 0 };
+const NOTHING: LiveRooms = { rooms: [], answered: false, failing: false, offset: 0, closedGames: [] };
 
 let state = NOTHING;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -40,8 +42,8 @@ export function refreshLiveRooms(): Promise<void> {
       setTimeout(() => reject(new Error("no answer")), TIMEOUT_MS),
     ),
   ])
-    .then(({ now, rooms }) =>
-      set({ rooms, answered: true, failing: false, offset: now - Date.now() }),
+    .then(({ now, rooms, closedGames }) =>
+      set({ rooms, closedGames, answered: true, failing: false, offset: now - Date.now() }),
     )
     .catch(() => set({ ...state, failing: true }))
     .finally(() => (asking = undefined));

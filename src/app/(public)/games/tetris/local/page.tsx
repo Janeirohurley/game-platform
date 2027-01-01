@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { LocalTetris } from "@/games/tetris/local/local-tetris";
 import { isGameLive } from "@/lib/games/registry";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,8 +11,8 @@ export const metadata: Metadata = {
   ...gamePreview("tetris"),
 };
 
-export default function TetrisLocalPage() {
+export default async function TetrisLocalPage() {
   // Même garde que le reste du catalogue : un jeu « coming-soon » n'est pas jouable.
   if (!isGameLive("tetris")) redirect("/games");
-  return <LocalTetris />;
+  return (await closedGamePage("tetris")) ?? <LocalTetris />;
 }

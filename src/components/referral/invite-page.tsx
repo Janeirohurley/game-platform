@@ -213,7 +213,7 @@ export function InvitePage({ view }: { view: InviterView }) {
           </div>
         </section>
 
-        <ul className="mt-3.5 flex gap-2 lg:mt-5 lg:gap-4">
+        <ul className="mt-3.5 flex flex-wrap gap-2 lg:mt-5 lg:gap-x-4">
           {gains
             .filter(([, amount]) => amount !== 0)
             .map(([label, amount]) => (
@@ -232,6 +232,11 @@ export function InvitePage({ view }: { view: InviterView }) {
                 </span>
               </li>
             ))}
+          {gains.some(([, amount]) => amount !== 0) && (
+            <li className="basis-full px-1 text-[13.5px] leading-[18px] font-medium text-[#d6cff0] lg:text-[15.5px]">
+              Ces points servent à jouer, ils ne se retirent pas.
+            </li>
+          )}
         </ul>
 
         <ol className="mt-[23px] flex flex-col gap-6 px-1 lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:mt-0 lg:mb-[15px] lg:self-end lg:px-0">

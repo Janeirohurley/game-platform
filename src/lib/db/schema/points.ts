@@ -14,6 +14,7 @@ import {
 import { user } from "./auth";
 import { wallets, walletTransactions } from "./wallet";
 import {
+  DEPOSIT_STATUSES,
   MAX_RATE_VALUE,
   WITHDRAWAL_REQUEST_STATUS_SQL,
 } from "../../wallet/points-types";
@@ -84,6 +85,9 @@ export const walletSettings = pgTable(
 
     /** « Budget bas » at this number of points or under. Null: no warning. */
     budgetAlertPoints: bigint("budget_alert_points", { mode: "number" }),
+
+    /** What an administrator closed (see lib/site-rules.ts). Empty: all is open. */
+    closed: text("closed").array().notNull().default([]),
 
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at")
@@ -205,6 +209,58 @@ export const withdrawalRequests = pgTable(
     check(
       "withdrawal_requests_status_valid",
       sql`${table.status} in (${sql.raw(WITHDRAWAL_REQUEST_STATUS_SQL)})`,
+    ),
+  ],
+);
+
+/**
+ * « J'ai payé »: a player paid outside the site and waits for the points.
+ * Price and points are fixed when it is sent; the points only move once an
+ * administrator saw the money.
+ */
+export const depositRequests = pgTable(
+  "deposit_requests",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+
+    /** Points to receive. */
+    amountMinor: bigint("amount_minor", { mode: "number" }).notNull(),
+    /** What the player says they paid, in the smallest units. */
+    moneyMinor: bigint("money_minor", { mode: "number" }).notNull(),
+    moneyCurrency: text("money_currency").notNull(),
+
+    /** The one of the payment, in capitals and without spaces. */
+    reference: text("reference").notNull(),
+    /** The number that paid. Erased with the account. */
+    payerNumber: text("payer_number"),
+
+    status: text("status", { enum: DEPOSIT_STATUSES }).notNull().default("pending"),
+    idempotencyKey: text("idempotency_key").notNull(),
+
+    /** Mandatory reason of a refusal, read by the player. */
+    adminNote: text("admin_note"),
+    transactionId: text("transaction_id").references(() => walletTransactions.id, { onDelete: "set null" }),
+    /** Administrator who answered (user.id, no FK on purpose). */
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("deposit_requests_idem_uq").on(table.idempotencyKey),
+    // One payment buys once. A refused or cancelled one can be sent again.
+    uniqueIndex("deposit_requests_reference_uq")
+      .on(table.reference)
+      .where(sql`${table.status} in ('pending', 'received')`),
+    index("deposit_requests_user_idx").on(table.userId, table.createdAt),
+    index("deposit_requests_status_idx").on(table.status, table.createdAt),
+    check("deposit_requests_amounts_positive", sql`${table.amountMinor} > 0 and ${table.moneyMinor} > 0`),
+    check("deposit_requests_currency_format", sql`char_length(${table.moneyCurrency}) = 3`),
+    check(
+      "deposit_requests_status_valid",
+      sql`${table.status} in (${sql.raw(DEPOSIT_STATUSES.map((status) => `'${status}'`).join(", "))})`,
     ),
   ],
 );

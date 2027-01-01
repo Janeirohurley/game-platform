@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getSeat } from "@/lib/admin/realtime-rooms";
 import { auth } from "@/lib/auth";
 import { sendDeleteAccountEmail } from "@/lib/email";
+import { notify } from "@/lib/mails/notify";
 import { getProfileByUserId } from "@/lib/profile/queries";
 import {
   checkDeletion,
@@ -62,6 +63,7 @@ export async function confirmDeletionAction(token: string): Promise<AccountResul
     const result = userId && (await confirmDeletion(secret));
     if (!result) return no("Ce lien ne marche plus. Demande-en un autre dans ton profil, onglet « Sécurité ».");
     if ("refused" in result) return no(REFUSALS[result.refused][0]);
+    notify("account.delete", userId);
     (await cookies()).set(ACCOUNT_NOTICE, result.until.toISOString(), NOTICE_COOKIE);
     return { ok: true };
   } catch (error) {

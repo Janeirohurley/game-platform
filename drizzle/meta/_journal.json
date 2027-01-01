@@ -176,6 +176,48 @@
       "when": 1798633839449,
       "tag": "0024_account_deletion",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798664108379,
+      "tag": "0025_deposit_requests",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798665320369,
+      "tag": "0026_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798701574535,
+      "tag": "0027_codes_and_locks",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798722729715,
+      "tag": "0028_closed_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798730378146,
+      "tag": "0029_dossier_joueur",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798730910257,
+      "tag": "0030_evenements_compte",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ import { postInternalMovement } from "@/lib/wallet/engine";
 import { ensureWallet } from "@/lib/wallet/wallet";
 import { decideReferral, ensureCode, getFriendView, getInviterView, linkFriend, listUndecided, settleReferrals } from "./referrals";
 import { saveReferralSettings, type ReferralSettings } from "./settings";
+import { withHistoryOpen } from "@/lib/wallet/__tests__/fund";
 
 const local = /@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "");
 const suite = local ? describe : describe.skip;
@@ -76,7 +77,7 @@ suite("referrals (local database)", () => {
     await rechargeBudget({ amountMinor: 1_000, direction: "add", reason: "test", adminId: RUN, idempotencyKey: RUN });
   });
   beforeEach(() => saveReferralSettings(OPEN, RUN));
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     await db.delete(referralSettings);
     if (before.length) await db.insert(referralSettings).values(before);
     const owned = await db.select({ id: wallets.id }).from(wallets).where(inArray(wallets.userId, made));
@@ -90,7 +91,7 @@ suite("referrals (local database)", () => {
     await db.delete(walletTransactions).where(eq(walletTransactions.idempotencyKey, `recharge:${RUN}`));
     await db.delete(gameMatches).where(like(gameMatches.roomId, `${RUN}%`));
     await db.delete(user).where(inArray(user.id, made));
-  });
+  }));
 
   test("the code follows the username, whatever its capitals, and never changes", async () => {
     const id = await account();
@@ -201,14 +202,15 @@ suite("referrals (local database)", () => {
     expect((await listUndecided()).map(({ id }) => id)).toEqual(expect.arrayContaining([yes, no]));
 
     await saveReferralSettings({ ...OPEN, open: false, friendAmount: null }, RUN);
-    await expect(decideReferral(yes, true)).rejects.toThrow();
+    await expect(decideReferral(yes, true, "admin")).rejects.toThrow();
     await saveReferralSettings({ ...OPEN, open: false }, RUN);
-    const twice = await Promise.allSettled([decideReferral(yes, true), decideReferral(yes, true)]);
+    await expect(decideReferral(yes, true, inviter)).rejects.toMatchObject({ code: "forbidden" });
+    const twice = await Promise.allSettled([decideReferral(yes, true, "admin"), decideReferral(yes, true, "admin")]);
     expect(twice.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
     expect([await balance(inviter), await balance(friend)]).toEqual([7, 3]);
 
-    await decideReferral(no, false);
-    await expect(decideReferral(no, true)).rejects.toThrow();
+    await decideReferral(no, false, "admin");
+    await expect(decideReferral(no, true, "admin")).rejects.toThrow();
     expect([await balance(inviter), await balance(other)]).toEqual([7, 0]);
     expect((await getFriendView(other, OPEN))?.state).toBe("none");
     expect((await listUndecided()).filter(({ id }) => id === yes || id === no)).toEqual([]);
@@ -219,7 +221,7 @@ suite("referrals (local database)", () => {
     await saveReferralSettings({ ...OPEN, open: false }, RUN);
     await finish(friend);
     await db.update(user).set({ banned: true }).where(eq(user.id, friend));
-    await expect(decideReferral((await referralOf(friend)).id, true)).rejects.toThrow();
+    await expect(decideReferral((await referralOf(friend)).id, true, "admin")).rejects.toThrow();
     expect((await referralOf(friend)).paidAt).toBeNull();
   });
 
@@ -266,10 +268,10 @@ suite("referrals (local database)", () => {
     expect([await balance(inviter), await balance(friend), await getBudget()]).toEqual([0, 0, 9]);
     expect((await getFriendView(friend, OPEN))?.state).toBe("unpaid");
     const { id } = await referralOf(friend);
-    await expect(decideReferral(id, true)).rejects.toMatchObject({ code: "budget_low" });
+    await expect(decideReferral(id, true, "admin")).rejects.toMatchObject({ code: "budget_low" });
     expect((await listUndecided()).map((row) => row.id)).toContain(id);
     await move("back");
-    await decideReferral(id, true);
+    await decideReferral(id, true, "admin");
     expect([await balance(inviter), await balance(friend)]).toEqual([7, 3]);
   });
 

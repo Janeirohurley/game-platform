@@ -196,7 +196,7 @@ export default function Navbar({
   const { session, isLoadingSession, isReconnecting, isOffline } =
     useResilientSession();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [referral, setReferral] = useState({ open: false, gift: false });
+  const [referral, setReferral] = useState({ open: false, gift: false, agent: false });
 
   const baseLinks = home ? homeNavigation : navigation;
 
@@ -206,7 +206,7 @@ export default function Navbar({
 
   const onPoints = home && pathname === "/wallet";
   /** The leaderboard and the pages of the player: a larger header, « Points » as a pill. */
-  const large = home && /^\/(parties|wallet|profile|parrainage|invite|leaderboard)(\/|$)/.test(pathname);
+  const large = home && /^\/(parties|wallet|agent|profile|parrainage|invite|leaderboard)(\/|$)/.test(pathname);
   const itemStyle =
     "min-h-11 rounded-xl px-3 text-base font-medium text-[#14102b] focus:bg-[#ffd54a] focus:text-[#14102b]";
   /** The pages, in the menu of a phone. */
@@ -413,6 +413,11 @@ export default function Navbar({
                       >
                         Ton profil
                       </DropdownMenuItem>
+                      {referral.agent && (
+                        <DropdownMenuItem className={itemStyle} render={<Link href="/agent" />}>
+                          Espace agent
+                        </DropdownMenuItem>
+                      )}
                       {referral.open && (
                         <DropdownMenuItem className={itemStyle} render={<Link href="/parrainage" />}>
                           Invite tes amis

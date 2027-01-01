@@ -10,7 +10,7 @@ export interface Choice {
   /** The players who would lose a pawn. */
   victims: Player[];
   /** One word, on the button. */
-  label: string;
+  label: "Arriver" | "Prendre" | "Sortir" | "Couloir" | "À l’abri" | "Avancer";
 }
 
 /** What the current player can do. The rules are those of `utils/rules.ts`. */

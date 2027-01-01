@@ -25,6 +25,7 @@ import {
   markWithdrawalRequestPaid,
   rejectWithdrawalRequest,
 } from "../withdrawal-requests";
+import { withHistoryOpen } from "./fund";
 
 const suite = /@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "") ? describe : describe.skip;
 const RUN = `test-budget-${randomUUID().slice(0, 8)}`;
@@ -60,13 +61,13 @@ suite("the budget of the site", () => {
     await updateWalletSettings({ ...settings, minWithdrawalPoints: 10, sellMinorPerPoint: 9, currency: "BIF", updatedBy: ADMIN });
     start = await getBudget();
   });
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     await db.update(walletSettings).set(settings);
     await db.delete(cashEntries).where(eq(cashEntries.adminId, ADMIN));
     await db.delete(walletTransactions).where(sql`${walletTransactions.metadata}->>'adminId' = ${ADMIN}`);
     await db.delete(walletTransactions).where(like(walletTransactions.idempotencyKey, `%${RUN}%`));
     await db.delete(user).where(inArray(user.id, PLAYERS));
-  });
+  }));
 
   test("a recharge makes points, once, and can be taken back", async () => {
     const { transactionId } = await recharge(1_000, "add", "once");

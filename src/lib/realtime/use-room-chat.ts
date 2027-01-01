@@ -23,6 +23,7 @@ const REJECTION_TEXT: Record<ChatRejectionReason, string> = {
   "too-long": "Message trop long.",
   "rate-limited": "Tu écris trop vite. Attends un instant.",
   "not-in-room": "Tu n'es plus dans cette partie.",
+  closed: "Le chat est fermé.",
 };
 
 /** Refresh the typing signal this often while the user keeps typing. */
@@ -86,6 +87,10 @@ export function useRoomChat(room: Room | null): RoomChatController {
         current.some((existing) => existing.id === message.id)
           ? current
           : [...current, message],
+      );
+      // Their message takes the place of their three dots.
+      setTypingUsers((current) =>
+        current.filter(({ userId }) => userId !== message.userId),
       );
     });
 

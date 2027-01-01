@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import ControllerViewer, {
 } from "@/components/controller-viewer";
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { controllerViewerConfig } from "@/lib/controller-config";
+import { getGameBySlug } from "@/lib/games/registry";
 import { HOME_GAMES, HOME_SCREENS } from "@/lib/home-games";
 import { cn } from "cn";
 
@@ -43,9 +44,22 @@ function Key({ path }: { path: string }) {
 }
 
 /** The controller is the menu: arrows change the game, the cross plays it. */
-export default function HomeConsole() {
+export default function HomeConsole({ closed }: { closed: readonly string[] }) {
   const router = useRouter();
-  const [selected, setSelected] = useState(0);
+  /** The places of the games people see: the screens and the colours go by place. */
+  const shown = useMemo(() => {
+    const open = HOME_GAMES.flatMap(({ slug }, index) =>
+      closed.includes(`game:${getGameBySlug(slug)!.id}`) ? [] : [index],
+    );
+    return open.length > 0 ? open : HOME_GAMES.map((_, index) => index);
+  }, [closed]);
+  const [chosen, setSelected] = useState(shown[0]);
+  const selected = shown.includes(chosen) ? chosen : shown[0];
+  const move = useCallback(
+    (offset: number) =>
+      setSelected((index) => shown[(Math.max(0, shown.indexOf(index)) + offset + shown.length) % shown.length]),
+    [shown],
+  );
   const [autoplay, setAutoplay] = useState(true);
 
   const game = HOME_GAMES[selected];
@@ -55,26 +69,25 @@ export default function HomeConsole() {
 
   const step = useCallback((offset: number) => {
     setAutoplay(false);
-    setSelected(
-      (index) => (index + offset + HOME_GAMES.length) % HOME_GAMES.length,
-    );
-  }, []);
+    move(offset);
+  }, [move]);
 
   useEffect(() => {
     if (
       !autoplay ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      // A finger does not hover: the button would change under it.
+      window.matchMedia("(prefers-reduced-motion: reduce), (pointer: coarse)").matches
     ) {
       return;
     }
 
     const timer = window.setInterval(
-      () => setSelected((index) => (index + 1) % HOME_GAMES.length),
+      () => move(1),
       AUTOPLAY_MS,
     );
 
     return () => window.clearInterval(timer);
-  }, [autoplay]);
+  }, [autoplay, move]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -164,9 +177,9 @@ export default function HomeConsole() {
         <div
           role="group"
           aria-label="Choisir un jeu"
-          className="flex w-full max-w-[390px] justify-between px-6 md:max-w-[560px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
+          className="flex w-full max-w-[390px] justify-between px-3 md:max-w-[640px] lg:w-auto lg:flex-1 lg:flex-col lg:justify-evenly lg:px-0"
         >
-          {HOME_GAMES.map(({ slug, name, image }, index) => (
+          {shown.map((index) => [HOME_GAMES[index], index] as const).map(([{ slug, name, image }, index]) => (
             <button
               key={slug}
               type="button"
@@ -176,14 +189,14 @@ export default function HomeConsole() {
                 setSelected(index);
               }}
               className={cn(
-                "group flex cursor-pointer flex-col items-center gap-2.5 rounded-2xl text-sm font-medium transition-colors lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
+                "group flex w-1/6 cursor-pointer flex-col items-center gap-2.5 whitespace-nowrap rounded-2xl text-xs font-medium transition-colors md:text-sm lg:w-auto lg:gap-1.5 lg:leading-none lg:font-(family-name:--font-lilita) lg:text-[17px] lg:font-normal",
                 index === selected ? "text-[#ffd54a]" : "text-[#d9d0ff]",
                 FOCUS,
               )}
             >
               <span
                 className={cn(
-                  "relative block size-[54px] rounded-[10px] outline-3 outline-offset-8 lg:outline-4 transition-[outline-color] md:size-[72px] lg:size-[min(82px,9.5svh)]",
+                  "relative block size-10 rounded-[10px] outline-3 outline-offset-4 transition-[outline-color] md:size-[72px] md:outline-offset-8 lg:size-[min(76px,6.2svh)] lg:outline-offset-2",
                   index === selected
                     ? "outline-[#ffd54a]"
                     : "outline-transparent group-hover:outline-white/40",

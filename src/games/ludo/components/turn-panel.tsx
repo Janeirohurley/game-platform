@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { ArrowRight, ChevronsRight, Dices, DoorOpen, Flag, Shield, Swords, type LucideIcon } from "lucide-react";
+
 import { giveKeysBack, type FramePlayer } from "@/components/game-frame/game-frame";
 import { playSound } from "@/lib/sounds";
 import { cn } from "cn";
@@ -10,6 +12,16 @@ import type { LudoColor } from "../data/track";
 import { describe, type Choice } from "../moves";
 import styles from "./ludo.module.css";
 import { PawnImage } from "./wooden-board";
+
+/** The label of a choice, drawn: on a small phone there is no room for the word. */
+const DRAWINGS: Record<Choice["label"], LucideIcon> = {
+  Arriver: Flag,
+  Prendre: Swords,
+  Sortir: DoorOpen,
+  Couloir: ChevronsRight,
+  "À l’abri": Shield,
+  Avancer: ArrowRight,
+};
 
 const FACES = [1, 2, 3, 4, 5, 6];
 
@@ -93,7 +105,8 @@ export function TurnPanel({
           }}
           className={styles.lancer}
         >
-          Lancer le dé
+          <Dices aria-hidden strokeWidth={2.2} />
+          <span>Lancer le dé</span>
         </button>
       )}
       {choices.length > 0 && (
@@ -102,7 +115,9 @@ export function TurnPanel({
           aria-label={choices.length > 1 ? "Choisis un pion" : "Joue ce pion"}
           className={styles.choix}
         >
-          {choices.map((choice) => (
+          {choices.map((choice) => {
+            const Drawing = DRAWINGS[choice.label];
+            return (
             <button
               key={choice.number}
               type="button"
@@ -116,6 +131,7 @@ export function TurnPanel({
             >
               <PawnImage color={color} />
               <b>{choice.number}</b>
+              <Drawing aria-hidden strokeWidth={2.6} />
               <span>
                 {choice.label}
                 {choice.victims.length > 0 && (
@@ -123,7 +139,8 @@ export function TurnPanel({
                 )}
               </span>
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </>

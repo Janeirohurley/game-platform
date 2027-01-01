@@ -88,6 +88,8 @@ export function cashCauses(facts: CashFacts, from: Day, to: Day) {
     rake: moved("rake", "site"),
     gifts: 0 - moved("gift", "players"),
     expenses: money("expense"),
+    // What an agent operation leaves to the site, less the commissions, and the cash given at the office.
+    agents: money("agent") - moved("agent", "players") - moved("commission", "players") - moved("agent_cash", "players"),
     others:
       money("income") -
       moved("correction", "players") +
@@ -236,6 +238,7 @@ export type CashRow = Awaited<ReturnType<typeof listCash>>[number];
 /** « Vente à Aline », « Retrait payé à Kevin », or what the admin wrote. */
 export function cashTitle({ kind, name, reason }: Pick<CashRow, "kind" | "name" | "reason">): string {
   if (kind === "opening") return "Argent déjà en caisse au départ";
+  if (kind === "agent") return `Argent donné à ${name ?? "un agent"}`;
   if (kind !== "sale" && kind !== "withdrawal") return reason;
   return `${kind === "sale" ? "Vente" : "Retrait payé"}${name ? ` à ${name}` : ""}`;
 }
@@ -246,6 +249,7 @@ export const CASH_KIND_LABELS: Record<CashKind, string> = {
   withdrawal: "retrait payé",
   expense: "dépense",
   income: "autre entrée",
+  agent: "argent donné à un agent",
 };
 
 /** The money already there, once for good. False: it was written before. */

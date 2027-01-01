@@ -10,7 +10,7 @@ import { walletSettings } from "@/lib/db/schema/points";
 import { wallets } from "@/lib/db/schema/wallet";
 
 import { getBalanceMinor } from "../ledger";
-import { fund } from "./fund";
+import { fund, withHistoryOpen } from "./fund";
 import { paidMatchActionSchema } from "@/lib/validation/wallet";
 import { cancelHold, holdStake, refundForgottenStakes } from "../match-stakes";
 import {
@@ -155,7 +155,7 @@ dbSuite("paid matches (database)", () => {
     for (const name of ["diane", "eric", "grace"] as const) await setBalance(name, 500);
   });
 
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     await updatePaidSettings({ ...before, updatedBy: before.updatedBy ?? "" });
     await db
       .update(walletSettings)
@@ -167,7 +167,7 @@ dbSuite("paid matches (database)", () => {
     await db.execute(sql`delete from wallet_transactions where wallet_id in ${mine}`);
     await db.execute(sql`delete from wallets where user_id like ${`test-paid-${RUN}-%`}`);
     await db.execute(sql`delete from "user" where id like ${`test-paid-${RUN}-%`}`);
-  });
+  }));
 
   test("the example of the guide, step by step", async () => {
     const match = table();
@@ -417,7 +417,7 @@ dbSuite("paid matches (database)", () => {
     await change({ deletionRequestedAt: null });
 
     await db.update(wallets).set({ status: "frozen" }).where(eq(wallets.id, walletIds.kevin));
-    expect(await refusal(match.enter("kevin"))).toBe("forbidden");
+    expect(await refusal(match.enter("kevin"))).toBe("frozen");
     await db.update(wallets).set({ status: "active" }).where(eq(wallets.id, walletIds.kevin));
 
     await setBalance("kevin", 99);

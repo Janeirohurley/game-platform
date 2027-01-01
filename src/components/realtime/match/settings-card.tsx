@@ -6,10 +6,13 @@ import { Choices } from "@/components/choices";
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { isPaid, money } from "@/lib/games/paid";
 import { splitText } from "@/lib/games/stake";
+import type { Talk } from "@/lib/realtime/talk";
 import {
   LUDO_TURN_DURATION_OPTIONS,
   type LobbySnapshot,
 } from "@/lib/realtime/types";
+
+import { TalkSwitches } from "./talk-switches";
 
 /**
  * The settings of the table. Values are read from the server snapshot: they
@@ -19,9 +22,11 @@ export function SettingsCard({
   lobby,
   editable,
   onUpdate,
+  onTalk,
   onClose,
   children,
 }: {
+  onTalk: (name: Talk, open: boolean) => void;
   lobby: LobbySnapshot;
   /** The host only; everyone else reads. */
   editable: boolean;
@@ -83,6 +88,7 @@ export function SettingsCard({
           />
         )}
         {children}
+        <TalkSwitches lobby={lobby} editable={editable} onChange={onTalk} />
         {paid && (
           <div>
             <p className="mb-1 font-semibold">Prix d’entrée</p>

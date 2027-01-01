@@ -52,5 +52,6 @@ export const adminAuditLog = pgTable(
     index("admin_audit_log_created_idx").on(table.createdAt),
     index("admin_audit_log_actor_idx").on(table.actorId),
     index("admin_audit_log_action_idx").on(table.action),
+    index("admin_audit_log_target_idx").on(table.targetUserId),
   ],
 );

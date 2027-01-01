@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, DoorClosed, Settings2, Wifi } from "lucide-react";
 
 import {
@@ -11,6 +11,7 @@ import {
   Announcement,
   BigButton,
   GameFrame,
+  panelLeft,
   SmallButton,
   TurnMessage,
   type FrameAction,
@@ -28,13 +29,15 @@ import { PaidBackCard, PaidEndCard, type EndPlayer } from "@/components/paid/end
 import { PAID_CARD, PayCard } from "@/components/paid/pay-card";
 import { Face } from "@/components/profile/profile-shared";
 import { RoomChat } from "@/components/realtime/chat";
+import { FrozenAlert } from "@/components/wallet/frozen-points";
 import { ReportCard, type ReportTarget } from "@/components/reports/report-card";
 import { copyText } from "@/lib/copy-text";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
-import { gainsOf, isPaid, money, whole } from "@/lib/games/paid";
+import { FROZEN, gainsOf, isPaid, money, whole } from "@/lib/games/paid";
 import { setupKey, writeText } from "@/lib/games/stored-text";
 import { splitText } from "@/lib/games/stake";
 import { seatsToTakeOver } from "@/lib/realtime/quick-play";
+import type { Talk } from "@/lib/realtime/talk";
 import {
   BOT_DIFFICULTY_LABELS,
   type LobbyPlayerView,
@@ -47,6 +50,7 @@ import { useMatch, type Match } from "./match-context";
 import { PlayerCamera } from "./player-camera";
 import { PlayersPanel, type PanelPlayer } from "./players-panel";
 import { SettingsCard } from "./settings-card";
+import { TalkSwitches } from "./talk-switches";
 import { AskCard } from "./ask-card";
 
 type GameDetails = Pick<
@@ -146,6 +150,13 @@ export function OnlineFrame({
   const [reporting, setReporting] = useState<ReportTarget[] | null>(null);
 
   const isHost = role === "admin";
+  const { off } = lobby;
+  const chatOff = off.includes("chat");
+  const voiceOff = off.includes("voice");
+  // Opened again, it does not jump on the board.
+  if (chatOff && panel.chat) setPanel({ ...panel, chat: false });
+  if (chatOff && unread > 0) setUnread(0);
+  const setTalk = (name: Talk, open: boolean) => match.room.send("setTalk", { name, open });
   const paid = isPaid(lobby.stake) ? lobby.stake : null;
   const ranked = Boolean(
     lobby.players.find(({ userId }) => userId === viewerUserId)?.place,
@@ -187,7 +198,7 @@ export function OnlineFrame({
     const inVoice = voice.participants.find(
       ({ userId }) => userId === player.userId,
     );
-    const micMuted = player.isBot
+    const micMuted = player.isBot || voiceOff
       ? undefined
       : me
         ? voice.status !== "connected" || voice.muted || voice.adminMuted
@@ -215,22 +226,24 @@ export function OnlineFrame({
       away: !player.isBot && !player.connected && !finished,
       host: player === host,
       micMuted,
-      speaking: inVoice?.speaking,
+      speaking: !voiceOff && inVoice?.speaking,
       video:
-        voice.mediaRoom && !player.isBot ? (
+        voice.mediaRoom && !player.isBot && !off.includes("video") ? (
           <PlayerCamera userId={player.userId} color={details.color} face={face} />
         ) : undefined,
       micText: player.isBot
         ? "Ordinateur"
         : !player.connected
           ? "Déconnecté"
+          : voiceOff
+          ? ""
           : player.adminMuted
             ? "Micro coupé par l’hôte"
             : micMuted
               ? "Micro coupé"
               : "Micro ouvert",
       onMute:
-        isHost && !me && inVoice
+        isHost && !me && inVoice && !voiceOff
           ? () =>
               match.room.send("voice:admin-mute", {
                 userId: player.userId,
@@ -243,13 +256,26 @@ export function OnlineFrame({
     };
   });
 
-  const toggle = (name: "players" | "chat") =>
+  // Those who left keep their face next to their messages.
+  const faces = Object.fromEntries(
+    [...roster, ...seated].map(({ userId, avatarUrl }) => [userId, avatarUrl]),
+  );
+
+  const closing = useRef(false);
+  const toggle = async (name: "players" | "chat") => {
+    if (closing.current) return;
+    if (panel[name]) {
+      closing.current = true;
+      await panelLeft(name === "chat" ? "Chat" : "Joueurs");
+      closing.current = false;
+    }
     setPanel((old) =>
       // No room for both next to a board on a small screen.
       window.innerWidth < 1024
         ? { players: false, chat: false, [name]: !old[name] }
         : { ...old, [name]: !old[name] },
     );
+  };
 
   const news =
     match.connection.status === "synchronizing"
@@ -334,19 +360,22 @@ export function OnlineFrame({
               ({ name }) => name || "Quelqu’un",
             )}
             startedAt={lobby.startedAt}
-            voice={voice}
+            voice={voiceOff ? null : voice}
             onClose={() => toggle("players")}
           />
         )
       }
       right={
-        <RoomChat
-          room={match.room}
-          viewerUserId={viewerUserId}
-          open={panel.chat}
-          onClose={() => toggle("chat")}
-          onUnreadChange={setUnread}
-        />
+        !chatOff && (
+          <RoomChat
+            room={match.room}
+            viewerUserId={viewerUserId}
+            faces={faces}
+            open={panel.chat}
+            onClose={() => toggle("chat")}
+            onUnreadChange={setUnread}
+          />
+        )
       }
       bottom={
         waiting || (role === "pending" && !finished) ? (
@@ -391,6 +420,7 @@ export function OnlineFrame({
       bar={
         <CallBar
           voice={voice}
+          off={off}
           spectators={lobby.spectators.length}
           playersOpen={panel.players}
           onTogglePlayers={() => toggle("players")}
@@ -591,6 +621,7 @@ export function OnlineFrame({
           onUpdate={(settings) =>
             match.room.send("updateLobbySettings", settings)
           }
+          onTalk={setTalk}
           onClose={stay}
         >
           {agreement?.settings(isHost)}
@@ -613,6 +644,11 @@ export function OnlineFrame({
         >
           {settings}
           <MoodChoices />
+          {isHost && !finished && (
+            <div className="mt-3.5">
+              <TalkSwitches lobby={lobby} editable onChange={setTalk} />
+            </div>
+          )}
         </FrameCard>
       );
     }
@@ -714,6 +750,7 @@ export function OnlineFrame({
           />
         );
       }
+      if (request.error === FROZEN) return <FrozenAlert key="frozen" onClose={watch} closeLabel="Regarder" />;
       return (
         <FrameCard
           key="refused"

@@ -16,7 +16,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { recordCash } from "./cash";
 import { postInternalMovementInTx } from "./engine";
-import { WalletError } from "./errors";
+import { refuseOwn, WalletError } from "./errors";
 import { fromSitePosting, getBalanceMinor, invert } from "./ledger";
 import { POINTS_CURRENCY } from "./points-types";
 import { getWalletSettings } from "./settings";
@@ -53,6 +53,7 @@ const isAmount = (value: unknown): value is number =>
 export async function adjustUserPoints(
   input: AdjustPointsInput,
 ): Promise<AdjustPointsResult> {
+  refuseOwn(input.adminId, input.targetUserId);
   const reason = input.reason.trim();
   if (!reason) {
     throw new WalletError("validation", "A reason is required.");
@@ -85,6 +86,7 @@ export async function adjustUserPoints(
       posting: input.direction === "credit" ? posting : invert(posting),
       idempotencyKey,
       metadata: { reason, adminId: input.adminId, direction: input.direction, kind: input.kind },
+      evenFrozen: true,
     });
     if (input.moneyMinor !== undefined && !moved.duplicate) {
       await recordCash(tx, {

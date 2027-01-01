@@ -4,6 +4,12 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* The panels of a match stand beside the board: wide screens and phones lying down. */
+@custom-variant beside {
+  @media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
+    @slot;
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -72,6 +78,16 @@
  */
 @theme {
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;
+  --animate-panel: panel-in 320ms cubic-bezier(0.2, 1.25, 0.4, 1) backwards;
+  --animate-badge: badge-in 420ms cubic-bezier(0.3, 1.9, 0.5, 1) backwards;
+}
+
+/* A side panel of a match; the number of unread messages. */
+@keyframes panel-in {
+  from { opacity: 0; transform: translateY(32px) scale(0.95); }
+}
+@keyframes badge-in {
+  from { transform: scale(0); }
 }
 
 @keyframes shimmer {
@@ -85,6 +101,8 @@
 
 /* Respect the OS setting: no movement, but the placeholders stay visible. */
 @media (prefers-reduced-motion: reduce) {
+  [data-panel],
+  .animate-badge,
   [data-slot="skeleton"],
   [data-slot="shimmer-sweep"] {
     animation: none !important;

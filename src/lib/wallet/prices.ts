@@ -22,6 +22,12 @@ export function pointPrices({ currency, buyMinorPerPoint, sellMinorPerPoint }: P
   };
 }
 
+/** The whole points this money buys. Null: no price, or not a whole number of points. */
+export function pointsFor(moneyMinor: number, buyMinorPerPoint: number | null): number | null {
+  if (!buyMinorPerPoint || moneyMinor <= 0 || moneyMinor % buyMinorPerPoint !== 0) return null;
+  return moneyMinor / buyMinorPerPoint;
+}
+
 /** What a withdrawal pays: fixed, or « environ » on the requests older than that. */
 export function payoutText(
   request: { amountMinor: number; payoutMinor: number | null; payoutCurrency: string | null },

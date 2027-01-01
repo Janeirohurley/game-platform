@@ -29,7 +29,7 @@ export const metadata: Metadata = {
 
 const PAGE_SIZE = 20;
 const PATH = "/admin/gamers";
-const sheet = (gamer: AdminGamerRow) => `${PATH}/${encodeURIComponent(gamer.username)}`;
+const sheet = (gamer: AdminGamerRow) => `/admin/comptes/${gamer.userId}`;
 
 export default async function AdminGamersPage({ searchParams }: { searchParams: RawParams }) {
   await requireAdminSession();

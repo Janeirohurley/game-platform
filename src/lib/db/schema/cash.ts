@@ -41,6 +41,7 @@ export const cashEntries = pgTable(
         when 'income' then ${table.amountMinor} > 0
         when 'withdrawal' then ${table.amountMinor} < 0
         when 'expense' then ${table.amountMinor} < 0
+        when 'agent' then ${table.amountMinor} < 0
         else false end`,
     ),
   ],

@@ -19,6 +19,7 @@ import { fromSitePosting, invert } from "@/lib/wallet/ledger";
 import { getWalletSettings } from "@/lib/wallet/settings";
 import { ensureWallet } from "@/lib/wallet/wallet";
 import { approveWithdrawalRequest, createWithdrawalRequest, markWithdrawalRequestPaid } from "@/lib/wallet/withdrawal-requests";
+import { withHistoryOpen } from "@/lib/wallet/__tests__/fund";
 
 mock.module("server-only", () => ({}));
 const { getPointsSources, isBudgetLow, listSiteEntries } = await import("./site-account");
@@ -54,12 +55,12 @@ suite("the account of the site", () => {
     await ensureWallet(PLAYER, "PTS");
     start = await getPointsSources();
   });
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     await db.delete(cashEntries).where(eq(cashEntries.adminId, ADMIN));
     await db.delete(walletTransactions).where(sql`${walletTransactions.metadata}->>'adminId' = ${ADMIN}`);
     await db.delete(walletTransactions).where(like(walletTransactions.idempotencyKey, `%${RUN}%`));
     await db.delete(user).where(eq(user.id, PLAYER));
-  });
+  }));
 
   test("the cards agree after every kind of movement", async () => {
     const { minWithdrawalPoints: least } = await getWalletSettings();

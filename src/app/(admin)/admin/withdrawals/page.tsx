@@ -67,10 +67,11 @@ export default async function AdminWithdrawalsPage({ searchParams }: { searchPar
   const total =
     filter === "all" ? CHIPS.slice(1).reduce((sum, chip) => sum + totals[chip.filter as "paid"].count, 0) : totals[filter].count;
 
-  const rows = queue.map(({ request, userName, userImage, gamerTag }) => ({
+  const rows = queue.map(({ request, userName, userImage, gamerTag, frozen }) => ({
     ...request,
     name: gamerTag ?? userName,
     image: userImage,
+    frozen,
     money: wide(payoutText(request, settings)),
     fixed: request.payoutMinor !== null,
     open: request.status === "pending" || request.status === "approved",
@@ -96,6 +97,8 @@ export default async function AdminWithdrawalsPage({ searchParams }: { searchPar
         approved={row.status === "approved"}
         name={row.name}
         amount={row.amountMinor}
+        account={row.userId}
+        frozen={row.frozen}
       />
     );
   const who = (row: Row) => (

@@ -204,6 +204,15 @@ const SECTIONS: LegalSection[] = [
           La durée dépend de ce qui s’est passé&nbsp;: quelques jours, ou pour toujours. Pendant ce temps, tu ne peux
           plus te connecter, et tu ne dois pas créer un autre compte.
         </p>
+        <p>
+          Nous pouvons aussi exclure un compte faux ou dangereux. L’exclusion est immédiate. Tu ne peux plus entrer, tes
+          points sont bloqués et ton adresse mail ne peut plus servir à s’inscrire. Si tu joues une partie payante, tu
+          quittes la table et ta mise reste en jeu.
+        </p>
+        <p>
+          Si le compte est effacé, ses points peuvent être rendus aux joueurs qui ont perdu contre lui, ou revenir au
+          site.
+        </p>
         <p>Nous pouvons annuler les points, les trophées ou les cadeaux gagnés en trichant.</p>
         <p>
           Si tu penses que c’est une erreur, ou pour une question sur tes points, écris-nous. Nous regardons ta demande
@@ -244,12 +253,13 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Les points servent à payer l’entrée des parties payantes. Leurs prix d’achat et de retrait sont affichés sur
-          la page «&nbsp;Tes points&nbsp;». L’administrateur les fixe, et ils peuvent changer pour les nouvelles
+          la page «&nbsp;Tes points&nbsp;». Le système les fixe, et ils peuvent changer pour les nouvelles
           demandes.
         </p>
         <p>
-          Tu paies hors du site, en suivant la consigne affichée. Tes points arrivent quand l’administrateur a vérifié
-          ton paiement. Le site ne prélève jamais d’argent tout seul.
+          Tu paies hors du site, en suivant la consigne affichée, puis tu écris la référence de ton paiement et le
+          numéro qui a payé. Tes points arrivent quand le système a trouvé ton argent. Une référence ne sert qu’une
+          fois. Si ta demande est refusée, tu peux lire la raison. Le site ne prélève jamais d’argent tout seul.
         </p>
         <p>
           Tes points sont liés à ton compte. Tu ne peux pas les vendre ni les donner à un autre joueur. Si une erreur
@@ -295,13 +305,43 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Tu peux demander un retrait à partir du minimum affiché. Les points demandés sont mis de côté tout de suite,
-          et la somme que tu vas recevoir est fixée à ce moment-là.
+          et la somme que tu vas recevoir est fixée à ce moment-là. Les points offerts par le parrainage ne se retirent
+          pas.
         </p>
         <p>
-          L’administrateur vérifie la demande, puis te paie hors du site. Si la demande est refusée, tes points te sont
+          Le système vérifie la demande, puis te paie hors du site. Si la demande est refusée, tes points te sont
           rendus et tu peux lire la raison.
         </p>
         <p>Donne-nous des informations de paiement exactes, à ton nom.</p>
+        <p>
+          Un code secret de 6 chiffres confirme chaque retrait. Garde-le pour toi : personne ne te le demande, ni un
+          agent, ni le système.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "agents",
+    title: "Les agents",
+    content: (
+      <>
+        <p>
+          Quand les agents sont ouverts, tu peux aussi acheter ou retirer des points chez un agent. Un agent est une
+          personne acceptée par le système, qui a un code. Il travaille avec ses propres points et son propre argent.
+        </p>
+        <ul>
+          <li>Vous devez être ensemble, au même endroit. Un agent ne travaille jamais à distance.</li>
+          <li>Choisis un agent en qui tu as confiance, et vérifie son nom et son code avant de confirmer.</li>
+          <li>Ne donne ton code de retrait qu’à l’agent qui est devant toi.</li>
+          <li>Compte l’argent sur place. Une opération confirmée ne s’annule pas.</li>
+        </ul>
+        <p>
+          Si tu envoies de l’argent ou ton code à quelqu’un à distance, le système ne peut pas te rembourser.
+        </p>
+        <p>
+          Un compte agent ne joue pas et n’invite pas d’amis. Chaque agent accepte des conditions en plus de celles-ci
+          avant de commencer.
+        </p>
       </>
     ),
   },
@@ -312,7 +352,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Quand le parrainage est ouvert, tu peux inviter un ami avec ton lien ou ton code. Les cadeaux sont en points.
-          La page «&nbsp;Invite tes amis&nbsp;» dit qui en reçoit, et combien.
+          Ils servent à jouer&nbsp;: tu ne peux pas les retirer, mais tu peux retirer ce que tu gagnes en plus. La page «&nbsp;Invite tes amis&nbsp;» dit qui en reçoit, et combien.
         </p>
         <p>Pour que le cadeau soit gagné, ton ami doit&nbsp;:</p>
         <ul>

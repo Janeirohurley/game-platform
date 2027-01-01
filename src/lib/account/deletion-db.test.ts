@@ -13,7 +13,7 @@ import { ACCOUNT_NOTICE } from "@/lib/account/notice";
 import { db } from "@/lib/db";
 import { account as credentials, session, user, verification } from "@/lib/db/schema/auth";
 import { matchStakeHolds, matchStakes } from "@/lib/db/schema/match-stakes";
-import { withdrawalRequests } from "@/lib/db/schema/points";
+import { depositRequests, withdrawalRequests } from "@/lib/db/schema/points";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { referralCodes, referrals } from "@/lib/db/schema/referrals";
 import { ledgerEntries, wallets, walletTransactions } from "@/lib/db/schema/wallet";
@@ -27,7 +27,7 @@ import {
 import { getBudget } from "@/lib/wallet/budget";
 import { getBalanceMinor } from "@/lib/wallet/ledger";
 import { ensureWallet } from "@/lib/wallet/wallet";
-import { fund } from "@/lib/wallet/__tests__/fund";
+import { fund, withHistoryOpen } from "@/lib/wallet/__tests__/fund";
 import {
   confirmDeletion,
   createDeletionLink,
@@ -35,6 +35,7 @@ import {
   DELETED_NAME,
   emptyAccount,
   emptyDueAccounts,
+  eraseAgain,
   keepAccount,
   requestDeletion,
 } from "./deletion";
@@ -80,14 +81,14 @@ suite("deleting or disabling an account (local database)", () => {
   beforeAll(async () => {
     hash = await hashPassword(PASSWORD);
   });
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     const mine = db.select({ id: wallets.id }).from(wallets).where(like(wallets.userId, `${RUN}%`));
     const moved = await db.select({ id: walletTransactions.id }).from(walletTransactions).where(inArray(walletTransactions.walletId, mine));
     if (moved.length) await db.delete(walletTransactions).where(inArray(walletTransactions.id, moved.map(({ id }) => id)));
     await db.delete(matchStakes).where(like(matchStakes.roomId, `${RUN}%`));
     await db.delete(verification).where(like(verification.value, `%${RUN}%`));
     await db.delete(user).where(like(user.id, `${RUN}%`));
-  });
+  }));
 
   test("asked: only the date is written, every device is signed out, the points stay", async () => {
     const one = await player({}, 40);
@@ -150,8 +151,8 @@ suite("deleting or disabling an account (local database)", () => {
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
     await db.insert(verification).values({
       id: randomUUID(),
-      identifier: Buffer.from(digest).toString("base64url"),
-      value: JSON.stringify({ email: one.email }),
+      identifier: `magic-link:${Buffer.from(digest).toString("base64url")}`,
+      value: JSON.stringify({ type: "magic-link", email: one.email }),
       expiresAt: new Date(Date.now() + 60_000),
     });
     const base = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
@@ -173,6 +174,19 @@ suite("deleting or disabling an account (local database)", () => {
     await paidMatch(one.id, "open", "released");
     expect((await read(one.id)).deletionRequestedAt).toBeNull();
     expect(await requestDeletion(one.id)).toHaveProperty("until");
+  });
+
+  test("refused while a purchase waits; its number is erased at the end", async () => {
+    const one = await player();
+    const id = randomUUID();
+    await db.insert(depositRequests).values({
+      id, userId: one.id, amountMinor: 1, moneyMinor: 100, moneyCurrency: "BIF", reference: id, payerNumber: "79000001", idempotencyKey: id,
+    });
+    expect(await requestDeletion(one.id)).toEqual({ refused: "deposit" });
+    await db.update(depositRequests).set({ status: "refused" }).where(eq(depositRequests.id, id));
+    await asked(one.id, 31);
+    expect(await emptyAccount(one.id)).toBe(true);
+    expect((await db.select().from(depositRequests).where(eq(depositRequests.id, id)))[0].payerNumber).toBeNull();
   });
 
   test("refused while a withdrawal is waiting or accepted", async () => {
@@ -218,7 +232,7 @@ suite("deleting or disabling an account (local database)", () => {
       id: randomUUID(), userId: one.id, walletId: one.wallet, amountMinor: 5, status: "rejected", idempotencyKey: randomUUID(), userNote: "079",
     });
     await db.insert(verification).values({
-      id: randomUUID(), identifier: randomUUID(), value: JSON.stringify({ email: one.email }), expiresAt: new Date(Date.now() + DAY),
+      id: randomUUID(), identifier: randomUUID(), value: JSON.stringify({ type: "magic-link", email: one.email }), expiresAt: new Date(Date.now() + DAY),
     });
     const [site, total] = [await getBudget(), await ledgerTotal()];
 
@@ -267,6 +281,18 @@ suite("deleting or disabling an account (local database)", () => {
     expect(await keepAccount(one.id)).toBe(false);
   });
 
+  test("an old copy is back: who was erased since is erased again, or waits for the end of a match", async () => {
+    const [free, busy] = [await player({}, 40), await player()];
+    const match = await paidMatch(busy.id, "playing");
+    expect(await eraseAgain([free.id, busy.id, "nobody"])).toEqual([busy.id]);
+    expect((await read(free.id)).name).toBe(DELETED_NAME);
+    expect(await getBalanceMinor(free.wallet)).toBe(0);
+    expect(await ledgerTotal()).toBe(0);
+    expect((await read(busy.id)).name).toBe(busy.name);
+    await db.update(matchStakes).set({ status: "settled" }).where(eq(matchStakes.id, match));
+    expect(await eraseAgain([free.id, busy.id])).toEqual([]);
+  });
+
   test("coming back in the same second: all is kept, or all was already gone", async () => {
     for (let i = 0; i < 8; i++) {
       const one = await player({}, 10);
@@ -289,7 +315,7 @@ suite("deleting or disabling an account (local database)", () => {
     expect((await read(one.id)).name).toBe(DELETED_NAME);
   });
 
-  test("disabled: signed out everywhere at once, then told until when, never why", async () => {
+  test("disabled: signed out everywhere at once, then told until when, and why", async () => {
     const [admin, one] = [await player({ role: "admin" }), await player()];
     await Promise.all([signIn(one.email), signIn(one.email)]);
     expect(await sessions(one.id)).toBe(2);
@@ -301,7 +327,7 @@ suite("deleting or disabling an account (local database)", () => {
     const text = await refused.text();
     expect(refused.status).toBe(403);
     expect(JSON.parse(text)).toMatchObject({ code: "BANNED_USER", until: (await read(one.id)).banExpires!.toISOString() });
-    expect(text).not.toContain("secret");
+    expect(JSON.parse(text).reason).toBe("secret");
     expect(await sessions(one.id)).toBe(0);
 
     // A ban which is over opens the door again.

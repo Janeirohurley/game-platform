@@ -39,12 +39,13 @@ export function PlayersPanel({
   players: PanelPlayer[];
   spectators: string[];
   startedAt: number;
-  voice: RoomVoiceController;
+  /** Null while nobody can speak at this table. */
+  voice: RoomVoiceController | null;
   onClose: () => void;
 }) {
   return (
     <SidePanel title="Joueurs" onClose={onClose}>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
         <ul className="flex flex-col gap-2">
           {players.map((player) => {
             const Icon = player.micMuted === false ? Mic : MicOff;
@@ -109,7 +110,7 @@ export function PlayersPanel({
 
         {startedAt > 0 && <Elapsed startedAt={startedAt} />}
 
-        <VoiceDetails voice={voice} />
+        {voice && <VoiceDetails voice={voice} />}
       </div>
     </SidePanel>
   );

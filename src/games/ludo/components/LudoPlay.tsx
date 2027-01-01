@@ -14,6 +14,7 @@ import { useLudoShow } from "../use-ludo-show";
 import { useLudoView, type LudoCard } from "../use-ludo-view";
 import { BackToSetup } from "@/components/back-to-setup";
 import { Announcement } from "@/components/game-frame/game-frame";
+import { GameLoading } from "@/components/game-frame/game-loading";
 import { LocalFrame } from "@/components/game-frame/local-frame";
 import { BOT_DIFFICULTY_LABELS } from "../bot/types";
 import { useLudoBot } from "../bot/use-ludo-bot";
@@ -92,6 +93,21 @@ function restartGame({ players, autoPlayEnabled }: GameState): GameState {
   };
 }
 
+/** L'image du plateau est là (ou ne viendra pas) : avant, le temps n'avance pas. */
+function useBoardReady(playerCount: number, needed: boolean): boolean {
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (ready || !needed) return;
+    const image = new Image();
+    image.onload = image.onerror = () => setReady(true);
+    image.src = `/ludo/plateau-${playerCount}.webp`;
+    return () => {
+      image.onload = image.onerror = null;
+    };
+  }, [ready, needed, playerCount]);
+  return ready;
+}
+
 // Main Play component
 export default function LudoPlay() {
   const [showBlockedMessage, setShowBlockedMessage] = useState(false);
@@ -120,6 +136,7 @@ export default function LudoPlay() {
   // Onglet visible : la partie locale (bot + auto-play) se fige quand on ne la
   // regarde pas, comme les autres jeux.
   const visible = useDocumentVisible();
+  const boardReady = useBoardReady(playerCount, players.length > 0);
 
   // Mirroir la table en cours pour la reprendre après un rechargement ; un
   // écran de configuration ou une partie terminée n'a rien à reprendre.
@@ -262,7 +279,7 @@ export default function LudoPlay() {
 
   // Une fenêtre ouverte arrête le temps et les robots, comme la pause. Le dé et
   // les pions finissent leur mouvement avant le coup suivant.
-  const running = visible && !paused && !card && !busy;
+  const running = boardReady && visible && !paused && !card && !busy;
 
   // Pilote les sièges IA de la partie locale. Ne fait rien s'il n'y a pas
   // de bot assis (voir `use-ludo-bot.ts`).
@@ -312,6 +329,7 @@ export default function LudoPlay() {
   const over = useEndSeen(winner !== null && !busy);
 
   if (gameState.gamePhase === "setup") return <BackToSetup slug="ludo" />;
+  if (!boardReady) return <GameLoading />;
 
   return (
     <LocalFrame

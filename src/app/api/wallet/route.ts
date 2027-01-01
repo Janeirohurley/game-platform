@@ -44,6 +44,7 @@ export async function GET(request: Request) {
     return walletJson({
       wallet: overview.wallet,
       balanceMinor: overview.balanceMinor,
+      giftMinor: overview.giftMinor,
       currency: getCurrency(overview.wallet.currency),
     });
   } catch (error) {

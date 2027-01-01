@@ -38,11 +38,9 @@ export function LeavingList({
           className: "w-32",
           cell: (user) => (
             <span className="flex justify-end gap-2">
-              {user.gamerTag && (
-                <Link href={`/admin/gamers/${encodeURIComponent(user.gamerTag)}`} className={cn(BUTTON_MAUVE, SMALL)}>
-                  Fiche
-                </Link>
-              )}
+              <Link href={`/admin/comptes/${user.id}`} className={cn(BUTTON_MAUVE, SMALL)}>
+                Fiche
+              </Link>
               <UserRowActions account={account(user)} />
             </span>
           ),

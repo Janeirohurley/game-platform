@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { RallyLocalClient } from "./rally-local-client";
+import { closedGamePage } from "@/components/closed-game";
 import { gamePreview } from "@/lib/previews/preview";
 
 export const metadata: Metadata = {
@@ -10,6 +11,6 @@ export const metadata: Metadata = {
   ...gamePreview("rally"),
 };
 
-export default function RallyLocalPage() {
-  return <RallyLocalClient />;
+export default async function RallyLocalPage() {
+  return (await closedGamePage("rally")) ?? <RallyLocalClient />;
 }

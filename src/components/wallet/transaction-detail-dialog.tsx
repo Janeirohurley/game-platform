@@ -30,7 +30,7 @@ function accountLabel({ account, walletId }: LedgerRow, own: string | null): str
   if (account.startsWith("fees:")) return "Compte du site";
   if (account === "hold:withdrawals") return "Retraits à payer";
   if (account === "external:referral") return "Parrainage";
-  if (account.startsWith("external:")) return "Administrateur";
+  if (account.startsWith("external:")) return "Le système";
   return account;
 }
 

@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="en"
+      lang="fr"
       className={`${geistSans.variable} ${geistMono.variable} ${rajdhani.variable} ${playwrite.variable} h-full antialiased`}
       suppressHydrationWarning
     >

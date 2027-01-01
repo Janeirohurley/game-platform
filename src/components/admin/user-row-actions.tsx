@@ -25,8 +25,6 @@ import { AdminIcon, type AdminIconName } from "./icons";
 import { Modal, ModalActions, useAdminAction, type ActionResult } from "./modal";
 import {
   BUTTON_MAUVE,
-  BUTTON_PINK,
-  BUTTON_YELLOW,
   Choices,
   FIELD,
   FOCUS,
@@ -34,7 +32,6 @@ import {
   LABEL,
   LINK,
   ofName,
-  TALL,
 } from "./ui";
 
 /** What the actions need to know. The server checks everything again. */
@@ -208,7 +205,7 @@ export function BanWindow({
           maxLength={240}
           className={cn(FIELD, "mt-2 block h-[88px] py-3")}
         />
-        <p className={cn(HINT, "mt-1.5")}>Ce texte reste dans le journal. Le joueur ne le lit pas.</p>
+        <p className={cn(HINT, "mt-1.5")}>Ce texte reste dans le journal. Le joueur le lit aussi.</p>
         <ModalActions danger onClose={onClose} disabled={!validDays || !reason.trim()} pending={pending} error={error}>
           Désactiver
         </ModalActions>
@@ -247,7 +244,7 @@ export const MORE_BUTTON = cn(BUTTON_MAUVE, "size-[38px] lg:h-9 data-popup-open:
 /** The menu « ⋮ » of an account; on a phone, `children` is the whole line. */
 export function UserRowActions({ account, children }: { account: Account; children?: ReactNode }) {
   const [kind, setKind] = useState<Kind | null>(null);
-  const { name, isBot, isMe, isAdmin, banned, leaving, gamerTag } = account;
+  const { name, isBot, isMe, isAdmin, banned, leaving } = account;
 
   return (
     <>
@@ -263,8 +260,8 @@ export function UserRowActions({ account, children }: { account: Account; childr
           {children ?? <AdminIcon name="more" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className={MENU}>
-          {children && gamerTag && (
-            <DropdownMenuItem render={<Link href={`/admin/gamers/${encodeURIComponent(gamerTag)}`} />} className={ITEM}>
+          {children && (
+            <DropdownMenuItem render={<Link href={`/admin/comptes/${account.id}`} />} className={ITEM}>
               <AdminIcon name="player" />
               Voir la fiche
             </DropdownMenuItem>
@@ -299,31 +296,6 @@ export function UserRowActions({ account, children }: { account: Account; childr
           )}
         </DropdownMenuContent>
       </DropdownMenu>
-      {kind && <AccountWindow account={account} kind={kind} onClose={() => setKind(null)} />}
-    </>
-  );
-}
-
-/** The two actions of the player sheet, in its grid of buttons. */
-export function SheetActions({ account }: { account: Account }) {
-  const [kind, setKind] = useState<Kind | null>(null);
-  return (
-    <>
-      {!account.isBot && (
-        <button type="button" onClick={() => setKind("points")} className={cn(BUTTON_YELLOW, TALL, "order-1 max-md:col-span-2 md:order-2")}>
-          Ajouter des points
-        </button>
-      )}
-      {!account.isMe &&
-        (account.banned ? (
-          <button type="button" onClick={() => setKind("unban")} className={cn(BUTTON_MAUVE, TALL, "order-3 max-md:mt-1.5")}>
-            Réactiver le compte
-          </button>
-        ) : (
-          <button type="button" onClick={() => setKind("ban")} className={cn(BUTTON_PINK, TALL, "order-3 max-md:mt-1.5 max-md:justify-end max-md:bg-transparent max-md:px-0")}>
-            Désactiver le compte
-          </button>
-        ))}
       {kind && <AccountWindow account={account} kind={kind} onClose={() => setKind(null)} />}
     </>
   );

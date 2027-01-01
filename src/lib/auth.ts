@@ -1,16 +1,19 @@
 import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
 import { admin, magicLink } from "better-auth/plugins";
 import * as authSchema from "@/lib/db/schema/auth";
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 
+import { blockedBy } from "@/lib/account/blocked-address";
+import { recordConnection, recordEvent } from "@/lib/account/connections";
 import { keepAccount } from "@/lib/account/deletion";
 import { ACCOUNT_NOTICE, NOTICE_COOKIE } from "@/lib/account/notice";
 import { isBanned } from "@/lib/admin/format";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
+import { notify } from "@/lib/mails/notify";
 import { isUsernameFree } from "@/lib/profile/queries";
 import { chosenCode, INVITE_COOKIE, INVITE_PARAM } from "@/lib/referral/invite-code";
 import { linkFriend, settleReferrals } from "@/lib/referral/referrals";
@@ -26,6 +29,19 @@ type HookContext = { path?: string; body?: unknown; query?: unknown; getCookie: 
 function inviteCode(ctx: HookContext): string | null {
   const typed = (ctx.body as { inviteCode?: unknown } | undefined)?.inviteCode;
   return chosenCode(typed, ctx.getCookie(INVITE_COOKIE));
+}
+
+async function isExcluded(userId: string): Promise<boolean> {
+  return (await db.$count(user, and(eq(user.id, userId), isNotNull(user.excludedAt)))) > 0;
+}
+
+/** Same address and device as Better Auth writes in a session. */
+function whereFrom(ctx: { request?: Request; headers?: Headers } | null | undefined) {
+  const headers = ctx?.headers ?? ctx?.request?.headers;
+  return {
+    ipAddress: headers ? getIP(headers, {}) : null,
+    userAgent: headers?.get("user-agent"),
+  };
 }
 
 /** Better Auth decodes these addresses before using them. */
@@ -98,24 +114,43 @@ const sessionGate = {
           create: {
             async before(session, ctx) {
               const { userId } = session;
-              // Coming back keeps the account, even when it is disabled for now.
-              if (!session.impersonatedBy && (await keepAccount(userId))) {
-                ctx?.setCookie(ACCOUNT_NOTICE, "kept", NOTICE_COOKIE);
-              }
               const [account] = await db
-                .select({ isBot: user.isBot, banned: user.banned, banExpires: user.banExpires, deletedAt: user.deletedAt })
+                .select({
+                  isBot: user.isBot,
+                  banned: user.banned,
+                  banExpires: user.banExpires,
+                  banReason: user.banReason,
+                  excludedAt: user.excludedAt,
+                  deletedAt: user.deletedAt,
+                })
                 .from(user)
                 .where(eq(user.id, userId))
                 .limit(1);
               // A robot has no sign-in path at all: this is defense in depth.
               if (account?.isBot || account?.deletedAt) return false;
-              if (!account || !isBanned(account)) return;
+              if (!account || (!account.excludedAt && !isBanned(account))) {
+                // Coming back keeps the account, only for somebody who may come in.
+                if (!session.impersonatedBy && (await keepAccount(userId))) {
+                  ctx?.setCookie(ACCOUNT_NOTICE, "kept", NOTICE_COOKIE);
+                }
+                return;
+              }
 
-              const until = account.banExpires?.toISOString();
+              if (!session.impersonatedBy) {
+                const { ipAddress, userAgent } = session as { ipAddress?: string; userAgent?: string };
+                await recordConnection({ userId, result: "refused", ipAddress, userAgent });
+              }
+              // Excluded: the same words as disabled for ever.
+              const until = account.excludedAt ? undefined : account.banExpires?.toISOString();
+              // The reason never goes in an address: only the answer to the right password has it.
               if (ctx?.method === "GET") {
                 throw ctx.redirect(`/sign-in?error=BANNED_USER${until ? `&until=${encodeURIComponent(until)}` : ""}`);
               }
-              throw new APIError("FORBIDDEN", { code: "BANNED_USER", message: "Account disabled", until });
+              throw new APIError("FORBIDDEN", { code: "BANNED_USER", message: "Account disabled", until, reason: account.banReason ?? undefined });
+            },
+            async after(session) {
+              const { id, userId, impersonatedBy, ipAddress, userAgent } = session as typeof session & Record<"impersonatedBy" | "ipAddress" | "userAgent", string | null | undefined>;
+              if (!impersonatedBy) await recordConnection({ userId, result: "in", sessionId: id, ipAddress, userAgent });
             },
           },
         },
@@ -220,6 +255,13 @@ export const auth = betterAuth({
     user: {
       create: {
         async before(user, ctx) {
+          const excluded = await blockedBy(user.email);
+          if (excluded) {
+            await recordConnection({ userId: excluded, result: "signup", ...whereFrom(ctx) });
+            // 403: the sign-up form then gets the answer of any address already used.
+            throw new APIError("FORBIDDEN", { code: "BANNED_USER", message: "Account disabled" });
+          }
+
           // The username may have gone between the link and the click: the
           // account starts without one and picks another (/choose-username).
           const gone =
@@ -238,6 +280,7 @@ export const auth = betterAuth({
         },
         /** The only place that links a friend: the account is new for sure. */
         async after(user, ctx) {
+          if (user.emailVerified) await recordEvent(user.id, "confirmed").catch((error) => console.error("[account]", error));
           if (ctx?.path !== "/sign-up/email" && ctx?.path !== "/magic-link/verify") return;
           try {
             const fromLink = paramOf((ctx.query as { newUserCallbackURL?: unknown } | undefined)?.newUserCallbackURL, INVITE_PARAM);
@@ -250,8 +293,12 @@ export const auth = betterAuth({
       },
       update: {
         /** The three matches may be over before the address is confirmed. */
-        async after(user) {
+        async after(user, ctx) {
           if (!user.emailVerified) return;
+          // These two only change an account whose address was not confirmed yet.
+          if (ctx?.path === "/verify-email" || ctx?.path === "/magic-link/verify") {
+            await recordEvent(user.id, "confirmed").catch((error) => console.error("[account]", error));
+          }
           await settleReferrals(db, [user.id]).catch((error) => console.error("[referral]", error));
         },
       },
@@ -265,7 +312,17 @@ export const auth = betterAuth({
     minPasswordLength: 8,
     maxPasswordLength: 128,
 
+    /** The answer is the one of any used address; only the file of the excluded account knows. */
+    onExistingUserSignUp: async ({ user }, request) => {
+      if (user && (await isExcluded(user.id))) {
+        await recordConnection({ userId: user.id, result: "signup", ...whereFrom({ request }) });
+      }
+    },
+
+    onPasswordReset: async ({ user }) => notify("password.change", user.id),
+
     sendResetPassword: async ({ user, url }) => {
+      if (await isExcluded(user.id)) return;
       await sendPasswordResetEmail({
         to: user.email,
         username: user.name,

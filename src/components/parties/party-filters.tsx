@@ -6,15 +6,14 @@ import { ChevronDown } from "lucide-react";
 
 import { Coin } from "@/components/coins";
 import { FOCUS_CARD } from "@/components/profile/profile-shared";
-import { gameName, GAMES, isGamePlayableOnline } from "@/lib/games/registry";
+import { gameName, getGameBySlug, onlineGames } from "@/lib/games/registry";
 import { countWith, type FilterKey, type Filters, type Party } from "@/lib/parties/parties";
 import { PRICE_RANGES, TIME_RANGES, type Range } from "@/lib/parties/ranges";
 import { countryName } from "@/lib/profile/places";
+import { useLiveRooms } from "@/lib/realtime/live-rooms";
 import { cn } from "cn";
 
 import { gamePicture } from "./party-card";
-
-const ONLINE = GAMES.filter(({ slug }) => isGamePlayableOnline(slug));
 
 const LEGEND = "mb-1.5 text-[13.5px] font-bold text-[#6b6380]";
 const RING =
@@ -25,7 +24,7 @@ export function choiceLabel(key: FilterKey, value: string): string {
   const range = (ranges: readonly Range[]) => ranges.find(({ id }) => id === value)?.label ?? value;
   if (key === "voir") return value === "rejoindre" ? "À rejoindre" : "À regarder";
   if (key === "jeu") {
-    const game = ONLINE.find(({ slug }) => slug === value);
+    const game = getGameBySlug(value);
     return game ? gameName(game) : value;
   }
   if (key === "monnaie") {
@@ -56,6 +55,7 @@ export function PartyFilters({
 }) {
   // The column and the window from below may both be in the page.
   const group = useId();
+  const { closedGames } = useLiveRooms();
   const radio = <K extends FilterKey>(key: K, value: Filters[K]) => (
     <input
       type="radio"
@@ -125,7 +125,7 @@ export function PartyFilters({
       <fieldset>
         <legend className={LEGEND}>Jeu</legend>
         {line("jeu", "", "Tous les jeux")}
-        {ONLINE.map((game) => line("jeu", game.slug, gameName(game), gamePicture(game.id, "w-[26px]")))}
+        {onlineGames(closedGames).map((game) => line("jeu", game.slug, gameName(game), gamePicture(game.id, "w-[26px]")))}
       </fieldset>
 
       {points && (

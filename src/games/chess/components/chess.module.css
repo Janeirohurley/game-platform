@@ -536,6 +536,10 @@
 /* --- A phone lying down: the board in the middle, a player on each side ------------------ */
 
 @media (orientation: landscape) and (max-height: 520px) {
+  /* The chat, the players: under the buttons of the top */
+  .jeu > div > section {
+    margin-top: 48px;
+  }
   .jeu > header {
     position: absolute;
     top: 0;

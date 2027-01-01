@@ -73,7 +73,7 @@ export function ActionButton({
       >
         <Icon aria-hidden strokeWidth={2.4} className="size-5" />
         {action.badge !== undefined && (
-          <span className="absolute -top-1 -right-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#5b3fd0] px-1 text-[11px] font-bold text-white">
+          <span key={String(action.badge)} className="absolute -top-1 -right-1 grid animate-badge h-[18px] min-w-[18px] place-items-center rounded-full bg-[#5b3fd0] px-1 text-[11px] font-bold text-white">
             {action.badge}
           </span>
         )}
@@ -190,7 +190,7 @@ export function GameFrame({
           {announcement}
         </div>
 
-        <div className="flex min-h-0 flex-1 gap-2 max-md:flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 beside:flex-row">
           {left}
           <div ref={measure} className="min-h-0 min-w-0 flex-1" />
           {right}
@@ -284,13 +284,25 @@ export function SmallButton({
         onClick();
       }}
       className={cn(
-        "pointer-events-auto min-h-11 shrink-0 cursor-pointer rounded-2xl bg-white px-4 font-semibold text-[#14102b] shadow-[0_3px_10px_#14102b66] transition-colors hover:bg-[#ffeeb0] disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none",
+        "pointer-events-auto min-h-11 shrink-0 cursor-pointer rounded-2xl bg-white px-4 font-semibold text-[#14102b] shadow-[0_3px_10px_#14102b66] max-[359px]:px-3 max-[359px]:text-[15px] transition-colors hover:bg-[#ffeeb0] disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none",
         FOCUS,
       )}
     >
       {children}
     </button>
   );
+}
+
+/** Lets a side panel go down before it is taken away. */
+export async function panelLeft(title: string) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  await document
+    .querySelector(`section[data-panel][aria-label="${title}"]`)
+    ?.animate(
+      { opacity: 0, transform: calm ? "none" : "translateY(28px) scale(0.95)" },
+      { duration: 160, easing: "ease-in", fill: "forwards" },
+    )
+    .finished.catch(() => {});
 }
 
 /** A white panel at the side of the board; under it on phones. */
@@ -306,15 +318,16 @@ export function SidePanel({
   return (
     <section
       aria-label={title}
-      className="pointer-events-auto flex min-h-0 flex-col overflow-hidden rounded-2xl bg-[#fffdf7] text-[#14102b] shadow-[0_18px_44px_#14102b80] max-md:order-last max-md:h-[45%] md:w-[300px]"
+      data-panel
+      className="pointer-events-auto order-last animate-panel flex h-[45%] min-h-[220px] flex-col overflow-hidden rounded-[22px] bg-[#fffdf7] text-[#14102b] shadow-[0_18px_44px_#14102b80] beside:order-none beside:h-auto beside:min-h-0 beside:w-[min(300px,42vw)]"
     >
-      <header className="flex items-center justify-between pl-4">
-        <h2 className="font-(family-name:--font-lilita) text-xl">{title}</h2>
+      <header className="flex shrink-0 items-center justify-between bg-[#33207a] pr-1 pl-4 text-white">
+        <h2 className="font-(family-name:--font-lilita) text-[22px] leading-none">{title}</h2>
         <button
           type="button"
           aria-label="Fermer"
           onClick={onClose}
-          className="grid size-11 cursor-pointer place-items-center rounded-xl outline-[#5b3fd0] hover:bg-[#efeaf8] focus-visible:outline-3 focus-visible:-outline-offset-3"
+          className="grid size-11 cursor-pointer place-items-center rounded-full outline-white hover:bg-white/15 focus-visible:outline-3 focus-visible:-outline-offset-4"
         >
           <X aria-hidden strokeWidth={2.4} className="size-5" />
         </button>
@@ -344,7 +357,7 @@ export function BigButton({
       className={cn(
         BUTTON,
         BUTTON_YELLOW,
-        "pointer-events-auto mb-1.5 h-[54px] w-full max-w-[380px] cursor-pointer px-6 text-[24px] disabled:cursor-default disabled:opacity-60",
+        "pointer-events-auto mb-1.5 h-[54px] w-full max-w-[380px] cursor-pointer px-6 text-[24px] max-[359px]:px-3 max-[359px]:text-[18px] disabled:cursor-default disabled:opacity-60",
       )}
     >
       {children}

@@ -523,6 +523,19 @@
     padding: 3px 7px;
   }
 }
+/* The chat, the players: lower than in the other games, the table stays seen. */
+@media (max-width: 1199px) and (orientation: portrait) {
+  .jeu > div:has(> section) {
+    flex-direction: column;
+    padding: 0;
+  }
+  .jeu > div > section {
+    order: 1;
+    width: 100%;
+    height: 30%;
+    min-height: 190px;
+  }
+}
 @media (max-width: 379px) {
   .cote {
     --visage: 30px;
@@ -673,10 +686,25 @@
   }
   .libre {
     position: absolute;
-    inset: 0;
+    inset: 56px 0 0;
   }
-  .nouvelles {
-    top: 58px;
+  /* The chat, the players: on the right, and everything else beside them */
+  .jeu > div:has(> section) {
+    flex-direction: row;
+    padding: 6px 10px 10px;
+  }
+  .jeu > div > section {
+    order: 1;
+    width: min(300px, 40vw);
+    height: auto;
+  }
+  .jeu:has(> div > section) .libre {
+    right: calc(min(300px, 40vw) + 18px);
+    width: auto;
+  }
+  .jeu:has(> div > section) > footer {
+    align-self: flex-start;
+    width: calc(100% - min(300px, 40vw) - 18px);
   }
   .jeu > footer:has(.commandes) {
     position: absolute;
@@ -817,6 +845,15 @@
   .echange {
     margin-left: 252px;
   }
+  /* Next to the score, it touches the buttons of the host. */
+  .ligne:not(:has(.pot)) .echange {
+    top: 92px;
+    margin-left: 0;
+    transform: translateX(-50%);
+  }
+  .ligne:not(:has(.pot)) ~ .libre {
+    margin-top: 64px;
+  }
 }
 @media (min-width: 1024px) and (min-height: 521px) and (hover: hover) {
   .jeu {
@@ -832,6 +869,14 @@
     margin-top: 32px;
   }
   .voix ~ .libre {
+    margin-top: 6px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1199px) and (min-height: 521px) and (hover: none) {
+  .jeu .ligne:not(:has(.pot)) ~ .voix {
+    margin-top: 68px;
+  }
+  .ligne:not(:has(.pot)) ~ .voix ~ .libre {
     margin-top: 6px;
   }
 }

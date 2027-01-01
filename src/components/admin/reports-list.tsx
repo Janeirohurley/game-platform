@@ -60,11 +60,9 @@ function Report({ row, match }: { row: ReportRow; match?: AdminMatch }) {
         )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {reported.gamerTag && (
-          <Link href={`/admin/gamers/${encodeURIComponent(reported.gamerTag)}`} className={cn(BUTTON_MAUVE, ACTION)}>
-            Voir la fiche
-          </Link>
-        )}
+        <Link href={`/admin/comptes/${reported.id}`} className={cn(BUTTON_MAUVE, ACTION)}>
+          Voir la fiche
+        </Link>
         {row.paidMatchId ? (
           <Link href={`/admin/matches/payantes/${row.paidMatchId}`} className={cn(BUTTON_MAUVE, ACTION)}>
             Voir la partie

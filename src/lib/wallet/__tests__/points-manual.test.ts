@@ -31,13 +31,16 @@ import { adjustUserPoints } from "../admin-adjustments";
 import { rechargeBudget } from "../budget";
 import { ensureWallet } from "../wallet";
 import {
+  approveWithdrawalRequest,
   createWithdrawalRequest,
+  markWithdrawalRequestPaid,
   rejectWithdrawalRequest,
 } from "../withdrawal-requests";
 import {
   getWalletSettings,
   updateWalletSettings,
 } from "../settings";
+import { withHistoryOpen } from "./fund";
 
 const HAS_DB = !!process.env.DATABASE_URL;
 const dbSuite = HAS_DB ? describe : describe.skip;
@@ -74,7 +77,7 @@ dbSuite("manual points (database)", () => {
     });
   }, 120_000);
 
-  afterAll(async () => {
+  afterAll(() => withHistoryOpen(async () => {
     if (originalSettings) {
       await db.update(walletSettings).set(originalSettings);
     }
@@ -87,7 +90,7 @@ dbSuite("manual points (database)", () => {
     await db.delete(walletTransactions).where(eq(walletTransactions.walletId, walletId));
     await db.delete(wallets).where(eq(wallets.userId, USER));
     await db.delete(user).where(eq(user.id, USER));
-  }, 120_000);
+  }), 120_000);
 
   test("adjustment credits then debits, append-only", async () => {
     const credited = await adjustUserPoints({
@@ -289,5 +292,32 @@ dbSuite("manual points (database)", () => {
       .from(withdrawalRequests)
       .where(eq(withdrawalRequests.id, request.id));
     expect(after.payoutMinor).toBe(request.payoutMinor);
+  }, 120_000);
+
+  test("nobody decides about their own points", async () => {
+    await expect(
+      adjustUserPoints({ targetUserId: USER, amountMinor: 1, direction: "credit", kind: "gift", reason: "me", adminId: USER }),
+    ).rejects.toMatchObject({ code: "forbidden" });
+    await adjustUserPoints({ targetUserId: USER, amountMinor: 300, direction: "credit", kind: "gift", reason: "test", adminId: ADMIN });
+    const { request } = await createWithdrawalRequest({ userId: USER, points: 100, idempotencyKey: idem() });
+    await expect(approveWithdrawalRequest({ requestId: request.id, adminId: USER })).rejects.toMatchObject({ code: "forbidden" });
+    await approveWithdrawalRequest({ requestId: request.id, adminId: ADMIN });
+    await expect(markWithdrawalRequestPaid({ requestId: request.id, adminId: USER })).rejects.toMatchObject({ code: "forbidden" });
+  }, 120_000);
+
+  test("an approved request stays with its administrator, until they are not one", async () => {
+    const taker = `${USER}-taker`;
+    await db.insert(user).values({ id: taker, name: "Taker", email: `${taker}@example.test`, role: "admin" });
+    try {
+      const { request } = await createWithdrawalRequest({ userId: USER, points: 100, idempotencyKey: idem() });
+      await approveWithdrawalRequest({ requestId: request.id, adminId: taker });
+      const other = { requestId: request.id, adminId: ADMIN };
+      await expect(markWithdrawalRequestPaid(other)).rejects.toMatchObject({ details: { takenBy: "Taker" } });
+      await expect(rejectWithdrawalRequest({ ...other, reason: "test" })).rejects.toMatchObject({ code: "forbidden" });
+      await db.update(user).set({ role: "user" }).where(eq(user.id, taker));
+      expect((await rejectWithdrawalRequest({ ...other, reason: "test" })).request.status).toBe("rejected");
+    } finally {
+      await db.delete(user).where(eq(user.id, taker));
+    }
   }, 120_000);
 });

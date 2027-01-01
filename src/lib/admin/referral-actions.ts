@@ -47,14 +47,14 @@ export async function decideReferralAction(id: unknown, give: unknown): Promise<
     actor: { id: session.user.id, email: session.user.email },
   };
   try {
-    const { friendId, friend, inviter } = await decideReferral(z.string().max(64).parse(id), z.boolean().parse(give));
+    const { friendId, friend, inviter } = await decideReferral(z.string().max(64).parse(id), z.boolean().parse(give), session.user.id);
     await writeAuditLog({ ...audit, status: "ok", target: { userId: friendId, gamerTag: friend }, details: { inviter } });
     revalidatePath("/admin/settings");
     revalidatePath("/admin/audit");
     return { ok: true, message: give ? "Les cadeaux sont payés." : "C’est noté : rien n’est payé." };
   } catch (error) {
     const message =
-      error instanceof WalletError && error.code === "forbidden"
+      error instanceof WalletError && error.code === "forbidden" && !error.details?.own
         ? "Un des deux comptes est désactivé ou bloqué. Rien n’est payé."
         : adminMessage(error);
     await writeAuditLog({ ...audit, status: "error", errorMessage: message });

@@ -73,14 +73,19 @@ export interface AuthErrorLike {
   status?: number | null;
   /** With BANNED_USER: the end of it, as an ISO date. Absent: for ever. */
   until?: string | null;
+  /** With BANNED_USER, after the right password: what the administrator wrote. */
+  reason?: string | null;
 }
 
-/** Never the reason: the administrator wrote it for the journal. */
-function describeDisabled(until: string | null | undefined): string {
+/** « 6 janvier 2027 à 10:00 ». Null: for ever, or nobody knows. */
+export function disabledUntil(until: string | null | undefined): string | null {
   const end = new Date(until ?? "");
-  const when = Number.isNaN(end.getTime())
-    ? ""
-    : ` jusqu’au ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(end)}`;
+  return Number.isNaN(end.getTime()) ? null : new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" }).format(end);
+}
+
+function describeDisabled(until: string | null | undefined): string {
+  const end = disabledUntil(until);
+  const when = end ? ` jusqu’au ${end}` : "";
   return `Ton compte est désactivé${when}. Une question ? Écris à ${LEGAL.contact}.`;
 }
 

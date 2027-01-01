@@ -149,7 +149,8 @@
   width: 100%;
   min-height: 0;
 }
-@media (min-width: 768px) {
+/* The same screens as « beside » in globals.css */
+@media (min-width: 768px), (orientation: landscape) and (max-height: 500px) {
   .milieu {
     flex-direction: row;
   }

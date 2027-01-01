@@ -56,6 +56,11 @@ export class WalletError extends Error {
   }
 }
 
+/** An administrator never decides about their own points: another one does. */
+export function refuseOwn(adminId: string, userId: string): void {
+  if (adminId === userId) throw new WalletError("forbidden", "Another administrator must do this.", { own: true });
+}
+
 export function isWalletError(error: unknown): error is WalletError {
   return error instanceof WalletError;
 }

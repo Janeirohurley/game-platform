@@ -277,12 +277,14 @@ export function RallyCourt({
       if (cursor.current) {
         cursor.current.style.left = `${(50 + ((mine.x * flip) / PADDLE_RANGE) * 50).toFixed(1)}%`;
       }
-      // The ball ends far away: the message goes on this half of the table.
+      // On this half of the table: the other player is never hidden. Higher when
+      // the ball ends on this side.
       if (message.current) {
+        const { x, y } = at({ x: 0, y: TABLE.top, z: 1.55 });
+        const top = Math.min(y - 38, view.bottom - 84);
+        message.current.style.left = `${x.toFixed(0)}px`;
         message.current.style.top =
-          message.current.dataset.point && fall && fall.side < 0
-            ? `${(at({ x: 0, y: TABLE.top, z: 1.55 }).y - 38).toFixed(0)}px`
-            : "";
+          message.current.dataset.point && fall && fall.side > 0 ? "" : `${top.toFixed(0)}px`;
       }
     };
 

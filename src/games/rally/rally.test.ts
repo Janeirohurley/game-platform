@@ -36,6 +36,21 @@ describe("the court on the picture", () => {
     }
   });
 
+  test("the paddle of the other side is never under the voice bar nor out of the screen", () => {
+    for (const [width, height, top, bottom] of [
+      [320, 568, 189, 96],
+      [390, 844, 217, 120],
+      // The chat is open
+      [320, 568, 189, 286],
+      [390, 844, 217, 373],
+      [844, 390, 56, 0],
+    ]) {
+      const { camera: v, scale, y } = frameCourt(width, height, { left: 0, top, width, height: height - top - bottom });
+      const far = project(v, 0, 1.5 - 0.26 * v.cos, -TABLE.paddleZ + 0.26 * v.sin);
+      expect(y + (far.y - 0.85 * far.k) * scale).toBeGreaterThanOrEqual(top);
+    }
+  });
+
   test("the centre of the hall is in the middle, and near things are bigger", () => {
     const v = CAMERAS.haut;
     expect(project(v, 0, 1, 0).x).toBe(500);

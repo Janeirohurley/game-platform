@@ -44,7 +44,7 @@ export function PaidRefund({ id, amount }: { id: string; amount: string }) {
         placeholder="Le serveur est tombé pendant la partie…"
         className={cn(FIELD, "mt-2 block h-[78px] py-3")}
       />
-      <p className={cn(HINT, "mt-1.5")}>Chacun reprend son entrée. Personne ne gagne. Tu ne pourras pas revenir en arrière.</p>
+      <p className={cn(HINT, "mt-1.5")}>Chacun reprend son entrée et lit ce texte dans son mail. Personne ne gagne. Tu ne pourras pas revenir en arrière.</p>
       <ModalActions danger onClose={() => setAsking(false)} pending={pending} error={error} disabled={reason.trim().length < 3}>
         Rendre {amount}
       </ModalActions>

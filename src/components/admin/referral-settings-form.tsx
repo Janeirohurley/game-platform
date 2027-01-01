@@ -190,7 +190,7 @@ export function ReferralSettingsForm({
               Sans limite d’amis
             </label>
             <p className={HINT}>
-              Un cadeau en points coûte de l’argent quand le joueur les retire.
+              Un cadeau sert à jouer, il ne se retire pas. S’il est perdu dans une partie payante, le gagnant peut retirer son gain.
             </p>
           </div>
         </section>

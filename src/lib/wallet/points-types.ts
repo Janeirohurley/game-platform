@@ -40,6 +40,11 @@ export function isWithdrawalRequestStatus(
 export const WITHDRAWAL_REQUEST_TERMINAL_STATUSES: readonly WithdrawalRequestStatus[] =
   ["paid", "rejected"];
 
+/** Lifecycle of a purchase paid outside the site. No point moves before « received ». */
+export const DEPOSIT_STATUSES = ["pending", "received", "refused", "cancelled"] as const;
+
+export type DepositStatus = (typeof DEPOSIT_STATUSES)[number];
+
 /** The single settings row id — the table always holds exactly one row. */
 export const WALLET_SETTINGS_ID = "default";
 

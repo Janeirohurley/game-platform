@@ -17,6 +17,7 @@ import {
   ActionButton,
   type FrameAction,
 } from "@/components/game-frame/game-frame";
+import type { Talk } from "@/lib/realtime/talk";
 import type { RoomVoiceController } from "@/lib/realtime/use-livekit-voice";
 
 const MIC_PROBLEMS: Partial<Record<RoomVoiceController["status"], string>> = {
@@ -29,6 +30,7 @@ const MIC_PROBLEMS: Partial<Record<RoomVoiceController["status"], string>> = {
 /** The bottom bar of an online table: micro, camera, sound, players, chat. */
 export function CallBar({
   voice,
+  off,
   spectators,
   playersOpen,
   onTogglePlayers,
@@ -36,6 +38,8 @@ export function CallBar({
   onToggleChat,
   unread,
 }: {
+  /** Closed at this table: those buttons are not there. */
+  off: readonly Talk[];
   voice: RoomVoiceController;
   spectators: number;
   playersOpen: boolean;
@@ -46,10 +50,12 @@ export function CallBar({
 }) {
   const { status, canSpeak, muted, adminMuted, incomingMuted } = voice;
   const engaged = status !== "off";
+  const talk = !off.includes("voice");
+  const video = !off.includes("video");
   const micLive = engaged && canSpeak && !muted && !adminMuted;
   /** A refused micro must be seen, or the button looks dead. */
   const problem =
-    engaged && canSpeak && voice.error
+    talk && engaged && canSpeak && voice.error
       ? (MIC_PROBLEMS[status] ??
         "Le navigateur n’a pas répondu pour le micro. Touche le micro pour réessayer.")
       : null;
@@ -57,12 +63,12 @@ export function CallBar({
   const actions: (FrameAction | false)[] = [
     // Off, the first button starts the whole voice connection. Then a
     // spectator only listens: the headphones are enough.
-    !engaged && {
+    !engaged && talk && {
       label: canSpeak ? "Activer le micro" : "Écouter les autres",
       icon: canSpeak ? MicOff : HeadphoneOff,
       onClick: voice.toggleVoice,
     },
-    engaged &&
+    engaged && talk &&
       canSpeak && {
         label: adminMuted
           ? "Micro coupé par l’hôte"
@@ -82,14 +88,14 @@ export function CallBar({
       alert: true,
       panel: <p>{problem}</p>,
     },
-    engaged &&
+    engaged && video &&
       canSpeak && {
         label: voice.cameraOn ? "Couper ma caméra" : "Activer ma caméra",
         icon: voice.cameraOn ? Video : VideoOff,
         pressed: voice.cameraOn,
         onClick: voice.toggleCamera,
       },
-    engaged && {
+    engaged && talk && {
       label: incomingMuted ? "Écouter les autres" : "Ne plus écouter les autres",
       icon: incomingMuted ? HeadphoneOff : Headphones,
       pressed: !incomingMuted,
@@ -101,7 +107,7 @@ export function CallBar({
       pressed: playersOpen,
       onClick: onTogglePlayers,
     },
-    {
+    !off.includes("chat") && {
       label: unread > 0 ? `Chat, ${unread} non lus` : "Chat",
       icon: MessageCircle,
       pressed: chatOpen,

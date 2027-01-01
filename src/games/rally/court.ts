@@ -40,14 +40,19 @@ export interface CourtView {
   /** How far the floor is seen, towards the reader and sideways. */
   floor: number;
   aside: number;
+  /** Where the free area ends. */
+  bottom: number;
   /** How far the hall may move up to show a ball lost on the reader's side. */
   rise: number;
 }
 
+/** Taller than any commands: an open panel, that hides the hall behind it. */
+const PANEL = 160;
+
 /**
  * The table and both paddles fit in the free area, and the picture always
- * covers the screen. On a phone, far beyond the table, half a paddle may leave
- * the screen.
+ * covers what is seen of the hall. With too little room, the far side stays
+ * and the near one is cut.
  */
 export function frameCourt(
   width: number,
@@ -58,17 +63,21 @@ export function frameCourt(
   const edge = v === CAMERAS.haut ? 2.95 : 3.3;
   const left = project(v, -edge, 1.5, 4.45);
   const right = project(v, edge, 1.5, 4.45);
-  const top = project(v, 0, 2, -4.45).y;
+  const far = project(v, 0, 1.5 - 0.26 * v.cos, -4.45 + 0.26 * v.sin);
+  const top = far.y - 0.9 * far.k;
   const bottom = project(v, 0, 1.5 - 1.12 * v.cos, 4.45 + 1.12 * v.sin).y;
+  const end = free.top + free.height;
+  const seen = height - end > PANEL ? end : height;
   const scale = Math.max(
     width / v.W,
-    height / v.H,
+    seen / v.H,
+    free.top / top,
     Math.min(free.width / (right.x - left.x), free.height / (bottom - top)),
   );
   const within = (n: number, min: number) => Math.max(min, Math.min(0, n));
   const y = within(
-    free.top + free.height / 2 - ((top + bottom) / 2) * scale,
-    height - v.H * scale,
+    free.top + Math.max(0, free.height - (bottom - top) * scale) / 2 - top * scale,
+    seen - v.H * scale,
   );
   const x = within(
     free.left + free.width / 2 - (v.W / 2) * scale,
@@ -84,8 +93,9 @@ export function frameCourt(
     x,
     y,
     floor,
+    bottom: end,
     aside: Math.min(3.2, width / 2 / (project(v, 0, 0, floor).k * scale) - 0.35),
-    rise: Math.max(height - v.H * scale - y, Math.min(0, height - 26 - floorAt(floor))),
+    rise: Math.max(seen - v.H * scale - y, Math.min(0, height - 26 - floorAt(floor))),
   };
 }
 

@@ -1,11 +1,13 @@
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 
+import { isAgent } from "@/lib/agents/agents";
 import { db } from "@/lib/db";
 import { user } from "@/lib/db/schema/auth";
 import { gameMatches, profiles } from "@/lib/db/schema/profiles";
 import { referralCodes, referrals } from "@/lib/db/schema/referrals";
+import { notify } from "@/lib/mails/notify";
 import { lockSiteAccount, postInternalMovementInTx, type DbTx } from "@/lib/wallet/engine";
-import { isWalletError, WalletError } from "@/lib/wallet/errors";
+import { isWalletError, refuseOwn, WalletError } from "@/lib/wallet/errors";
 import { fromSitePosting } from "@/lib/wallet/ledger";
 import { POINTS_CURRENCY } from "@/lib/wallet/points-types";
 import { ensureWallet } from "@/lib/wallet/wallet";
@@ -20,6 +22,8 @@ type Referral = typeof referrals.$inferSelect;
 const isBanned = (row: { banned: boolean | null; banExpires: Date | null }) =>
   Boolean(row.banned) && (!row.banExpires || row.banExpires > new Date());
 
+const outOfUse = (row?: { deletedAt: Date | null; excludedAt: Date | null }) => Boolean(row?.deletedAt ?? row?.excludedAt);
+
 const ACCOUNT = {
   id: user.id,
   name: sql<string>`coalesce(${profiles.username}, ${user.name})`,
@@ -29,6 +33,7 @@ const ACCOUNT = {
   banned: user.banned,
   banExpires: user.banExpires,
   deletedAt: user.deletedAt,
+  excludedAt: user.excludedAt,
   isPublic: profiles.isPublic,
 };
 
@@ -76,7 +81,8 @@ export async function findInviter(value: unknown) {
     .from(referralCodes)
     .where(sql`lower(${referralCodes.code}) = ${code.toLowerCase()}`);
   const inviter = row && (await accountsOf(db, [row.id])).get(row.id);
-  return inviter && !inviter.isBot && !inviter.deletedAt && !isBanned(inviter) ? inviter : null;
+  if (!inviter || inviter.isBot || inviter.deletedAt || isBanned(inviter) || (await isAgent(inviter.id))) return null;
+  return inviter;
 }
 
 /**
@@ -165,7 +171,8 @@ async function settleOne(tx: DbTx, id: string) {
   if (!friend?.confirmed || !inviter) return;
   const now = new Date();
   if (!referral.confirmedAt) await tx.update(referrals).set({ confirmedAt: now }).where(eq(referrals.id, id));
-  if (isBanned(friend) || isBanned(inviter)) return;
+  // Excluded for ever: the friend must not wait for its inviter.
+  if (isBanned(friend) || (isBanned(inviter) && !inviter.excludedAt)) return;
 
   const progress = (await progressOf(tx, [referral])).get(friendId);
   if (!progress || progress.counted.length < MATCHES_NEEDED) return;
@@ -191,11 +198,11 @@ async function pay(tx: DbTx, { id, inviterId, friendId }: Referral, settings: Co
     .from(referrals)
     .where(and(eq(referrals.inviterId, inviterId), gt(referrals.inviterAmount, 0)));
   const accounts = await accountsOf(tx, [inviterId, friendId]);
-  // Nobody can use the points of a deleted account: the other one keeps the gift.
-  const friendAmount = accounts.get(friendId)?.deletedAt ? 0 : settings.friendAmount;
+  // Nobody can use the points of a deleted or excluded account: the other one keeps the gift.
+  const friendAmount = outOfUse(accounts.get(friendId)) ? 0 : settings.friendAmount;
   // The limit is the inviter's: the friend was promised a gift and receives it.
   const inside = settings.unlimited || paid < settings.maxPaid!;
-  const inviterAmount = inside && !accounts.get(inviterId)?.deletedAt ? settings.inviterAmount : 0;
+  const inviterAmount = inside && !outOfUse(accounts.get(inviterId)) ? settings.inviterAmount : 0;
   const gifts = [];
   for (const [role, userId, amountMinor] of [
     ["parrain", inviterId, inviterAmount],
@@ -220,6 +227,7 @@ async function pay(tx: DbTx, { id, inviterId, friendId }: Referral, settings: Co
     .update(referrals)
     .set({ paidAt: new Date(), unit: "points", inviterAmount, friendAmount })
     .where(eq(referrals.id, id));
+  for (const { amountMinor, wallet } of gifts) notify("referral.gift", wallet.userId, { points: amountMinor });
 }
 
 /** Finished while the referral was closed or the budget too low, and nobody decided yet. */
@@ -237,7 +245,7 @@ export async function listUndecided() {
 }
 
 /** The administrator decides, once: today's gifts, or nothing (written as zeros). */
-export async function decideReferral(id: string, give: boolean) {
+export async function decideReferral(id: string, give: boolean, adminId: string) {
   return db.transaction(async (tx) => {
     const [referral] = await tx.select().from(referrals).where(and(eq(referrals.id, id), undecided)).for("update");
     if (!referral) throw new WalletError("invalid_state", "Referral already decided.");
@@ -249,12 +257,14 @@ export async function decideReferral(id: string, give: boolean) {
         .update(referrals)
         .set({ paidAt: new Date(), unit: "points", inviterAmount: 0, friendAmount: 0 })
         .where(eq(referrals.id, id));
+      for (const userId of [inviterId, friendId]) notify("referral.none", userId);
       return people;
     }
+    for (const userId of [inviterId, friendId]) refuseOwn(adminId, userId);
     await tx.select().from(referralCodes).where(eq(referralCodes.userId, inviterId)).for("update");
     const settings = await getReferralSettings(tx);
     if (!isComplete(settings)) throw new WalletError("validation", "The gifts are not chosen.");
-    if ([inviterId, friendId].some((user) => isBanned(accounts.get(user)!))) {
+    if ([inviterId, friendId].some((user) => isBanned(accounts.get(user)!) && !(user === inviterId && accounts.get(user)!.excludedAt))) {
       throw new WalletError("forbidden", "One of the two accounts is banned.");
     }
     await pay(tx, referral, settings);
@@ -288,8 +298,9 @@ export async function settleReferrals(executor: Executor, friendIds: string[]) {
 // Screens
 // ---------------------------------------------------------------------------
 
-/** While it is closed, only an administrator sees the referral. */
-export async function referralFor(viewer: { role?: string | null }) {
+/** While it is closed, only an administrator sees the referral. An agent never does. */
+export async function referralFor(viewer: { id?: string; role?: string | null }) {
+  if (viewer.id && (await isAgent(viewer.id))) return null;
   const settings = await getReferralSettings();
   return settings.open || viewer.role === "admin" ? settings : null;
 }

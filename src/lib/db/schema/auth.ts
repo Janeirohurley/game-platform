@@ -45,6 +45,13 @@ export const user = pgTable("user", {
    * and its movements of points must keep adding up.
    */
   deletedAt: timestamp("deleted_at"),
+
+  /*
+   * Set when an administrator excluded the account (schema/account-file.ts).
+   * It is then also `banned` without an end: whatever leaves a disabled
+   * account out leaves this one out too.
+   */
+  excludedAt: timestamp("excluded_at"),
 });
 
 export const session = pgTable(

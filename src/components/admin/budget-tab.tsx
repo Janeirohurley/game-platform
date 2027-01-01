@@ -38,12 +38,13 @@ const KINDS: Record<SiteKind, { filter: string; icon: AdminIconName; color: stri
   sale: { filter: "Ventes", icon: "points", color: "#5b3fd0" },
   gift: { filter: "Cadeaux", icon: "users", color: "#d63384" },
   withdrawal: { filter: "Retraits", icon: "withdrawals", color: "#1f7fe0" },
+  agent: { filter: "Agents", icon: "agents", color: "#0f766e" },
   recharge: { filter: "Recharges", icon: "add", color: "#c98a05" },
   correction: { filter: "Corrections", icon: "rates", color: "#6b6380" },
   deleted: { filter: "Comptes supprimés", icon: "player", color: "#6b6380" },
 };
 /** Their line and their filter show only once there is something in them. */
-const RARE: SiteKind[] = ["correction", "deleted"];
+const RARE: SiteKind[] = ["agent", "correction", "deleted"];
 
 type Row = Awaited<ReturnType<typeof listSiteEntries>>[number];
 
@@ -59,6 +60,8 @@ function titleOf({ kind, gameId, name, referral, amount }: Row): string {
       return `${referral ? "Cadeau de parrainage" : "Cadeau"} à ${who}`;
     case "withdrawal":
       return `Retrait payé à ${who}`;
+    case "agent":
+      return amount > 0 ? `Agent, ${who}` : `Commissions de ${who}`;
     case "recharge":
       return amount > 0 ? "Recharge" : "Recharge enlevée";
     case "deleted":

@@ -17,6 +17,7 @@ import {
 } from "@/lib/realtime/client";
 import { clearRoomSession, persistRoomSession } from "@/lib/realtime/session-url";
 import type { LobbySnapshot, RoomChatMessage } from "@/lib/realtime/types";
+import { readTalk, TALK, TALK_NAMES } from "@/lib/realtime/talk";
 import { useLiveKitVoice } from "@/lib/realtime/use-livekit-voice";
 import { seatsToTakeOver } from "@/lib/realtime/quick-play";
 import { isPaid, money, refusalText } from "@/lib/games/paid";
@@ -131,6 +132,8 @@ export function MatchScreen({
   const [roomClosed, setRoomClosed] = useState(false);
   /** The server forgot the table: same end, without anyone closing it. */
   const [gone, setGone] = useState(false);
+  /** An administrator excluded the viewer: no way back to the table. */
+  const [removed, setRemoved] = useState(false);
   /** Had a seat, hence an entry at a paid table. */
   const [hadSeat, setHadSeat] = useState(false);
   if (!hadSeat && lobby?.players.some(({ userId }) => userId === viewerUserId)) {
@@ -141,6 +144,15 @@ export function MatchScreen({
       room.onMessage("roomClosed", () => {
         intentionalLeave.current = true;
         setRoomClosed(true);
+      }),
+    [room],
+  );
+  useEffect(
+    () =>
+      room.onMessage("accountClosed", () => {
+        intentionalLeave.current = true;
+        clearRoomSession(room.roomId);
+        setRemoved(true);
       }),
     [room],
   );
@@ -155,7 +167,7 @@ export function MatchScreen({
   // A confirmed close flips the phase to "closed" and takes over the
   // screen; drop the pending overlay (and its timer) so a late timeout
   // cannot flash an error over the closed-room notice.
-  const closed = lobby?.phase === "closed" || roomClosed || gone;
+  const closed = lobby?.phase === "closed" || roomClosed || gone || removed;
   useEffect(() => {
     if (closed) {
       if (actionTimer.current) clearTimeout(actionTimer.current);
@@ -497,6 +509,17 @@ export function MatchScreen({
     };
   }, [room]);
 
+  // Opened or closed while they play: the buttons change, so say why.
+  const off = lobby?.off.join();
+  const offBefore = useRef(off);
+  useEffect(() => {
+    const before = offBefore.current;
+    offBefore.current = off;
+    if (off === undefined || before === undefined || before === off) return;
+    const changed = TALK.filter((name) => readTalk(off).includes(name) !== readTalk(before).includes(name));
+    say(changed.map((name) => TALK_NAMES[name][readTalk(off).includes(name) ? "closed" : "open"]).join(" "));
+  }, [off, say]);
+
   // Join-request chime: someone asked to play — diff the pending list
   // (a map keyed by userId, no "new request" event), ringing once per
   // new face. The first observation only seeds the set: joining a room
@@ -760,6 +783,8 @@ export function MatchScreen({
           ) ?? false
         }
         gone={gone}
+        removed={removed}
+        lostEntry={removed && hadSeat && lobby?.phase === "playing" && isPaid(lobby.stake)}
         roomId={room.roomId}
         paid={
           lobby && isPaid(lobby.stake) && viewerUserId !== ""
@@ -853,7 +878,7 @@ export function MatchScreen({
 
       {/* Mounted for as long as the media room is: hearing the others must
           never depend on what the frame shows. */}
-      {voice.mediaRoom && <RoomAudioRenderer />}
+      {voice.mediaRoom && !lobby.off.includes("voice") && <RoomAudioRenderer />}
     </RoomContext.Provider>
   );
 }

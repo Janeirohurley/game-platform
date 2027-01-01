@@ -27,6 +27,8 @@ export const LEGAL = {
     "Tes points t’attendent pendant ce temps. Après, ceux que tu n’as pas réclamés reviennent au compte du site.",
   /** Combien de jours un compte attend avant d’être vidé. Le site et les textes suivent ce nombre. */
   deletionDays: 30,
+  /** Combien de jours l’historique des connexions est gardé. Pour un compte exclu : jusqu’à ce qu’il soit effacé. */
+  connectionDays: 90,
 
   /** L'âge pour créer un compte. */
   minAge: 13,

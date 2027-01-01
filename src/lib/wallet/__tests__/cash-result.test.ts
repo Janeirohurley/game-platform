@@ -59,7 +59,7 @@ const with_ = (over: Partial<CashFacts>) => {
   const start = facts({});
   return facts({ ...over, moves: [...start.moves, ...(over.moves ?? [])], cash: [...start.cash, ...(over.cash ?? [])] });
 };
-const line = (day: string, kind: "sale" | "withdrawal" | "expense" | "income", amount: number, currency = "BIF") => ({ day, kind, currency, amount, lines: 1 });
+const line = (day: string, kind: "sale" | "withdrawal" | "expense" | "income" | "agent", amount: number, currency = "BIF") => ({ day, kind, currency, amount, lines: 1 });
 const [D1, D2, D3, D4] = ["2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"];
 
 describe("the result on made-up days", () => {
@@ -93,8 +93,19 @@ describe("the result on made-up days", () => {
       { day: D2, cause: "correction", players: -10, site: 10 },
     ];
     const all = with_({ moves, cash: [line(D3, "income", 700)] });
-    expect(cashCauses(all, D1, D4)).toEqual({ sales: 0, rake: 1_800, gifts: -4_500, expenses: 0, others: 900 + 700 });
+    expect(cashCauses(all, D1, D4)).toEqual({ sales: 0, rake: 1_800, gifts: -4_500, expenses: 0, agents: 0, others: 900 + 700 });
     expect(both(all, D1, D4)).toBe(-1_100);
+  });
+
+  test("agents: the rest of a withdrawal, a commission, then cash at the office", () => {
+    const moves = [
+      { day: D1, cause: "agent", players: -100, site: 100 },
+      { day: D2, cause: "commission", players: 5, site: -5 },
+      { day: D3, cause: "agent_cash", players: -300, site: 300 },
+    ];
+    const all = with_({ moves, cash: [line(D3, "agent", -30_000)] });
+    expect(cashCauses(all, D1, D4).agents).toBe(100 * 90 - 5 * 90 + 300 * 90 - 30_000);
+    both(all, D1, D4);
   });
 
   test("a withdrawal asked at 90, with a price of 70 today", () => {
@@ -149,18 +160,19 @@ describe("the result on made-up days", () => {
 
 const local = /@(127\.0\.0\.1|localhost)[:/]/.test(process.env.DATABASE_URL ?? "");
 const RUN = `test-cash-${randomUUID().slice(0, 8)}`;
+const ADMIN = `${RUN}-admin`;
 class TakeBack extends Error {}
 
 (local ? describe : describe.skip)("the result on the real services", () => {
   afterAll(async () => {
-    await real.delete(cashEntries).where(eq(cashEntries.adminId, RUN));
+    await real.delete(cashEntries).where(eq(cashEntries.adminId, ADMIN));
   });
 
   test("two clicks write the first money once", async () => {
     const opened = await isCashOpen();
-    const written = await Promise.all([1, 2].map(() => openCash({ amountMinor: 0, currency: "BIF", adminId: RUN })));
+    const written = await Promise.all([1, 2].map(() => openCash({ amountMinor: 0, currency: "BIF", adminId: ADMIN })));
     const lines = await real.$count(cashEntries, eq(cashEntries.kind, "opening"));
-    await real.delete(cashEntries).where(eq(cashEntries.adminId, RUN));
+    await real.delete(cashEntries).where(eq(cashEntries.adminId, ADMIN));
     expect(written.sort()).toEqual([false, !opened]);
     expect(lines).toBe(1);
   });
@@ -175,15 +187,17 @@ class TakeBack extends Error {}
       expect(await readCashFacts()).toBeNull();
       await current.insert(user).values({ id: RUN, name: "Aline", email: `${RUN}@test.invalid` });
       const { id: walletId } = await ensureWallet(RUN, "PTS");
-      const admin = { adminId: RUN, reason: "test" };
+      const admin = { adminId: ADMIN, reason: "test" };
       const read = async () => (await readCashFacts())!;
       const now = async () => both(await read(), today, today);
 
       // Points from before the first line do not count.
       await rechargeBudget({ ...admin, amountMinor: 10_000, direction: "add", idempotencyKey: `${RUN}-1` });
       await adjustUserPoints({ ...admin, targetUserId: RUN, amountMinor: 500, direction: "credit", kind: "gift" });
+      // This transaction is never kept: the lock of the history comes back with it.
+      await current.execute(sql`alter table ledger_entries disable trigger history_locked`);
       await current.update(ledgerEntries).set({ createdAt: new Date(Date.now() - 86_400_000) }).where(sql`${ledgerEntries.createdAt} = now()`);
-      await openCash({ amountMinor: 50_000, currency: "BIF", adminId: RUN });
+      await openCash({ amountMinor: 50_000, currency: "BIF", adminId: ADMIN });
       const start = cashResult(await read(), today, today);
       expect([await now(), start.cash]).toEqual([0, 50_000]);
 
@@ -212,7 +226,7 @@ class TakeBack extends Error {}
       await adjustUserPoints({ ...admin, targetUserId: RUN, amountMinor: 5, direction: "debit", kind: "correction" });
       expect(await now()).toBe(10_450);
 
-      const cash = { currency: "BIF", adminId: RUN };
+      const cash = { currency: "BIF", adminId: ADMIN };
       await recordCash(current, { ...cash, kind: "expense", amountMinor: -2_000, reason: "Internet", idempotencyKey: `${RUN}-6` });
       await recordCash(current, { ...cash, kind: "income", amountMinor: 550, reason: "Autre", idempotencyKey: `${RUN}-7` });
       expect(await now()).toBe(9_000);
@@ -225,8 +239,8 @@ class TakeBack extends Error {}
       const lower = await now();
       await rejectWithdrawalRequest({ requestId: refused, ...admin });
       expect(await now()).toBe(lower + 2_000);
-      await approveWithdrawalRequest({ requestId: paid, adminId: RUN });
-      await markWithdrawalRequestPaid({ requestId: paid, adminId: RUN });
+      await approveWithdrawalRequest({ requestId: paid, adminId: ADMIN });
+      await markWithdrawalRequestPaid({ requestId: paid, adminId: ADMIN });
       expect(await now()).toBe(lower + 2_000);
       const [row] = await current.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, paid));
       expect(row.payoutMinor).toBe(9_000);
@@ -253,6 +267,6 @@ class TakeBack extends Error {}
         current = real;
       });
     if (!(outcome instanceof TakeBack)) throw outcome;
-    expect(await real.$count(cashEntries, eq(cashEntries.adminId, RUN))).toBe(0);
+    expect(await real.$count(cashEntries, eq(cashEntries.adminId, ADMIN))).toBe(0);
   }, 30_000);
 });

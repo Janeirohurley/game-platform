@@ -82,7 +82,13 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Si tu utilises les points, nous gardons tes achats, tes entrées, tes gains et tes demandes de retrait, avec la
-          note que tu y écris, par exemple un numéro pour te payer. L’administrateur peut les voir.
+          note que tu y écris, par exemple un numéro pour te payer. Pour un achat, nous gardons la référence du paiement
+          et le numéro qui a payé. L’administrateur peut les voir.
+        </p>
+        <p>
+          Si tu demandes à devenir agent, nous gardons ton nom complet, ton téléphone, ta ville et l’endroit où tu
+          travailles. Les joueurs voient ton pseudo, ton code, ta ville et cet endroit. Chez un agent, l’agent voit le
+          pseudo du joueur et le montant de l’opération.
         </p>
         <p>
           Pour te trouver des joueurs, nous pouvons regarder le jeu que tu as choisi, si tu es disponible, et des
@@ -129,6 +135,10 @@ const SECTIONS: LegalSection[] = [
           <li>des informations sur ta connexion et sur les pannes&nbsp;;</li>
           <li>des journaux de sécurité et d’erreurs.</li>
         </ul>
+        <p>
+          Nous notons chaque connexion à ton compte, réussie ou refusée&nbsp;: la date, l’adresse IP et l’appareil. Cela
+          nous aide à protéger ton compte et à repérer plusieurs comptes ouverts par la même personne.
+        </p>
         <p>
           Dans ton profil, l’onglet «&nbsp;Sécurité&nbsp;» te montre les appareils où ton compte est ouvert. Tu peux les
           déconnecter.
@@ -265,7 +275,15 @@ const SECTIONS: LegalSection[] = [
             ["Ton compte et ton profil", `Jusqu’à ${deletionDays} jours après ta demande de suppression`],
             ["Les messages d’une table", "Jusqu’à la fermeture de la table"],
             ["Tes parties et tes points", "Gardés sans ton nom après la suppression"],
+            [
+              "Tes connexions",
+              `${LEGAL.connectionDays} jours. Si ton compte est exclu : jusqu’à ce qu’il soit effacé`,
+            ],
             ["Les signalements et les sanctions", "Le temps de protéger les joueurs contre les abus répétés"],
+            [
+              "L’adresse d’un compte exclu",
+              "Après l’effacement, nous gardons seulement une empreinte. Elle ne montre pas ton adresse, mais elle empêche de l’utiliser pour une nouvelle inscription",
+            ],
           ]}
         />
       </>
@@ -283,7 +301,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Après {deletionDays} jours, nous effaçons ton adresse mail, ton mot de passe, ton pseudo, ton profil, tes
-          trophées et la note de tes demandes de retrait. C’est définitif.
+          trophées, la note de tes demandes de retrait, le numéro de tes achats et tes informations d’agent. C’est définitif.
         </p>
         <p>
           Nous gardons les résultats des parties et les mouvements de points, sans ton nom, pour que les comptes des

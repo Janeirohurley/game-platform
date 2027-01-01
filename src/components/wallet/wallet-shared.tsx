@@ -2,7 +2,7 @@ import { toast } from "sonner";
 
 import { FOCUS } from "@/components/arcade-styles";
 import { WalletApiError } from "@/lib/wallet/api-client";
-import { ofName } from "@/lib/games/paid";
+import { FROZEN, ofName } from "@/lib/games/paid";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
 import type { PaidMovement } from "@/lib/wallet/queries";
 import type { WalletErrorCode } from "@/lib/wallet/errors";
@@ -48,16 +48,46 @@ const ERRORS: Partial<Record<WalletErrorCode, string>> = {
   rate_limited: "Trop de demandes. Attends un peu, puis réessaie.",
 };
 
+const FIELDS: Record<string, string> = {
+  reference: "Cette référence ne va pas. Recopie-la depuis le message de paiement.",
+  payerNumber: "Ce numéro ne va pas. Écris seulement les chiffres.",
+};
+
 /** The messages of the server are in English: only their code is used. */
 export function errorText(error: unknown): string {
   if (error instanceof WalletApiError) {
     if (error.status === 0) return "Pas de réseau. Vérifie ta connexion.";
     const minimum = error.details?.minWithdrawalPoints;
     if (typeof minimum === "number") return `Le minimum est ${points(minimum)}.`;
+    if (typeof error.details?.secretCode === "string") return error.details.secretCode;
+    if (error.details?.closed) return "C’est fermé pour le moment.";
+    if (error.details?.reason === "frozen") return FROZEN;
+    if (error.details?.gift) return "Les points offerts par le parrainage servent à jouer. Ils ne se retirent pas.";
+    if (error.details?.deposit === "reference") return "Cette référence a déjà servi. Vérifie-la.";
+    if (error.details?.deposit === "price") return "Le prix vient de changer. Regarde le nouveau nombre de points.";
+    const field = FIELDS[String(error.details?.field)];
+    if (field) return field;
     const text = ERRORS[error.code];
     if (text) return text;
   }
   return "Ça n’a pas marché. Réessaie.";
+}
+
+/** Above both withdrawal forms: what can leave, and why it is not the whole balance. */
+export function CanWithdraw({ balance, gift, className }: { balance: number; gift: number; className?: string }) {
+  return (
+    <p className={cn("text-[15px] leading-5 text-[#6b6380] lg:text-[17px] lg:leading-6", className)}>
+      {gift === 0 ? (
+        <>Solde disponible : {points(balance)}</>
+      ) : (
+        <>
+          Tu peux retirer : <strong className="text-[#14102b]">{points(balance)}</strong>.{" "}
+          {gift === 1 ? "1 point offert par le parrainage sert" : `${points(gift)} offerts par le parrainage servent`} à jouer, sans pouvoir être{" "}
+          {gift === 1 ? "retiré" : "retirés"}.
+        </>
+      )}
+    </p>
+  );
 }
 
 export function showWalletError(error: unknown): void {
@@ -131,11 +161,16 @@ export const OTHER_TYPES: Record<string, string> = {
 
 /** What the player bought is written by an administrator, as an adjustment. */
 export function kindOf(type: string, delta: number, metadata?: unknown): string {
-  if (type === "adjustment" && (metadata as { referralId?: unknown } | null | undefined)?.referralId) return "referral";
+  const about = metadata as { referralId?: unknown; kind?: unknown } | null | undefined;
+  if (type === "adjustment" && about?.referralId) return "referral";
+  if (type === "adjustment" && about?.kind === "agent" && delta < 0) return "withdrawal";
   return type === "adjustment" && delta > 0 ? "deposit" : type;
 }
 
 export function kindLabel(type: string, delta: number, metadata?: unknown): string {
+  const about = metadata as { kind?: unknown; reason?: unknown } | null | undefined;
+  // « Retrait chez l’agent 1042 ».
+  if (["agent", "commission", "agent_cash"].includes(String(about?.kind)) && typeof about?.reason === "string") return about.reason;
   const kind = kindOf(type, delta, metadata);
   return TYPES[kind] ?? OTHER_TYPES[kind] ?? kind;
 }
@@ -159,7 +194,7 @@ const BACK: Record<string, string> = {
   closed: "Table fermée",
   outage: "Panne du site",
   abandoned: "Plus personne n’était connecté",
-  admin: "Rendue par l’administrateur",
+  admin: "Rendue par le système",
 };
 
 /** « Table d’Aline », « Contre Aline et Kevin », « Partie nulle contre Eric ». */

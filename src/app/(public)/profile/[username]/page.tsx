@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 
+import { isAgent } from "@/lib/agents/agents";
 import { auth } from "@/lib/auth";
 import { getProfileByUsername } from "@/lib/profile/queries";
 import { readPublicGamerProfile } from "@/lib/profile/read-model";
@@ -41,7 +42,8 @@ export default async function PublicProfilePage({
   const viewerUserId = session?.user.id ?? null;
 
   const profile = await getProfileByUsername(username);
-  if (!profile) {
+  // An agent is not a player: only « Trouver un agent » shows them.
+  if (!profile || (await isAgent(profile.userId))) {
     return (
       <ArcadeShell>
         <PrivateProfileNotice variant="not-found" gamerTag={username} />

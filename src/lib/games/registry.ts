@@ -531,3 +531,7 @@ export function playerCounts(game: GameEntry): number[] {
   const max = Math.max(min, game.maxPlayers);
   return Array.from({ length: max - min + 1 }, (_, index) => min + index);
 }
+
+/** Without those an administrator hid, as the game server lists them. */
+export const onlineGames = (closed: readonly string[]): GameEntry[] =>
+  GAMES.filter(({ id, slug }) => isGamePlayableOnline(slug) && !closed.includes(id));
