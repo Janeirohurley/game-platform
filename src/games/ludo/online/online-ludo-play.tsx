@@ -306,6 +306,7 @@ export function OnlineLudoPlay({
     isMe: ({ id }) => id === viewerUserId,
     byName: true,
     watching: !viewer || myPlace > 0,
+    hints: lobby.hints !== "non" && !isPaid(lobby.stake),
     forced,
     canAct: isMyTurn && linked && !waitingAnswer,
     card,

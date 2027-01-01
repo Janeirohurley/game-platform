@@ -68,6 +68,7 @@ function bootLudoGame(launch: Launch | null): GameState {
       // colonnes maison.
       playerCount: players.length,
       variant: readVariant(launch.options.variant),
+      hints: launch.options.hints !== "non",
     };
   }
   const saved = loadGameState<GameState>(SAVE_KEY, SAVE_VERSION);
@@ -78,7 +79,7 @@ function bootLudoGame(launch: Launch | null): GameState {
 }
 
 /** Les mêmes joueurs, tous les pions rentrés. */
-function restartGame({ players, autoPlayEnabled, variant }: GameState): GameState {
+function restartGame({ players, autoPlayEnabled, variant, hints }: GameState): GameState {
   return {
     ...emptyGame(),
     autoPlayEnabled,
@@ -86,6 +87,7 @@ function restartGame({ players, autoPlayEnabled, variant }: GameState): GameStat
     turnStartTime: Date.now(),
     playerCount: players.length,
     variant,
+    hints,
     players: players.map((player) => ({
       ...player,
       pieces: player.pieces.map((piece) => ({
@@ -320,6 +322,7 @@ export default function LudoPlay() {
     dice: diceValue,
     playerCount,
     variant,
+    hints: gameState.hints,
     forced,
     phase: gameState.gamePhase,
     show,

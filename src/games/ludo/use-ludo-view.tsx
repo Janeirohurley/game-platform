@@ -41,6 +41,7 @@ export function useLudoView({
   isMe,
   byName,
   watching = false,
+  hints = true,
   forced = null,
   canAct,
   paused = false,
@@ -67,6 +68,8 @@ export function useLudoView({
   /** A captured pawn is told by the name of its player; else by its colour. */
   byName: boolean;
   watching?: boolean;
+  /** The screen shows where a pawn lands and whom it takes. */
+  hints?: boolean;
   /** Whose only move is played by the server. */
   forced?: string | null;
   /** The reader holds the turn, and nothing stops them. */
@@ -93,7 +96,7 @@ export function useLudoView({
 
   const choices =
     phase === "playing" && canAct && !busy && dice !== null && current
-      ? choicesOf(players, current, dice, playerCount, variant).filter(
+      ? choicesOf(players, current, dice, playerCount, variant, hints).filter(
           ({ move }) => current.pieces[move.pieceIndex].canMove,
         )
       : [];
@@ -277,7 +280,7 @@ export function useLudoView({
         <RulesCard
           title={variant === "classic" ? undefined : tableTitle("ludo", variant)}
           rules={RULES[variant]}
-          note="Le premier qui rentre ses 4 pions gagne."
+          note={`Le premier qui rentre ses 4 pions gagne.${hints ? "" : " À cette table, l’écran ne dit pas où un pion arrive ni s’il en prend un autre : à toi de compter."}`}
           onClose={close}
         />
       ) : card === "standings" ? (

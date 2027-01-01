@@ -215,6 +215,19 @@ const LUDO_RULES: GameOption = {
   note: "À Kinyinya : pas d’abri, deux pions ensemble ferment la route, et les pions pris vont au cachot.",
 };
 
+/** For points, the screen never tells: see `isPaid` in the views. */
+export const LUDO_HINTS: GameOption = {
+  id: "hints",
+  label: "Aides",
+  values: [
+    { value: "oui", label: "Avec" },
+    { value: "non", label: "Sans" },
+  ],
+  initial: "oui",
+  note: "Avec : l’écran montre où un pion arrive et s’il en prend un autre. Sans : à toi de compter.",
+};
+export const NO_HINTS_PAID = "Pas d’aide dans une partie payante : à toi de compter.";
+
 export const GAMES: readonly GameEntry[] = [
   {
     id: "ludo",
@@ -263,6 +276,7 @@ export const GAMES: readonly GameEntry[] = [
       },
       online: [
         LUDO_RULES,
+        LUDO_HINTS,
         {
           id: "turnDurationMs",
           label: "Temps par coup",
@@ -275,8 +289,8 @@ export const GAMES: readonly GameEntry[] = [
           initial: 30_000,
         },
       ],
-      shared: [LUDO_RULES],
-      solo: { players: [2, 3, 4, 5, 6, 7, 8], options: [LUDO_RULES] },
+      shared: [LUDO_RULES, LUDO_HINTS],
+      solo: { players: [2, 3, 4, 5, 6, 7, 8], options: [LUDO_RULES, LUDO_HINTS] },
     },
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",

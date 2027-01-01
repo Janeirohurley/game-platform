@@ -157,6 +157,8 @@ export interface LobbySnapshot {
   turnDurationMs: number;
   /** The rules of the table, for the games that have several. */
   variant?: string;
+  /** « non »: the host wants no help on the screen. */
+  hints?: string;
 }
 
 /** Room listing entry returned by matchmaking queries. */

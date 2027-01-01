@@ -109,12 +109,12 @@ test("online computers always leave a seat for you", () => {
   const online = way(ludo, "online");
   const bots = online.options.find(({ id }) => id === "bots")!;
 
-  expect(choices.options).toEqual({ variant: "classic", players: 3, bots: 2, turnDurationMs: 0 });
+  expect(choices.options).toEqual({ variant: "classic", hints: "oui", players: 3, bots: 2, turnDurationMs: 0 });
   expect(launch).toEqual({
     way: "online",
     players: 3,
     bots: 2,
-    options: { turnDurationMs: 0, variant: "classic" },
+    options: { turnDurationMs: 0, variant: "classic", hints: "oui" },
     seats: [],
   });
   expect(allowedValues(bots, online, choices)).toHaveLength(3);

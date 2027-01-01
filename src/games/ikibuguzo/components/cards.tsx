@@ -161,10 +161,14 @@ function Switch({
   );
 }
 
-export const DeviceSettings = () => (
+export const DeviceSettings = ({ paid = false }: { paid?: boolean }) => (
   <div className={styles.reglages}>
     <Switch setting="numbers" label="Le nombre de cailloux" />
-    <Switch setting="landing" label="Où tombe le dernier caillou" />
+    {paid ? (
+      <p>Pour des points, l’écran ne montre pas où tombe le dernier caillou.</p>
+    ) : (
+      <Switch setting="landing" label="Où tombe le dernier caillou" />
+    )}
   </div>
 );
 

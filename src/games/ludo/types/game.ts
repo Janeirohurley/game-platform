@@ -51,6 +51,8 @@ export interface GameState {
   playerCount: number;
   /** Absent d'une partie gardée avant les règles locales : classique. */
   variant?: LudoVariant;
+  /** Absent : avec les aides. */
+  hints?: boolean;
 }
 
 // Color theme typing

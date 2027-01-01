@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Choices } from "@/components/choices";
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { isPaid, money } from "@/lib/games/paid";
-import { openVariants, variantOf, variantRule } from "@/lib/games/registry";
+import { LUDO_HINTS, NO_HINTS_PAID, openVariants, variantOf, variantRule } from "@/lib/games/registry";
 import { splitText } from "@/lib/games/stake";
 import { useLiveRooms } from "@/lib/realtime/live-rooms";
 import type { Talk } from "@/lib/realtime/talk";
@@ -36,6 +36,7 @@ export function SettingsCard({
     targetPlayers?: number;
     turnDurationMs?: number;
     variant?: string;
+    hints?: string;
   }) => void;
   onClose: () => void;
   /** The rules of the game, when the table chooses them. */
@@ -88,6 +89,16 @@ export function SettingsCard({
             // Who pays said yes to these rules.
             disabled={!editable || paid !== null}
             onChange={(value) => onUpdate({ variant: String(value) })}
+          />
+        )}
+        {lobby.gameId === "ludo" && (
+          <Choices
+            label={LUDO_HINTS.label}
+            note={paid ? NO_HINTS_PAID : LUDO_HINTS.note}
+            values={LUDO_HINTS.values}
+            value={paid ? "non" : lobby.hints || LUDO_HINTS.initial}
+            disabled={!editable || paid !== null}
+            onChange={(value) => onUpdate({ hints: String(value) })}
           />
         )}
         {lobby.gameId === "ludo" && (

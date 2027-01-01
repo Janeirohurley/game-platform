@@ -5,7 +5,7 @@ import { describe, expect, test } from "bun:test";
 
 import { movesOf, withMove, withRoll } from "./engine/turns";
 import { turnMessage } from "./labels";
-import { choicesOf } from "./moves";
+import { choicesOf, describe as described } from "./moves";
 import { JAILED, positionsOf, walkBetween } from "./pieces";
 import { LUDO_PALETTE, type LudoColor, type LudoVariant } from "./data/track";
 import type { GameState } from "./types/game";
@@ -143,4 +143,16 @@ describe("Kinyinya", () => {
       }
     }
   });
+});
+
+test("pour des points, l'écran ne dit ni où un pion arrive ni qui il prend", () => {
+  // The yellow pawn lands two cells further, where a red one stands.
+  const { ringIndexOf } = getTrack(2, "classic");
+  const there = Array.from({ length: 50 }, (_, at) => at).find((at) => ringIndexOf("red", at) === ringIndexOf("yellow", 12))!;
+  const { players } = game([[10, -1, -1, -1], [there, -1, -1, -1]], "classic");
+  const [shown] = choicesOf(players, players[0], 2, 2, "classic");
+  const [hidden] = choicesOf(players, players[0], 2, 2, "classic", false);
+  expect([shown.label, shown.victims.length]).toEqual(["Prendre", 1]);
+  expect([hidden.label, hidden.victims.length, described(hidden, 2)]).toEqual(["Avancer", 0, "Avancer"]);
+  expect(hidden.move).toEqual(shown.move);
 });

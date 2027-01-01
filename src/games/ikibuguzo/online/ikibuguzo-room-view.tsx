@@ -7,7 +7,7 @@ import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { CARD_SIZE, RulesIcon } from "@/components/game-frame/wooden-frame";
 import { OnlineFrame } from "@/components/realtime/match";
 import { useMatch } from "@/components/realtime/match/match-context";
-import { ofName } from "@/lib/games/paid";
+import { isPaid, ofName } from "@/lib/games/paid";
 
 import { IkibuguzoBoard } from "../components/board";
 import {
@@ -38,6 +38,7 @@ export function IkibuguzoRoomView({
   const live = useSyncExternalStore(game.subscribe, game.live, game.live);
   const settings = useSettings();
   const { connection, lobby, role, leave } = useMatch();
+  const paid = isPaid(lobby.stake);
   const [card, setCard] = useState<"how" | null>(null);
   /** The rules whose window was put away, to talk about them. */
   const [talking, setTalking] = useState<string | null>(null);
@@ -143,7 +144,7 @@ export function IkibuguzoRoomView({
         actions={[
           { label: "Comment jouer", icon: RulesIcon, onClick: () => setCard("how") },
         ]}
-        settings={<DeviceSettings />}
+        settings={<DeviceSettings paid={paid} />}
         agreement={{
           settings: (editable) => (
             <RulesChoices
@@ -235,7 +236,8 @@ export function IkibuguzoRoomView({
           view={view}
           names={who}
           hands={you === null ? [] : [you]}
-          settings={settings}
+          // For points, counting is part of the game.
+          settings={paid ? { ...settings, landing: false } : settings}
         />
       </OnlineFrame>
     </FrameInfo>

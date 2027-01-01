@@ -26,6 +26,7 @@ import {
 import { saveLaunch } from "@/lib/games/launch";
 import {
   gameName,
+  NO_HINTS_PAID,
   type GameEntry,
 } from "@/lib/games/registry";
 import {
@@ -362,11 +363,13 @@ export function PrepareGame({
             note={
               option.id === "bots" && paying
                 ? "Pas de robot dans une partie payante."
-                : option.note
+                : option.id === "hints" && paying
+                  ? NO_HINTS_PAID
+                  : option.note
             }
-            disabled={option.id === "bots" && paying}
+            disabled={(option.id === "bots" || option.id === "hints") && paying}
             values={allowedValues(option, way, choices)}
-            value={choices.options[option.id]}
+            value={option.id === "hints" && paying ? "non" : choices.options[option.id]}
             onChange={(value) =>
               save(
                 way.id,

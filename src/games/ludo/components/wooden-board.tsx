@@ -210,7 +210,7 @@ export function WoodenBoard({
         );
       })}
       {current &&
-        choices.map(({ move, victims }) => {
+        choices.filter(({ told }) => told).map(({ move, victims }) => {
           const spot = spotOf(move.toPosition, current.color, move.pieceIndex, playerCount);
           return (
             <span

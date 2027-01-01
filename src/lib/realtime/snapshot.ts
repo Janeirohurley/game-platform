@@ -40,6 +40,7 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
         turnDeadline?: number;
         turnDurationMs?: number;
         variant?: string;
+        hints?: string;
         siteOff?: string;
         hostOff?: string;
         stake?: {
@@ -81,6 +82,7 @@ export function readLobbySnapshot(room: Room): LobbySnapshot | null {
     maxPlayers: state.maxPlayers,
     targetPlayers: state.targetPlayers,
     variant: state.variant,
+    hints: state.hints,
     phase: state.phase,
     startedAt: state.startedAt ?? 0,
     hostUserId: state.hostUserId,
