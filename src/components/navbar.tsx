@@ -200,8 +200,10 @@ export default function Navbar({
 
   const baseLinks = home ? homeNavigation : navigation;
 
+  // Only a way in: the server checks the role and the code on every admin page.
+  const isAdmin = session?.user.role === "admin";
   const links = session
-    ? [...baseLinks, { label: "Points", href: "/wallet" }]
+    ? [...baseLinks, { label: "Points", href: "/wallet" }, ...(isAdmin ? [{ label: "Admin", href: "/admin" }] : [])]
     : baseLinks;
 
   const onPoints = home && pathname === "/wallet";
@@ -315,6 +317,8 @@ export default function Navbar({
             <Link
               key={item.href}
               href={item.href}
+              // The library comes in full ahead of the press: it opens at once.
+              prefetch={item.href === "/games" ? true : undefined}
               aria-current={pathname === item.href ? "page" : undefined}
               className={cn(
                 "transition-colors",
@@ -413,6 +417,11 @@ export default function Navbar({
                       >
                         Ton profil
                       </DropdownMenuItem>
+                      {isAdmin && (
+                        <DropdownMenuItem className={itemStyle} render={<Link href="/admin" />}>
+                          Administration
+                        </DropdownMenuItem>
+                      )}
                       {referral.agent && (
                         <DropdownMenuItem className={itemStyle} render={<Link href="/agent" />}>
                           Espace agent

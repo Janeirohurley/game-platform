@@ -39,6 +39,7 @@ export default function ArcadeShell({
             {label}
           </Link>
         ))}
+        <span className="flex min-h-11 items-center">Version {process.env.NEXT_PUBLIC_VERSION}</span>
       </nav>
       {agent ? <AgentBar /> : !header && <BottomBar />}
     </main>
