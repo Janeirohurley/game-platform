@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Mail01Icon, UserIcon } from "@hugeicons/core-free-icons";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,27 +8,26 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Field,
   LegalCheckbox,
-  LINK,
   Notice,
-  SECONDARY,
   SubmitButton,
 } from "@/components/auth/form-parts";
 import { InviteCodeField, useInvite } from "@/components/auth/invite-code-field";
+import { MailSent, OTHER_MAIL } from "@/components/auth/mail-sent";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError } from "@/lib/auth/errors";
+import { answered, describeAuthError } from "@/lib/auth/errors";
 import {
   magicLinkSignInSchema,
   magicLinkSignUpSchema,
 } from "@/lib/validation/auth";
-
-/** Seconds before a second link can be requested for the same address. */
-const RESEND_COOLDOWN_SECONDS = 60;
 
 interface MagicLinkFormValues {
   email: string;
   name?: string;
   acceptedLegal?: boolean;
 }
+
+/** The link is on its way, then dead; null: the form is shown. */
+export type LinkState = "sent" | "expired" | null;
 
 interface MagicLinkFormProps {
   mode: "sign-in" | "sign-up";
@@ -38,7 +37,7 @@ interface MagicLinkFormProps {
   errorCallbackURL?: string;
   submitLabel?: string;
   /** The page changes its title and its dice once the link is sent. */
-  onSentChange: (sent: boolean) => void;
+  onSentChange: (sent: LinkState) => void;
 }
 
 /**
@@ -57,14 +56,8 @@ export default function MagicLinkForm({
   const isSignUp = mode === "sign-up";
 
   const invite = useInvite();
-  const [submitted, setSubmitted] = useState(false);
-  const [submittedEmail, setSubmittedEmail] = useState("");
-  const [cooldown, setCooldown] = useState(0);
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    text: string;
-  } | null>(null);
-  const [payload, setPayload] = useState<Record<string, unknown> | null>(null);
+  /** What was sent, to send the same again. */
+  const [payload, setPayload] = useState<ReturnType<typeof buildPayload> | null>(null);
 
   const {
     register,
@@ -82,20 +75,6 @@ export default function MagicLinkForm({
     mode: "onSubmit",
   });
 
-  // Ticking cooldown, cleared on unmount.
-  useEffect(() => {
-    if (cooldown <= 0) {
-      return;
-    }
-
-    const id = setTimeout(
-      () => setCooldown((value) => Math.max(0, value - 1)),
-      1000,
-    );
-
-    return () => clearTimeout(id);
-  }, [cooldown]);
-
   function buildPayload(values: MagicLinkFormValues) {
     return {
       email: values.email,
@@ -109,12 +88,11 @@ export default function MagicLinkForm({
 
   async function onSubmit(values: MagicLinkFormValues) {
     clearErrors("root.server");
-    setNotice(null);
 
     const friend = isSignUp ? await invite.check() : {};
     if (!friend) return;
     const requestPayload = { ...buildPayload(values), ...friend };
-    const { error } = await authClient.signIn.magicLink(requestPayload);
+    const { error } = await answered(authClient.signIn.magicLink(requestPayload));
 
     if (error) {
       setError("root.server", {
@@ -126,30 +104,7 @@ export default function MagicLinkForm({
     }
 
     setPayload(requestPayload);
-    setSubmittedEmail(values.email);
-    setSubmitted(true);
-    onSentChange(true);
-    setCooldown(RESEND_COOLDOWN_SECONDS);
-  }
-
-  async function handleResend() {
-    if (cooldown > 0 || isSubmitting || !payload) {
-      return;
-    }
-
-    setNotice(null);
-    const { error } = await authClient.signIn.magicLink(
-      payload as Parameters<typeof authClient.signIn.magicLink>[0],
-    );
-
-    if (error) {
-      setNotice({ kind: "error", text: describeAuthError(error) });
-
-      return;
-    }
-
-    setNotice({ kind: "ok", text: "Un nouveau lien vient d’être envoyé." });
-    setCooldown(RESEND_COOLDOWN_SECONDS);
+    onSentChange("sent");
   }
 
   function handleUseAnotherEmail() {
@@ -160,42 +115,23 @@ export default function MagicLinkForm({
       name: getValues("name"),
       acceptedLegal: getValues("acceptedLegal"),
     });
-    setSubmitted(false);
-    onSentChange(false);
-    setSubmittedEmail("");
+    onSentChange(null);
     setPayload(null);
-    setNotice(null);
-    setCooldown(0);
   }
 
-  if (submitted) {
+  if (payload) {
     return (
-      <div className="space-y-3">
-        <Notice kind="ok">
-          Si un compte existe pour{" "}
-          <strong className="wrap-anywhere">{submittedEmail}</strong>, tu recevras
-          un lien de connexion, valable 10 minutes. Pense à regarder tes spams.
-        </Notice>
-
-        {notice && <Notice kind={notice.kind}>{notice.text}</Notice>}
-
-        <button
-          type="button"
-          onClick={handleResend}
-          disabled={cooldown > 0 || isSubmitting}
-          className={SECONDARY}
-        >
-          {cooldown > 0
-            ? `Renvoyer le lien (${cooldown} s)`
-            : "Renvoyer le lien"}
-        </button>
-
-        <p className="pt-2 text-center text-[15px]">
-          <button type="button" onClick={handleUseAnotherEmail} className={LINK}>
+      <MailSent
+        kind="link"
+        email={payload.email}
+        resend={() => answered(authClient.signIn.magicLink(payload))}
+        onExpired={(expired) => onSentChange(expired ? "expired" : "sent")}
+        other={
+          <button type="button" onClick={handleUseAnotherEmail} className={OTHER_MAIL}>
             Utiliser un autre e-mail
           </button>
-        </p>
-      </div>
+        }
+      />
     );
   }
 

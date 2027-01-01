@@ -2,25 +2,15 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
+import { Suspense } from "react";
 
 import AuthShell, { AuthLoading } from "@/components/auth/auth-shell";
-import {
-  FieldError,
-  LINK,
-  Notice,
-  PRIMARY,
-  SECONDARY,
-} from "@/components/auth/form-parts";
+import { LINK, PRIMARY } from "@/components/auth/form-parts";
+import { MailSent, OTHER_MAIL } from "@/components/auth/mail-sent";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError } from "@/lib/auth/errors";
+import { answered } from "@/lib/auth/errors";
 import { sanitizeCallbackUrl, withRedirect } from "@/lib/validation/redirect";
-import {
-  verifyEmailSchema,
-  type VerifyEmailInput,
-} from "@/lib/validation/auth";
+import { verifyEmailSchema } from "@/lib/validation/auth";
 
 export default function VerifyEmailPage() {
   return (
@@ -30,100 +20,53 @@ export default function VerifyEmailPage() {
   );
 }
 
+/** Where the sign-up with a password leads, right after its mail has left. */
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
-  const emailFromUrl = searchParams.get("email") ?? "";
+  const email = verifyEmailSchema.safeParse({ email: searchParams.get("email") }).data?.email;
   const redirectTo = sanitizeCallbackUrl(searchParams.get("redirect"));
   const signIn = withRedirect("/sign-in", redirectTo);
-  const [resent, setResent] = useState(false);
-
-  const {
-    handleSubmit,
-    setError,
-    clearErrors,
-    formState: { errors, isSubmitting },
-  } = useForm<VerifyEmailInput>({
-    resolver: zodResolver(verifyEmailSchema),
-    defaultValues: { email: emailFromUrl },
-  });
-
-  async function onSubmit(data: VerifyEmailInput) {
-    clearErrors("root.server");
-    setResent(false);
-
-    const { error } = await authClient.sendVerificationEmail({
-      email: data.email,
-      callbackURL: redirectTo,
-    });
-
-    if (error) {
-      setError("root.server", {
-        type: "server",
-        message: describeAuthError(error),
-      });
-
-      return;
-    }
-
-    setResent(true);
-  }
+  const signUp = withRedirect("/sign-up", redirectTo);
 
   return (
     <AuthShell
+      mail={email !== undefined}
       visual="orange"
       heading="Vérifie ton e-mail."
       phrase="Encore une étape avant de jouer."
       backHref={signIn}
       backLabel="Retour à la connexion"
     >
-      <p className="leading-snug text-[#6b6380]">
-        On a envoyé un lien de vérification à{" "}
-        <strong className="wrap-anywhere text-[#14102b]">
-          {emailFromUrl || "ton adresse e-mail"}
-        </strong>
-        . Clique dessus pour activer ton compte.
-      </p>
-
-      <form
-        onSubmit={handleSubmit(onSubmit)}
-        noValidate
-        className="mt-5 space-y-4"
-      >
-        {resent && (
-          <Notice kind="ok">L’e-mail de vérification est reparti.</Notice>
-        )}
-        {errors.root?.server && (
-          <Notice kind="error">{errors.root.server.message}</Notice>
-        )}
-
-        <Link href={signIn} className={PRIMARY}>
-          Continuer vers la connexion
-        </Link>
-
-        <button
-          type="submit"
-          disabled={isSubmitting || !emailFromUrl}
-          aria-busy={isSubmitting}
-          className={SECONDARY}
-        >
-          {isSubmitting ? "Envoi en cours..." : "Renvoyer l’e-mail"}
-        </button>
-        {errors.email && <FieldError>{errors.email.message}</FieldError>}
-      </form>
-
-      <p className="mt-5 text-center text-[15px] text-balance text-[#6b6380]">
-        {emailFromUrl ? (
-          "Rien reçu ? Regarde dans tes spams, ou renvoie l’e-mail."
-        ) : (
-          <>
+      {email !== undefined ? (
+        <MailSent
+          kind="verify"
+          email={email}
+          resend={() => answered(authClient.sendVerificationEmail({ email, callbackURL: redirectTo }))}
+          next={{ href: signIn, label: "Continuer vers la connexion" }}
+          other={
+            <Link href={signUp} className={OTHER_MAIL}>
+              Recommencer l’inscription
+            </Link>
+          }
+        />
+      ) : (
+        // Opened by hand, without the address: no mail can be sent again.
+        <>
+          <p className="mb-5 leading-snug text-[#6b6380]">
+            On a envoyé un lien de vérification à ton adresse e-mail. Clique dessus pour activer ton compte.
+          </p>
+          <Link href={signIn} className={PRIMARY}>
+            Continuer vers la connexion
+          </Link>
+          <p className="mt-5 text-center text-[15px] text-balance text-[#6b6380]">
             Rien reçu ? Regarde dans tes spams, ou{" "}
-            <Link href={withRedirect("/sign-up", redirectTo)} className={LINK}>
+            <Link href={signUp} className={LINK}>
               recommence l’inscription
             </Link>
             .
-          </>
-        )}
-      </p>
+          </p>
+        </>
+      )}
     </AuthShell>
   );
 }

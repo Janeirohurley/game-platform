@@ -92,7 +92,9 @@ function Pawn({ color, className }: { color: string; className: string }) {
 }
 
 interface AuthShellProps {
-  heading: ReactNode;
+  heading?: ReactNode;
+  /** A mail left: the card says everything, and its letter takes the place of the dice on phones. */
+  mail?: boolean;
   description?: ReactNode;
   children: ReactNode;
   visual: AuthVisual;
@@ -111,6 +113,7 @@ interface AuthShellProps {
  */
 export default function AuthShell({
   heading,
+  mail = false,
   description,
   children,
   visual,
@@ -179,7 +182,10 @@ export default function AuthShell({
         {/* The object comes first on phones, on the right on large screens. */}
         <div
           aria-hidden
-          className="relative mx-auto mb-[22px] w-(--object) lg:sticky lg:top-0 lg:order-2 lg:mb-0 lg:h-svh lg:w-full"
+          className={cn(
+            "relative mx-auto mb-[22px] w-(--object) lg:sticky lg:top-0 lg:order-2 lg:mb-0 lg:h-svh lg:w-full",
+            mail && "max-lg:hidden",
+          )}
         >
           <div className="relative mx-auto size-(--object) lg:absolute lg:left-1/2 lg:top-[47.8svh] lg:-translate-1/2">
             {!ace && (
@@ -230,24 +236,35 @@ export default function AuthShell({
           </p>
         </div>
 
-        <div className="flex items-center justify-center lg:order-1 lg:min-h-svh lg:py-[88px]">
-          <div className="relative w-full max-w-[512px] rounded-[24px] bg-[#fffdf7] p-8 text-[#14102b] shadow-[0_18px_44px_#14102b80] lg:rounded-[30px] lg:p-[60px]">
-            <CardCorner ace={ace} className="left-2.5 top-2.5 lg:left-5 lg:top-5" />
-            <CardCorner
-              ace={ace}
-              className="bottom-2.5 right-2.5 rotate-180 lg:bottom-5 lg:right-5"
-            />
-
-            <h1
-              className={cn(LILITA, "text-[29px] leading-[1.1] lg:text-[37px]")}
-            >
-              {heading}
-            </h1>
-            {description && (
-              <p className="mt-2 leading-snug text-[#6b6380]">{description}</p>
+        <div className={cn("flex items-center justify-center lg:order-1 lg:min-h-svh", mail ? "pt-24 lg:pb-2.5" : "lg:py-[88px]")}>
+          <div
+            className={cn(
+              "relative w-full bg-[#fffdf7] text-[#14102b] shadow-[0_18px_44px_#14102b80]",
+              mail
+                ? "max-w-[470px] rounded-[28px] px-6 pb-3.5 max-[359px]:px-[18px] lg:max-w-[512px] lg:px-[52px]"
+                : "max-w-[512px] rounded-[24px] p-8 lg:rounded-[30px] lg:p-[60px]",
             )}
+          >
+            {!mail && (
+              <>
+                <CardCorner ace={ace} className="left-2.5 top-2.5 lg:left-5 lg:top-5" />
+                <CardCorner
+                  ace={ace}
+                  className="bottom-2.5 right-2.5 rotate-180 lg:bottom-5 lg:right-5"
+                />
 
-            <div className="mt-5">{children}</div>
+                <h1
+                  className={cn(LILITA, "text-[29px] leading-[1.1] lg:text-[37px]")}
+                >
+                  {heading}
+                </h1>
+                {description && (
+                  <p className="mt-2 leading-snug text-[#6b6380]">{description}</p>
+                )}
+              </>
+            )}
+            {/* Always at the same place: the form remembers what it sent. */}
+            <div className={mail ? undefined : "mt-5"}>{children}</div>
           </div>
         </div>
       </div>

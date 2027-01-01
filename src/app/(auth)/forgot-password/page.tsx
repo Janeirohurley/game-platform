@@ -6,23 +6,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 
 import AuthShell from "@/components/auth/auth-shell";
-import {
-  Field,
-  Notice,
-  OtherWay,
-  SECONDARY,
-  SubmitButton,
-} from "@/components/auth/form-parts";
+import { Field, Notice, OtherWay, SubmitButton } from "@/components/auth/form-parts";
+import { MailSent, OTHER_MAIL } from "@/components/auth/mail-sent";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError } from "@/lib/auth/errors";
-import {
-  forgotPasswordSchema,
-  type ForgotPasswordInput,
-} from "@/lib/validation/auth";
+import { answered, describeAuthError } from "@/lib/auth/errors";
+import { forgotPasswordSchema, type ForgotPasswordInput } from "@/lib/validation/auth";
 
 export default function ForgotPasswordPage() {
   const [submittedEmail, setSubmittedEmail] = useState("");
-  const [submitted, setSubmitted] = useState(false);
 
   const {
     register,
@@ -36,13 +27,18 @@ export default function ForgotPasswordPage() {
     defaultValues: { email: "" },
   });
 
+  const ask = (email: string) =>
+    answered(
+      authClient.requestPasswordReset({
+        email,
+        redirectTo: `${window.location.origin}/reset-password`,
+      }),
+    );
+
   async function onSubmit(data: ForgotPasswordInput) {
     clearErrors("root.server");
 
-    const { error } = await authClient.requestPasswordReset({
-      email: data.email,
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
+    const { error } = await ask(data.email);
 
     if (error) {
       setError("root.server", {
@@ -54,71 +50,61 @@ export default function ForgotPasswordPage() {
     }
 
     setSubmittedEmail(data.email);
-    setSubmitted(true);
   }
 
   function handleTryAnotherEmail() {
-    setSubmitted(false);
     setSubmittedEmail("");
     reset({ email: "" });
   }
 
   return (
     <AuthShell
-      visual={submitted ? "cyan" : "violet"}
-      heading={submitted ? "Regarde tes e-mails." : "Mot de passe oublié ?"}
-      description={
-        submitted
-          ? undefined
-          : "Saisis l’e-mail de ton compte. On t’envoie un lien pour choisir un nouveau mot de passe."
-      }
+      mail={submittedEmail !== ""}
+      visual={submittedEmail ? "cyan" : "violet"}
+      heading="Mot de passe oublié ?"
+      description="Saisis l’e-mail de ton compte. On t’envoie un lien pour choisir un nouveau mot de passe."
       phrase="Reviens dans la partie."
       backHref="/sign-in"
       backLabel="Retour à la connexion"
     >
-      {submitted ? (
-        <div className="space-y-4">
-          <Notice kind="ok">
-            Si un compte existe pour{" "}
-            <strong className="wrap-anywhere">{submittedEmail}</strong>, tu recevras
-            un lien pour changer ton mot de passe. Pense à regarder tes spams.
-          </Notice>
-
-          <button
-            type="button"
-            onClick={handleTryAnotherEmail}
-            className={SECONDARY}
-          >
-            Essayer un autre e-mail
-          </button>
-        </div>
+      {submittedEmail ? (
+        <MailSent
+          kind="password"
+          email={submittedEmail}
+          resend={() => ask(submittedEmail)}
+          other={
+            <button type="button" onClick={handleTryAnotherEmail} className={OTHER_MAIL}>
+              Utiliser un autre e-mail
+            </button>
+          }
+        />
       ) : (
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
-          <Field
-            id="email"
-            label="Adresse e-mail"
-            icon={Mail01Icon}
-            type="email"
-            autoComplete="email"
-            placeholder="toi@exemple.com"
-            disabled={isSubmitting}
-            error={errors.email?.message}
-            registration={register("email")}
-          />
+        <>
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <Field
+              id="email"
+              label="Adresse e-mail"
+              icon={Mail01Icon}
+              type="email"
+              autoComplete="email"
+              placeholder="toi@exemple.com"
+              disabled={isSubmitting}
+              error={errors.email?.message}
+              registration={register("email")}
+            />
 
-          {errors.root?.server && (
-            <Notice kind="error">{errors.root.server.message}</Notice>
-          )}
+            {errors.root?.server && <Notice kind="error">{errors.root.server.message}</Notice>}
 
-          <SubmitButton busy={isSubmitting} busyLabel="Envoi en cours...">
-            Recevoir le lien
-          </SubmitButton>
-        </form>
+            <SubmitButton busy={isSubmitting} busyLabel="Envoi en cours...">
+              Recevoir le lien
+            </SubmitButton>
+          </form>
+
+          <OtherWay question="Tu t’en souviens ?" href="/sign-in">
+            Se connecter
+          </OtherWay>
+        </>
       )}
-
-      <OtherWay question="Tu t’en souviens ?" href="/sign-in">
-        Se connecter
-      </OtherWay>
     </AuthShell>
   );
 }

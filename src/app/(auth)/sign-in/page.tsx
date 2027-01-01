@@ -18,9 +18,10 @@ import {
   SubmitButton,
   type AuthMethod,
 } from "@/components/auth/form-parts";
-import MagicLinkForm from "@/components/auth/magic-link-form";
+import { MailHead } from "@/components/auth/mail-sent";
+import MagicLinkForm, { type LinkState } from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError, isDeadLink, type AuthErrorLike } from "@/lib/auth/errors";
+import { answered, describeAuthError, isDeadLink, type AuthErrorLike } from "@/lib/auth/errors";
 import {
   callbackWithRedirect,
   sanitizeCallbackUrl,
@@ -51,28 +52,19 @@ function SignInContent() {
   const deadLink = isDeadLink(errorCode);
 
   const [method, setMethod] = useState<AuthMethod>("magic");
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<LinkState>(null);
   const [told, setTold] = useState(false);
 
   return (
     <AuthShell
-      visual={deadLink && !sent ? "orange" : "cyan"}
-      heading={
-        sent
-          ? "Vérifie ta boîte mail."
-          : deadLink
-            ? "Ce lien ne marche plus."
-            : "Bon retour."
-      }
-      description={
-        sent || deadLink
-          ? undefined
-          : "Connecte-toi pour retrouver les joueurs, rejoindre des parties et continuer à jouer."
-      }
+      visual="cyan"
+      mail={sent !== null || deadLink}
+      heading="Bon retour."
+      description="Connecte-toi pour retrouver les joueurs, rejoindre des parties et continuer à jouer."
       phrase={
-        sent
+        sent === "sent"
           ? "Le dé roule en t’attendant."
-          : deadLink
+          : sent || deadLink
             ? "On relance le dé."
             : "Trouve quelqu’un. Choisis un jeu. Joue."
       }
@@ -82,7 +74,13 @@ function SignInContent() {
       )}
       {errorCode && !sent && (
         <div className="mb-5">
-          <Notice kind="error">{describeAuthError({ code: errorCode, until: searchParams.get("until") })}</Notice>
+          {deadLink ? (
+            <MailHead old title="Ce lien ne marche plus">
+              {describeAuthError({ code: errorCode })}
+            </MailHead>
+          ) : (
+            <Notice kind="error">{describeAuthError({ code: errorCode, until: searchParams.get("until") })}</Notice>
+          )}
         </div>
       )}
 
@@ -157,7 +155,7 @@ function PasswordSignIn({ redirectTo }: { redirectTo: string }) {
 
   async function onSubmit(data: SignInInput) {
     clearErrors("root.server");
-    const { error } = await enter(data, redirectTo);
+    const { error } = await answered(enter(data, redirectTo));
 
     if (error) {
       if (error.code === "BANNED_USER") setDisabled(error);

@@ -13,10 +13,11 @@ import { LEGAL } from "@/lib/legal";
 
 /** Better Auth error codes → French copy. */
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  NO_ANSWER: "Le site n’a pas répondu. Vérifie ton réseau, puis réessaie.",
   INVALID_TOKEN:
-    "Ce lien de connexion est invalide ou a déjà été utilisé. Demande-en un nouveau.",
-  EXPIRED_TOKEN: "Ce lien de connexion a expiré. Demande-en un nouveau.",
-  TOKEN_EXPIRED: "Ce lien a expiré. Demande-en un nouveau.",
+    "Ce lien de connexion est invalide ou a déjà été utilisé. Il t’en faut un nouveau.",
+  EXPIRED_TOKEN: "Ce lien de connexion a expiré. Il t’en faut un nouveau.",
+  TOKEN_EXPIRED: "Ce lien a expiré. Il t’en faut un nouveau.",
   INVALID_EMAIL_OR_PASSWORD: "E-mail ou mot de passe incorrect.",
   USERNAME_TAKEN:
     "Ce pseudo est déjà pris. Essaies-en un autre, ou connecte-toi si c'est le tien.",
@@ -41,12 +42,12 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 const MESSAGE_HINTS: Array<{ match: RegExp; message: string }> = [
   {
     match: /expired/i,
-    message: "Ce lien de connexion a expiré. Demande-en un nouveau.",
+    message: "Ce lien de connexion a expiré. Il t’en faut un nouveau.",
   },
   {
     match: /invalid|token/i,
     message:
-      "Ce lien de connexion est invalide ou a déjà été utilisé. Demande-en un nouveau.",
+      "Ce lien de connexion est invalide ou a déjà été utilisé. Il t’en faut un nouveau.",
   },
   {
     match: /too many|rate limit|429/i,
@@ -75,6 +76,18 @@ export interface AuthErrorLike {
   until?: string | null;
   /** With BANNED_USER, after the right password: what the administrator wrote. */
   reason?: string | null;
+}
+
+/** The client throws when nobody answers: that becomes an error like the others. */
+export async function answered<T extends { error: AuthErrorLike | null }>(
+  request: Promise<T>,
+): Promise<T | { error: AuthErrorLike; data?: undefined }> {
+  try {
+    return await request;
+  } catch (error) {
+    console.error("[auth]", error);
+    return { error: { code: "NO_ANSWER" } };
+  }
 }
 
 /** « 6 janvier 2027 à 10:00 ». Null: for ever, or nobody knows. */

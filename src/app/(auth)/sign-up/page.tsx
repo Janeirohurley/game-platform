@@ -21,9 +21,10 @@ import {
   type AuthMethod,
 } from "@/components/auth/form-parts";
 import { InviteCodeField, useInvite } from "@/components/auth/invite-code-field";
-import MagicLinkForm from "@/components/auth/magic-link-form";
+import { MailHead } from "@/components/auth/mail-sent";
+import MagicLinkForm, { type LinkState } from "@/components/auth/magic-link-form";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
+import { answered, describeAuthError, isDeadLink } from "@/lib/auth/errors";
 import {
   callbackWithRedirect,
   sanitizeCallbackUrl,
@@ -47,35 +48,32 @@ function SignUpContent() {
   const deadLink = isDeadLink(errorCode);
 
   const [method, setMethod] = useState<AuthMethod>("magic");
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<LinkState>(null);
 
   return (
     <AuthShell
-      visual={sent ? "cyan" : deadLink ? "orange" : "ace"}
-      compact={!sent}
-      heading={
-        sent
-          ? "Vérifie ta boîte mail."
-          : deadLink
-            ? "Ce lien ne marche plus."
-            : "Crée ton compte."
-      }
-      description={
-        sent || deadLink
-          ? undefined
-          : "Rejoins la communauté, trouve des joueurs et lance des parties en temps réel."
-      }
+      visual={sent || deadLink ? "cyan" : "ace"}
+      compact
+      mail={sent !== null || deadLink}
+      heading="Crée ton compte."
+      description="Rejoins la communauté, trouve des joueurs et lance des parties en temps réel."
       phrase={
-        sent
+        sent === "sent"
           ? "Le dé roule en t’attendant."
-          : deadLink
+          : sent || deadLink
             ? "On relance le dé."
             : "Trouve des joueurs. Choisis un jeu. Joue."
       }
     >
       {errorCode && !sent && (
         <div className="mb-5">
-          <Notice kind="error">{describeAuthError({ code: errorCode })}</Notice>
+          {deadLink ? (
+            <MailHead old title="Ce lien ne marche plus">
+              {describeAuthError({ code: errorCode })}
+            </MailHead>
+          ) : (
+            <Notice kind="error">{describeAuthError({ code: errorCode })}</Notice>
+          )}
         </div>
       )}
 
@@ -149,7 +147,7 @@ function PasswordSignUp({ redirectTo }: { redirectTo: string }) {
       callbackURL: redirectTo,
       ...friend,
     };
-    const { error } = await authClient.signUp.email(account);
+    const { error } = await answered(authClient.signUp.email(account));
 
     if (error) {
       setError("root.server", {

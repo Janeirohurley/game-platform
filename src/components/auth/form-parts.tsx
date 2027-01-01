@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { EyeIcon, EyeOffIcon } from "@hugeicons/core-free-icons";
 import type { UseFormRegisterReturn } from "react-hook-form";
@@ -41,10 +41,13 @@ export function SubmitButton({
   children: ReactNode;
   disabled?: boolean;
 }) {
+  // Sent before the page is ready, the browser would write the e-mail and the
+  // password in the address. A closed button stops the Enter key too.
+  const ready = useSyncExternalStore(() => () => {}, () => true, () => false);
   return (
     <button
       type="submit"
-      disabled={disabled}
+      disabled={disabled || !ready}
       aria-busy={busy}
       className={PRIMARY}
     >

@@ -2,6 +2,7 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { APIError, createAuthMiddleware, getIP } from "better-auth/api";
 import { admin, magicLink } from "better-auth/plugins";
+import { MAGIC_LINK_SECONDS } from "@/lib/auth/mailbox";
 import * as authSchema from "@/lib/db/schema/auth";
 
 import { and, eq, isNotNull } from "drizzle-orm";
@@ -196,7 +197,7 @@ export const auth = betterAuth({
      * default in production.
      */
     magicLink({
-      expiresIn: 60 * 10, // 10 minutes
+      expiresIn: MAGIC_LINK_SECONDS,
       storeToken: "hashed",
       disableSignUp: false,
       rateLimit: { window: 60, max: 5 },

@@ -14,12 +14,14 @@ import {
   PRIMARY,
   SubmitButton,
 } from "@/components/auth/form-parts";
+import { MailHead } from "@/components/auth/mail-sent";
 import { authClient } from "@/lib/auth-client";
-import { describeAuthError, isDeadLink } from "@/lib/auth/errors";
+import { answered, describeAuthError, isDeadLink } from "@/lib/auth/errors";
 import {
   resetPasswordSchema,
   type ResetPasswordInput,
 } from "@/lib/validation/auth";
+import { cn } from "cn";
 
 const BACK = { backHref: "/sign-in", backLabel: "Retour à la connexion" };
 
@@ -63,19 +65,16 @@ function ResetPasswordContent() {
     return (
       <AuthShell
         {...BACK}
-        visual="orange"
-        heading="Ce lien ne marche plus."
+        visual="cyan"
+        mail
         phrase="On relance le dé."
       >
-        <div className="space-y-4">
-          <Notice kind="error">
-            Ce lien a expiré ou a déjà servi. Demandes-en un nouveau pour
-            changer ton mot de passe.
-          </Notice>
-          <Link href="/forgot-password" className={PRIMARY}>
-            Demander un nouveau lien
-          </Link>
-        </div>
+        <MailHead old title="Ce lien ne marche plus">
+          Il a expiré ou a déjà servi. Il t’en faut un nouveau pour changer ton mot de passe.
+        </MailHead>
+        <Link href="/forgot-password" className={cn(PRIMARY, "mt-[18px] mb-4")}>
+          Demander un nouveau lien
+        </Link>
       </AuthShell>
     );
   }
@@ -119,10 +118,9 @@ function NewPassword({
   async function onSubmit(data: ResetPasswordInput) {
     clearErrors("root.server");
 
-    const { error } = await authClient.resetPassword({
-      newPassword: data.password,
-      token,
-    });
+    const { error } = await answered(
+      authClient.resetPassword({ newPassword: data.password, token }),
+    );
 
     if (error) {
       if (isDeadLink(error.code ?? null)) {
