@@ -33,9 +33,10 @@ export const sounds = {
     src: ["/sounds/user-deconnected.mp3"],
     volume: 0.25,
   }),
+  /** Made by scripts/start-sound.py. */
   startGame: new Howl({
-    src: ["/sounds/start-game.mp3"],
-    volume: 0.45,
+    src: ["/sounds/depart.mp3"],
+    volume: 0.5,
   }),
   /** The three made by scripts/ice-sounds.py. */
   freeze: new Howl({

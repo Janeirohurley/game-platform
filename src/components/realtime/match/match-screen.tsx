@@ -23,7 +23,7 @@ import { seatsToTakeOver } from "@/lib/realtime/quick-play";
 import { isPaid, money, refusalText } from "@/lib/games/paid";
 import { termsOf } from "@/lib/games/stake";
 import type { MatchRole } from "@/lib/realtime/use-match-room";
-import { playSound } from "@/lib/sounds";
+import { playSound, sounds } from "@/lib/sounds";
 import { newId } from "@/lib/new-id";
 
 import {
@@ -447,10 +447,12 @@ export function MatchScreen({
           break;
         }
         case "countdownCancelled":
+          sounds.startGame.stop();
           setCountdownSeconds(null);
           say("Le départ est annulé : la table a changé.");
           break;
         case "startRefused":
+          sounds.startGame.stop();
           setCountdownSeconds(null);
           say("Il manque un joueur pour ce partage.");
           break;
