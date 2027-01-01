@@ -1,0 +1,35 @@
+.bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 9999;
+  height: 4px;
+  pointer-events: none;
+  background: #f6b71c;
+  box-shadow: 0 1px 4px #14102b80;
+  transform-origin: left;
+  transform: scaleX(1);
+  opacity: 0;
+  transition: opacity 0.3s 0.12s;
+}
+
+/* Fast at first, then slower and slower: it never pretends to be at the end. */
+.bar[data-busy="true"] {
+  opacity: 1;
+  transition: none;
+  animation: advance 15s cubic-bezier(0.05, 0.75, 0.1, 1) both;
+}
+
+@keyframes advance {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar[data-busy="true"] {
+    animation: none;
+  }
+}

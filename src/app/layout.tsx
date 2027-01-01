@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono, Rajdhani } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import DoubleClickTheme from "@/components/double-click-theme";
 import { AccountNotice } from "@/components/account/account-notice";
+import { ServiceWorker } from "@/components/service-worker";
+import { TopProgress } from "@/components/top-progress";
 import { Toaster } from "@/components/ui/sonner";
 import { SITE_PREVIEW, SITE_URL } from "@/lib/previews/preview";
 
@@ -52,6 +55,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body>
+        <Suspense>
+          <TopProgress />
+        </Suspense>
+        <ServiceWorker />
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

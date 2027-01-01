@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Shown by sw.js when a page is asked without a network. It stands alone: no other file. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu n’as pas de réseau | Game Arena</title>
+<style>
+@font-face { font-family: Lilita; src: url(/apercus/lilita-one.ttf); font-display: swap; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100svh; display: grid; place-items: center; padding: 24px 20px; color: #fff; font: 17px/25px system-ui, sans-serif; text-align: center; background: radial-gradient(circle at 55% 45%, #4a30a8, #33207a 50%, #1f1250) #33207a; }
+main { display: grid; justify-items: center; gap: 16px; max-width: 470px; }
+svg { width: min(300px, 78%); }
+h1 { font: 400 clamp(34px, 5vw, 48px)/1.06 Lilita, system-ui, sans-serif; text-wrap: balance; }
+p { color: #ebe5ff; text-wrap: pretty; }
+button { min-height: 58px; padding: 0 30px; border: 0; border-radius: 18px; cursor: pointer; color: #14102b; background: #f6b71c; box-shadow: 0 6px 0 #b87c00; font: 400 21px Lilita, system-ui, sans-serif; }
+a { display: flex; align-items: center; min-height: 48px; color: #fff; font-weight: 700; }
+:is(button, a):focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 18px; }
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 340 150" fill="none" aria-hidden="true" class="w-full"><path d="M166 54C190 60 186 92 200 108S232 128 224 139" stroke="var(--thread, #fff3d6)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path><g transform="translate(108 143) scale(1.06)"><image href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%22110%22%20viewBox%3D%220%200%2080%20110%22%3E%3Cg%20transform%3D%22translate(40%206)%22%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2292%22%20rx%3D%2236%22%20ry%3D%228%22%20fill%3D%22%2314102b%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20fill%3D%22%23f6b71c%22%20d%3D%22M-13%2030h26c2%2024%208%2038%2020%2050%202%208-10%2014-33%2014s-35-6-33-14c12-12%2018-26%2020-50z%22%2F%3E%3Cpath%20fill%3D%22%23c98f08%22%20d%3D%22M2%2030h11c2%2024%208%2038%2020%2050%202%208-9%2013-29%2014z%22%2F%3E%3Ccircle%20cy%3D%2218%22%20r%3D%2224%22%20fill%3D%22%23f6b71c%22%2F%3E%3Ccircle%20cx%3D%22-8%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" x="-40" y="-104" width="80" height="110"></image></g><g transform="translate(146 52) rotate(8)"><path d="M-19 -15H17V15H-19Z" fill="#cfc8e6"></path><path d="M-19 4H17V15H-19Z" fill="#a9a0cb"></path><path d="M-11 -15H9V15H-11Z" fill="#5b3fd0"></path><path d="M-11 4H9V15H-11Z" fill="#14102b" opacity=".22"></path><ellipse cx="17" rx="6" ry="15" fill="#e9e4f7"></ellipse><ellipse cx="17" rx="3.5" ry="11" fill="#b9b0d8"></ellipse><ellipse cx="-19" rx="6" ry="15" fill="#8a80b3"></ellipse></g><g transform="translate(252 50)" stroke="#fff3d6" stroke-width="6" stroke-linecap="round"><path d="M-32 -12C-14 -29 14 -29 32 -12M-19 3C-8 -7 8 -7 19 3" opacity=".55"></path><circle cy="18" r="3" fill="#fff3d6"></circle></g><path d="M225 76L279 18" stroke="#ff6a58" stroke-width="7" stroke-linecap="round"></path></svg>
+<h1>Tu n’as pas de réseau</h1>
+<p>Vérifie ton Wi-Fi ou tes données mobiles. La page s’ouvre dès que le réseau revient.</p>
+<button type="button" onclick="location.reload()">Réessayer</button>
+<a href="/">Revenir à l’accueil</a>
+</main>
+<script>addEventListener("online", () => location.reload());</script>
+</body>
+</html>

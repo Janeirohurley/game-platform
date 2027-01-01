@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -33,16 +34,32 @@ export function GameLiveLink({ slug, name }: { slug: string; name: string }) {
 }
 
 /** « Ça joue en ce moment »: two matches of the library page, nothing without any. */
-export function LivePreview({ viewer }: { viewer: PartyViewer }) {
+export function LivePreview() {
   const router = useRouter();
   const { parties, answered, offset } = useParties();
+  const [viewer, setViewer] = useState<PartyViewer | null>(null);
+  const some = parties.length > 0;
+
+  // Asked by the browser, and only for a match to show: the page itself holds nothing personal.
+  useEffect(() => {
+    if (!some) return;
+    const leave = new AbortController();
+    fetch("/api/parties/viewer", { signal: leave.signal })
+      .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error(`viewer: ${answer.status}`))))
+      .then(setViewer)
+      .catch((error: unknown) => {
+        if (!leave.signal.aborted) console.error("[parties]", error);
+      });
+    return () => leave.abort();
+  }, [some]);
+
   const { play, watch, card } = usePartyJoin({
-    signedIn: viewer.signedIn,
+    signedIn: viewer?.signedIn ?? false,
     parties,
     answered,
     onFree: () => router.push(partiesHref({ voir: "rejoindre", monnaie: "gratuit" })),
   });
-  if (parties.length === 0) return null;
+  if (!some || !viewer) return null;
   return (
     <section aria-labelledby="live" className="mx-auto w-full max-w-[1520px] px-5 pb-10 md:px-12 lg:px-[68px]">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 md:mb-3.5">

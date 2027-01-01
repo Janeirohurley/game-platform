@@ -14,10 +14,10 @@ const ICON = { "aria-hidden": true, strokeWidth: 2.2, className: "size-6" } as c
 const ITEM =
   "relative flex w-[66px] flex-col items-center justify-end gap-[3px] rounded-lg pb-[9px] text-[12.5px] leading-[1.2] font-semibold outline-white focus-visible:outline-3 focus-visible:-outline-offset-3 aria-[current=page]:font-bold aria-[current=page]:text-[#ffd54a] max-[359px]:w-[58px]";
 
-export function Item({ href, here, icon, children }: { href: string; here?: RegExp; icon: ReactNode; children: ReactNode }) {
+export function Item({ href, here, icon, prefetch, children }: { href: string; here?: RegExp; icon: ReactNode; prefetch?: boolean; children: ReactNode }) {
   const pathname = usePathname();
   return (
-    <Link href={href} aria-current={here?.test(pathname) ? "page" : undefined} className={ITEM}>
+    <Link href={href} prefetch={prefetch} aria-current={here?.test(pathname) ? "page" : undefined} className={ITEM}>
       {icon}
       {children}
     </Link>
@@ -58,7 +58,7 @@ export function BottomBar() {
 
   return (
     <Bar>
-      <Item href="/games" here={/^\/games/} icon={<Gamepad2 {...ICON} />}>
+      <Item href="/games" prefetch here={/^\/games/} icon={<Gamepad2 {...ICON} />}>
         Jeux
       </Item>
       <Item href="/parties" here={/^\/parties$/} icon={<Radio {...ICON} />}>
