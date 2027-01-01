@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { Tabs } from "@base-ui/react/tabs";
-import { RotateCw } from "lucide-react";
+import { Lock, RotateCw } from "lucide-react";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { Coin, CoinTable } from "@/components/coins";
@@ -219,6 +219,12 @@ export default function WalletPageClient({
                 )}
               >
                 {label}
+                {((id === "buy" && isClosed("deposit", wayOf("deposit"))) || (id === "withdraw" && isClosed("withdrawal", wayOf("withdrawal")))) && (
+                  <>
+                    <Lock aria-hidden="true" strokeWidth={2.8} className="ml-1 inline size-3.5 align-[-1.5px] max-[350px]:hidden lg:ml-1.5 lg:size-4" />
+                    <span className="sr-only"> (fermé)</span>
+                  </>
+                )}
               </Tabs.Tab>
             ))}
           </Tabs.List>

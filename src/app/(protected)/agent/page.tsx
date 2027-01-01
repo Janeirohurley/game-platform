@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Lock } from "lucide-react";
 import Link from "next/link";
 
 import { AgentCard, AgentFrame } from "@/components/agents/agent-frame";
@@ -120,15 +121,18 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
           <div className="grid grid-cols-2 gap-3">
             {(
               [
-                ["/agent/depot", "Dépôt", closed.includes("deposit:agent") ? "Fermé pour le moment" : "Un joueur te donne de l’argent"],
-                ["/agent/retrait", "Retrait", closed.includes("withdrawal:agent") ? "Fermé pour le moment" : "Un joueur veut son argent"],
+                ["/agent/depot", "Dépôt", closed.includes("deposit:agent") ? null : "Un joueur te donne de l’argent"],
+                ["/agent/retrait", "Retrait", closed.includes("withdrawal:agent") ? null : "Un joueur veut son argent"],
                 ["/agent/points", "Plus de points", "Demander un approvisionnement"],
                 ["/agent/cash", "Du cash", "Rendre des points au bureau"],
               ] as const
             ).map(([href, title, text], index) => (
-              <Link key={href} href={href} className={cn(BIG, index < 2 ? "bg-linear-to-b from-[#ffd54a] to-[#f6b71c] shadow-[0_5px_0_#b87c00]" : "bg-[#ece7f7] shadow-[0_5px_0_#c4bbe0]")}>
-                <span className={cn(LILITA, "block text-[22px] leading-7 lg:text-[26px]")}>{title}</span>
-                <span className="block text-[14px] leading-[18px] lg:text-[16px] lg:leading-5">{text}</span>
+              <Link key={href} href={href} className={cn(BIG, index < 2 && text ? "bg-linear-to-b from-[#ffd54a] to-[#f6b71c] shadow-[0_5px_0_#b87c00]" : "bg-[#ece7f7] shadow-[0_5px_0_#c4bbe0]")}>
+                <span className={cn(LILITA, "block text-[22px] leading-7 lg:text-[26px]")}>
+                  {title}
+                  {!text && <Lock aria-hidden="true" strokeWidth={2.6} className="ml-2 inline size-5 align-[-2px] text-[#c9281a]" />}
+                </span>
+                <span className="block text-[14px] leading-[18px] lg:text-[16px] lg:leading-5">{text ?? "Fermé"}</span>
               </Link>
             ))}
           </div>

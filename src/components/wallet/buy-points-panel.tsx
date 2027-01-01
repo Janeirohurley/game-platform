@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { TwoPiles } from "@/components/coins";
+import { ClosedShop } from "./closed-shop";
 import { newId } from "@/lib/new-id";
 import { walletApi, type DepositDto, type WalletSettingsDto } from "@/lib/wallet/api-client";
 import { formatMoney, parseMajorToMinor } from "@/lib/wallet/money";
@@ -85,11 +86,11 @@ export function BuyPointsPanel({
         </p>
         {open ? (
           <BuyForm settings={settings} instructions={instructions} onSent={onChanged} />
+        ) : closed || !instructions ? (
+          <ClosedShop title="Achats fermés">{closed ? "Reviens un peu plus tard." : "Ils ne sont pas encore ouverts."}</ClosedShop>
         ) : (
           <p className="mt-3 rounded-[16px] border-2 border-[#d5cee9] bg-white px-4 py-3.5 text-[15px] leading-6 whitespace-pre-line wrap-anywhere lg:mt-5 lg:rounded-[20px] lg:px-[22px] lg:py-5 lg:text-[18px] lg:leading-[30px]">
-            {closed
-              ? "Les achats sont fermés pour le moment. Reviens un peu plus tard."
-              : instructions || "Les achats ne sont pas encore ouverts. Reviens un peu plus tard."}
+            {instructions}
           </p>
         )}
         <p className="mt-5 flex items-center gap-2 text-[15px] font-medium text-[#0b6b3a] lg:mt-6 lg:gap-3 lg:text-[17px]">
@@ -109,7 +110,7 @@ export function BuyPointsPanel({
             </ul>
           </section>
         )}
-        <div className="relative">
+        <div className={cn("relative", closed && "opacity-45")}>
           <Steps />
           <TwoPiles className="absolute top-[130px] -right-[15px] hidden w-[165px] xl:block" />
         </div>

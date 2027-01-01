@@ -14,6 +14,7 @@ import { payoutText, pointPrices } from "@/lib/wallet/prices";
 import { readMoney, type MoneyView } from "@/lib/wallet/rates";
 import { newId } from "@/lib/new-id";
 import { cn } from "cn";
+import { ClosedShop } from "./closed-shop";
 import {
   CanWithdraw,
   CARD,
@@ -131,9 +132,7 @@ export function WithdrawPointsPanel({
         <section className={cn(CARD, "pt-[18px] pb-9 lg:pt-8 lg:pb-7")}>
           <h2 className={CARD_TITLE}>Retirer des points</h2>
           {ways}
-          <p className="mt-3 rounded-[14px] bg-[#fff0bf] px-4 py-3 text-[15px] leading-5 font-semibold text-[#6b4700] lg:mt-5 lg:text-[17px] lg:leading-6">
-            Les retraits sont fermés pour le moment. Tes points restent à toi.
-          </p>
+          <ClosedShop title="Retraits fermés">Tes points restent à toi.</ClosedShop>
         </section>
       ) : (
       <form

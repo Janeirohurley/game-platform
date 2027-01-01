@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Lock } from "lucide-react";
 
 import { SecretCodeCard } from "@/components/account/secret-code";
 import { ThreePiles } from "@/components/coins";
 import { Face } from "@/components/profile/profile-shared";
+import { ClosedShop } from "@/components/wallet/closed-shop";
 import { CanWithdraw, CARD, CARD_TITLE, count, LINES, points } from "@/components/wallet/wallet-shared";
 import { acceptRulesAction, cancelOperationAction, createTicketAction, findAgentAction, showNumberAction, withdrawAtAgentAction } from "@/lib/agents/actions";
 import type { OpenAgent } from "@/lib/agents/agents";
@@ -48,8 +50,11 @@ export function Ways({ value, onChange, system, closed }: { value: Way; onChange
           onClick={() => onChange(way)}
           className="cursor-pointer rounded-[16px] border-[2.5px] border-[#d5cee9] bg-white px-3.5 py-2.5 text-left align-top outline-offset-3 outline-[#5b3fd0] focus-visible:outline-3 aria-pressed:border-[#5b3fd0] aria-pressed:bg-[#f1edfb] disabled:cursor-not-allowed disabled:border-dashed disabled:bg-[#f4f1fa]"
         >
-          <strong className="block text-[16px] leading-5 lg:text-[18px]">{title}</strong>
-          <span className={cn(GREY, "mt-1 block text-[13px] leading-[18px] lg:text-[15px]")}>{closed.includes(way) ? "Fermé pour le moment" : text}</span>
+          <strong className="flex items-center justify-between gap-2 text-[16px] leading-5 lg:text-[18px]">
+            {title}
+            {closed.includes(way) && <Lock aria-hidden="true" strokeWidth={2.6} className="size-5 shrink-0 text-[#c9281a]" />}
+          </strong>
+          <span className={cn(GREY, "mt-1 block text-[13px] leading-[18px] lg:text-[15px]")}>{closed.includes(way) ? "Fermé" : text}</span>
         </button>
       ))}
     </div>
@@ -145,7 +150,7 @@ export function AgentBuy({ agents, ways, closed, rulesRead, onRulesRead }: Panel
         <h2 className={CARD_TITLE}>Acheter des points</h2>
         {ways}
         {closed ? (
-          <Warning>Les dépôts sont fermés pour le moment. Reviens un peu plus tard.</Warning>
+          <ClosedShop title="Dépôts fermés">Reviens un peu plus tard.</ClosedShop>
         ) : rulesRead ? (
           <>
             <p className={cn(LABEL, "mt-5")}>Donne ce nom à l’agent</p>
@@ -382,7 +387,7 @@ export function AgentWithdraw({
         <h2 className={CARD_TITLE}>Retirer des points</h2>
         {ways}
         {closed ? (
-          <Warning>Les retraits sont fermés pour le moment. Tes points restent à toi.</Warning>
+          <ClosedShop title="Retraits fermés">Tes points restent à toi.</ClosedShop>
         ) : rulesRead ? (
           <form
             onSubmit={(event) => {

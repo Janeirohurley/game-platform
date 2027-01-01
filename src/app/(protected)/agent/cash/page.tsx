@@ -4,6 +4,7 @@ import { AgentCard, AgentFrame } from "@/components/agents/agent-frame";
 import { CancelCash, CashForm } from "@/components/agents/agent-forms";
 import { Dark, LABEL, Line, money, Warning } from "@/components/agents/agent-shared";
 import { AutoRefresh } from "@/components/leaderboard/auto-refresh";
+import { ClosedShop } from "@/components/wallet/closed-shop";
 import { points } from "@/components/wallet/wallet-shared";
 import { getAgentNumbers, getCashRequest } from "@/lib/agents/operations";
 import { requireAgent } from "@/lib/agents/page";
@@ -39,7 +40,7 @@ export default async function AgentCashPage() {
         ) : open ? (
           <CashForm buyMinorPerPoint={open.prices.buyMinorPerPoint} currency={open.prices.currency} balance={balance} office={open.settings.office} />
         ) : (
-          <Warning>Les agents sont fermés pour le moment. Tes points restent à toi.</Warning>
+          <ClosedShop title="Agents fermés">Tes points restent à toi.</ClosedShop>
         )}
       </AgentCard>
     </AgentFrame>
