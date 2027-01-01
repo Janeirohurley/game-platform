@@ -1,0 +1,31 @@
+/* The lines share the height: 40 px when there is room, 28 px at least. */
+.nav {
+  --up: 0px;
+  --down: 0px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px;
+  scroll-padding: 34px 0;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff4d transparent;
+  mask-image: linear-gradient(#0000, #000 var(--up), #000 calc(100% - var(--down)), #0000);
+}
+.nav section, .nav ul { display: contents; }
+.nav .line { display: flex; flex: 0 1 40px; min-height: 28px; margin: 1px 0; list-style: none; }
+.nav .title { flex: none; padding: 11px 14px 4px; font-size: 13px; line-height: 17px; font-weight: 600; color: #b9b0dc; }
+.brand { padding: clamp(12px, 2.3vh, 27px) 22px clamp(6px, 1.4vh, 23px); }
+.me { margin: 4px 12px 0; padding: 8px 6px 9px; }
+
+/* In the window of the phone: lines for a finger. */
+.window .nav .line { flex: none; min-height: 42px; }
+
+@media (max-height: 800px) {
+  /* A thin line instead of each title; the sections keep their names. */
+  .side .nav .title { height: 1.5px; margin: 2px 14px; padding: 0; overflow: hidden; color: transparent; background: #ffffff26; }
+  .side .nav .line { margin: 0; }
+  .side .me { margin-top: 2px; padding-block: 4px; }
+}

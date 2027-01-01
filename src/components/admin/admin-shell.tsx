@@ -8,6 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { signOut } from "@/lib/auth-client";
 import { cn } from "cn";
+import m from "./admin-menu.module.css";
 import { AdminIcon, type AdminIconName } from "./icons";
 import { ModalFrame } from "./modal";
 import { Face, LILITA } from "./ui";
@@ -82,11 +83,11 @@ const isOpen = (href: string | null, path: string) =>
 
 function Brand({ children }: { children?: ReactNode }) {
   return (
-    <div className="flex shrink-0 items-start gap-[11px] px-[22px] pt-[27px] pb-3 lg:pb-[23px]">
+    <div className={cn("flex shrink-0 items-start gap-[11px]", m.brand)}>
       <Image src="/home/dice.svg" alt="" width={32} height={34} className="w-8" />
       <p className="min-w-0 flex-1">
         <span className={cn(LILITA, "block text-[22px] leading-6")}>Game Arena</span>
-        <span className="block text-[13px] leading-[17px] text-[#d6cff0]">Administration</span>
+        <span className="block text-[13px] leading-[17px] text-[#d6cff0]">Administration v{process.env.NEXT_PUBLIC_VERSION}</span>
       </p>
       {children}
     </div>
@@ -113,12 +114,7 @@ function MenuLink({ item, waiting, onNavigate }: { item: Item; waiting: Waiting;
             ? waiting.reports
             : 0;
   const open = isOpen(item.href, usePathname());
-  const link = useRef<HTMLAnchorElement>(null);
-  // The menu is longer than a low screen: the open page stays in sight.
-  useEffect(() => {
-    if (open) link.current?.scrollIntoView({ block: "nearest" });
-  }, [open]);
-  const line = "flex h-10 items-center gap-3 rounded-[11px] px-3.5 text-base font-medium";
+  const line = "flex flex-1 items-center gap-3 rounded-[11px] px-3.5 text-base leading-5 font-medium";
   const inside = (
     <>
       <AdminIcon name={item.icon} />
@@ -128,7 +124,7 @@ function MenuLink({ item, waiting, onNavigate }: { item: Item; waiting: Waiting;
 
   if (!item.href) {
     return (
-      <span aria-disabled="true" className={cn(line, "text-[#a99fd0]")}>
+      <span aria-disabled="true" className={cn(line, "text-[#b9b0dc]")}>
         {inside}
         <span className="text-[13px]">bientôt</span>
       </span>
@@ -136,7 +132,6 @@ function MenuLink({ item, waiting, onNavigate }: { item: Item; waiting: Waiting;
   }
   return (
     <Link
-      ref={link}
       href={item.href}
       onClick={onNavigate}
       aria-current={open ? "page" : undefined}
@@ -170,7 +165,34 @@ function Menu({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
+  const path = usePathname();
   const [leaving, setLeaving] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+
+  // On a low screen the menu scrolls: it fades only where links remain, and
+  // the open page comes to the middle.
+  useEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    const fade = () => {
+      const below = element.scrollHeight - element.clientHeight - element.scrollTop;
+      element.style.setProperty("--up", element.scrollTop > 2 ? "26px" : "0px");
+      element.style.setProperty("--down", below > 2 ? "26px" : "0px");
+    };
+    const open = element.querySelector("[aria-current=page]");
+    if (open) {
+      const line = open.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      element.scrollTop += line.top + line.height / 2 - box.top - box.height / 2;
+    }
+    const watcher = new ResizeObserver(fade);
+    watcher.observe(element);
+    element.addEventListener("scroll", fade, { passive: true });
+    return () => {
+      watcher.disconnect();
+      element.removeEventListener("scroll", fade);
+    };
+  }, [path]);
 
   async function leave() {
     setLeaving(true);
@@ -185,16 +207,18 @@ function Menu({
 
   return (
     <>
-      <nav aria-label="Administration" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-2">
-        <MenuLink item={HOME} waiting={waiting} onNavigate={onNavigate} />
+      <nav ref={nav} aria-label="Administration" className={m.nav}>
+        <div className={m.line}>
+          <MenuLink item={HOME} waiting={waiting} onNavigate={onNavigate} />
+        </div>
         {GROUPS.map((group) => (
           <section key={group.label} aria-label={group.label}>
-            <p aria-hidden className="px-3.5 pt-[17px] pb-1.5 text-[13px] leading-[17px] font-semibold text-[#a99fd0]">
+            <p aria-hidden className={m.title}>
               {group.label}
             </p>
-            <ul className="grid gap-0.5">
+            <ul role="list">
               {group.items.map((item) => (
-                <li key={item.title}>
+                <li key={item.title} className={m.line}>
                   <MenuLink item={item} waiting={waiting} onNavigate={onNavigate} />
                 </li>
               ))}
@@ -202,7 +226,7 @@ function Menu({
           </section>
         ))}
       </nav>
-      <div className="mx-3 flex shrink-0 items-center gap-2.5 border-t-[1.5px] border-white/15 px-1.5 pt-[11px] pb-3">
+      <div className={cn("flex shrink-0 items-center gap-2.5 border-t-[1.5px] border-white/15", m.me)}>
         <Face src={image} className="size-9" />
         <p className="min-w-0 flex-1">
           <span className="block truncate text-[15px] leading-[18px] font-bold">{name}</span>
@@ -257,7 +281,7 @@ export function AdminShell({
 
   return (
     <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] text-[#14102b] lg:flex")}>
-      <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", VIOLET)}>
+      <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", m.side, VIOLET)}>
         <Brand />
         <Menu name={name} image={image} waiting={waiting} />
       </aside>
@@ -313,7 +337,7 @@ export function AdminShell({
         <ModalFrame
           label="Menu"
           onClose={close}
-          className={cn("m-0 flex h-dvh max-h-none w-[318px] max-w-[calc(100%-3rem)] flex-col", VIOLET)}
+          className={cn("m-0 flex h-dvh max-h-none w-[318px] max-w-[calc(100%-3rem)] flex-col", m.window, VIOLET)}
         >
           <Brand>
             <button

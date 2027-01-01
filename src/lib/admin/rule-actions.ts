@@ -14,7 +14,7 @@ import { askPaidCheck, setTableOff } from "./realtime-rooms";
 import { requireAdminSession } from "./session";
 
 /** Opens or closes one thing, at once and for everyone (see lib/site-rules.ts). */
-export async function setRuleAction(rule: unknown, open: unknown): Promise<AdminActionResult> {
+export async function setRuleAction(rule: unknown, open: unknown): Promise<AdminActionResult & { note?: string }> {
   const session = await requireAdminSession();
   const audit = { action: "site.rule", actor: { id: session.user.id, email: session.user.email } };
   const details = { rule: String(rule).slice(0, 60), open: open === true };
@@ -29,9 +29,11 @@ export async function setRuleAction(rule: unknown, open: unknown): Promise<Admin
     const told = /^(deposit|withdrawal|mail):/.test(details.rule) || (await askPaidCheck());
     revalidatePath("/", "layout");
     const what = ruleText(details.rule);
+    const note = told ? undefined : "Le serveur de jeu ne répond pas : les tables suivront dès son retour.";
     return {
       ok: true,
-      message: `${what.charAt(0).toUpperCase()}${what.slice(1)} : ${details.rule.startsWith("mail:") ? (details.open ? "allumé" : "éteint") : details.open ? "ouvert" : "fermé"}.${told ? "" : " Le serveur de jeu ne répond pas : les tables suivront dès son retour."}`,
+      message: `${what.charAt(0).toUpperCase()}${what.slice(1)} : ${details.rule.startsWith("mail:") ? (details.open ? "allumé" : "éteint") : details.open ? "ouvert" : "fermé"}.${note ? ` ${note}` : ""}`,
+      note,
     };
   } catch (error) {
     const message = adminMessage(error);

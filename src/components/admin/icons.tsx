@@ -120,6 +120,12 @@ const ICONS = {
     </>
   ),
   erase: <path d="M-8 -5H8M-3 -5V-8H3V-5M-6 -5L-5 9H5L6 -5M-1.500 -1V5M1.500 -1V5" />,
+  alert: (
+    <>
+      <circle r="9" />
+      <path d="M0 -4.500V1M0 4.500V4.500" />
+    </>
+  ),
   info: (
     <>
       <circle r="8.500" />
@@ -136,6 +142,19 @@ const ICONS = {
     <>
       <rect x="-5.500" y="-9.500" width="11" height="19" rx="2.500" />
       <path d="M-1 6H1" />
+    </>
+  ),
+  chat: <path d="M-9 -7H9V5H-2L-7 9V5H-9ZM-4 -1V-1M0 -1V-1M4 -1V-1" />,
+  voice: (
+    <>
+      <rect x="-3.500" y="-10" width="7" height="12" rx="3.500" />
+      <path d="M-7 -1a7 7 0 0 0 14 0M0 6V10" />
+    </>
+  ),
+  video: (
+    <>
+      <rect x="-10" y="-6" width="13" height="12" rx="3" />
+      <path d="M3 -1.500L10 -5V5L3 1.500Z" />
     </>
   ),
 } satisfies Record<string, ReactNode>;
