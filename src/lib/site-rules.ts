@@ -4,7 +4,7 @@ import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db";
 import { walletSettings } from "@/lib/db/schema/points";
-import { GAME_IDS } from "@/lib/games/registry";
+import { GAME_IDS, variantOf, variantRule } from "@/lib/games/registry";
 import { WalletError } from "@/lib/wallet/errors";
 import { WALLET_SETTINGS_ID } from "@/lib/wallet/points-types";
 import { getWalletSettings } from "@/lib/wallet/settings";
@@ -13,7 +13,7 @@ import { TALK } from "@/lib/realtime/talk";
 
 /**
  * What the administrators closed. One list holds everything: `game:ludo`,
- * `deposit:agent`, `chat` for the whole site, `chat:ludo` for one game and
+ * `variant:ludo:classic` for one way of playing it, `deposit:agent`, `chat` for the whole site, `chat:ludo` for one game and
  * `mail:ban` for a mail which does not leave (see lib/mails/kinds.ts).
  * What is not in it is open. The game server gets the list with each check
  * (see api/internal/paid-matches) and applies the games and the talk.
@@ -21,6 +21,7 @@ import { TALK } from "@/lib/realtime/talk";
 export const RULES: readonly string[] = [
   ...["deposit", "withdrawal"].flatMap((what) => [`${what}:system`, `${what}:agent`]),
   ...GAME_IDS.map((id) => `game:${id}`),
+  ...GAME_IDS.flatMap((id) => (variantOf(id)?.values ?? []).map(({ value }) => variantRule(id, value))),
   ...TALK.flatMap((what) => [what, ...GAME_IDS.map((id) => `${what}:${id}`)]),
   ...Object.keys(MAILS).map(mailRule),
 ];
@@ -31,6 +32,16 @@ export async function readClosedRules(): Promise<string[]> {
     .from(walletSettings)
     .where(eq(walletSettings.id, WALLET_SETTINGS_ID));
   return row?.closed ?? [];
+}
+
+/**
+ * The whole site closed until a date, kept with the closed rules as
+ * `pause:2027-01-02T16:00:00.000Z`. Once the date is past, the site is open.
+ */
+export const PAUSE = "pause:";
+export function pauseIn(closed: readonly string[], now = Date.now()): Date | null {
+  const until = new Date(closed.find((rule) => rule.startsWith(PAUSE))?.slice(PAUSE.length) ?? "");
+  return until.getTime() > now ? until : null;
 }
 
 /** For the pages: read once per visit, never while the site is built. */
@@ -60,7 +71,8 @@ export async function setRule(rule: string, open: boolean): Promise<boolean> {
 
 /** For the players' orders: those already sent go to their end. */
 export async function refuseClosed(rule: "deposit:system" | "withdrawal:system") {
-  if ((await readClosedRules()).includes(rule)) {
+  const closed = await readClosedRules();
+  if (closed.includes(rule) || pauseIn(closed)) {
     throw new WalletError("invalid_state", "Closed for now.", { closed: true });
   }
 }

@@ -65,7 +65,7 @@ export async function POST(request: Request) {
           ...(await checkPaidMatches(data.rooms)),
           // The public list hides every price while they are closed.
           open: (await getPaidRules()) !== null,
-          closed: (await readClosedRules()).filter((rule) => !rule.startsWith("mail:")),
+          closed: (await readClosedRules()).filter((rule) => !/^(mail|pause):/.test(rule)),
         });
     }
   } catch (error) {

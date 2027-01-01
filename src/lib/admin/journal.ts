@@ -1,7 +1,7 @@
 import type { AdminIconName } from "@/components/admin/icons";
 import { reward } from "@/components/referral/referral-shared";
 import { points, wide } from "@/components/wallet/wallet-shared";
-import { gameName, getGameById } from "@/lib/games/registry";
+import { gameName, getGameById, variantOf } from "@/lib/games/registry";
 import { MAILS } from "@/lib/mails/kinds";
 import { formatDate } from "./format";
 import { TALK } from "@/lib/realtime/talk";
@@ -58,9 +58,10 @@ const talkText = (name: string) => (name === "voice" ? "l’audio" : name === "v
 
 /** « le chat dans Ludo », for a rule of lib/site-rules.ts. */
 export function ruleText(rule: string): string {
-  const [what, id] = rule.split(":");
+  const [what, id, variant] = rule.split(":");
   if (WAYS[rule]) return WAYS[rule];
   if (what === "mail") return `le mail « ${MAILS[id]?.when ?? id} »`;
+  if (what === "variant") return `le type « ${variantOf(id)?.values.find(({ value }) => value === variant)?.label ?? variant} »`;
   if (what === "game") return `le jeu ${game(id)}`;
   return `${talkText(what)} ${id ? `dans ${game(id)}` : "dans tous les jeux"}`;
 }
@@ -82,6 +83,13 @@ export const ACTIONS: Record<string, Action> = {
     color: YELLOW,
     done: (_, { rule, open }) => `${ruled(rule, open, "a ouvert", "a fermé", "a allumé", "a éteint")} ${ruleText(String(rule))}`,
     wanted: (_, { rule, open }) => `${ruled(rule, open, "a voulu ouvrir", "a voulu fermer", "a voulu allumer", "a voulu éteindre")} ${ruleText(String(rule))}`,
+  },
+  "site.pause": {
+    label: "Site en pause",
+    icon: "clock",
+    color: RED,
+    done: (_, { until }) => (text(until) ? `a mis le site en pause jusqu’au ${formatDate(new Date(String(until)))}` : "a rouvert le site"),
+    wanted: (_, { until }) => (text(until) ? "a voulu mettre le site en pause" : "a voulu rouvrir le site"),
   },
   "table.talk": {
     label: "Chat et vidéo d’une table",

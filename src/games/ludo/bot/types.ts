@@ -4,7 +4,7 @@
 // calcul pur (positions -> coup choisi) pour rester testable et
 // déterministe avec un générateur aléatoire injecté.
 
-import type { LudoColor } from "../data/track";
+import type { LudoColor, LudoVariant } from "../data/track";
 import type { ResolvedMove, RulePiece, SeatedPlayer } from "../utils/rules";
 
 /** Les trois niveaux demandés. */
@@ -27,6 +27,7 @@ export const BOT_DIFFICULTIES: readonly BotDifficulty[] = [
 /** Ce que l'IA voit de sa propre situation. */
 export interface BotContext {
   playerCount: number;
+  variant?: LudoVariant;
   /** Couleur du siège piloté par l'IA. */
   color: LudoColor;
   /** Valeur du dé déjà lancé. */

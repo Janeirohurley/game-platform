@@ -1,5 +1,6 @@
 "use client";
 
+import { useContext } from "react";
 import {
   Eye,
   Headphones,
@@ -15,6 +16,8 @@ import {
 
 import {
   ActionButton,
+  FoldedBar,
+  PanelButton,
   type FrameAction,
 } from "@/components/game-frame/game-frame";
 import type { Talk } from "@/lib/realtime/talk";
@@ -25,6 +28,12 @@ const MIC_PROBLEMS: Partial<Record<RoomVoiceController["status"], string>> = {
     "Ton micro est bloqué. Touche le micro pour réessayer, ou autorise le site dans les réglages du navigateur.",
   unavailable: "Aucun micro trouvé sur cet appareil.",
   error: "Le micro n’a pas démarré. Réessaie ou recharge la page.",
+};
+
+/** What a button of the folded menu does, then the menu goes away. */
+const shut = (act?: () => void) => () => {
+  document.querySelector<HTMLElement>(":popover-open")?.hidePopover();
+  act?.();
 };
 
 /** The bottom bar of an online table: micro, camera, sound, players, chat. */
@@ -48,6 +57,7 @@ export function CallBar({
   onToggleChat: () => void;
   unread: number;
 }) {
+  const folded = useContext(FoldedBar);
   const { status, canSpeak, muted, adminMuted, incomingMuted } = voice;
   const engaged = status !== "off";
   const talk = !off.includes("voice");
@@ -115,6 +125,47 @@ export function CallBar({
       onClick: onToggleChat,
     },
   ];
+
+  const shown = actions.filter((action) => action !== false);
+  // The first one starts or cuts the voice; without voice here, there is none.
+  const first = folded && talk ? shown.slice(0, 1) : [];
+  const rest = shown.slice(first.length);
+  const watching = spectators > 1 ? `${spectators} personnes regardent` : "1 personne regarde";
+
+  if (folded) {
+    return (
+      <div role="group" aria-label="Micro et chat" className="contents">
+        {first.map((action) => (
+          <ActionButton key="voice" action={action} />
+        ))}
+        <ActionButton
+          key="menu"
+          action={{
+            label: unread > 0 ? `Chat et joueurs, ${unread} non lus` : "Chat et joueurs",
+            icon: MessageCircle,
+            alert: problem !== null,
+            badge: problem !== null ? "!" : unread > 0 ? (unread > 9 ? "9+" : unread) : undefined,
+            panel: (
+              <div className="grid gap-2">
+                {problem && <p>{problem}</p>}
+                {rest.toReversed().map((action) =>
+                  action.panel ? null : (
+                    <PanelButton key={action.label} wide pressed={action.pressed} onClick={shut(action.onClick)}>
+                      {action.label}
+                    </PanelButton>
+                  ),
+                )}
+                {spectators > 0 && <p className="text-center text-sm font-semibold">{watching}</p>}
+              </div>
+            ),
+          }}
+        />
+        <p role="alert" className="sr-only">
+          {problem}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div

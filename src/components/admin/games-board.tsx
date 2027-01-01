@@ -10,6 +10,7 @@ import { TALK, TALK_NAMES, type Talk } from "@/lib/realtime/talk";
 import { cn } from "cn";
 import s from "./games-board.module.css";
 import { AdminIcon } from "./icons";
+import { RuleSwitch } from "./rule-switches";
 import { BUTTON_MAUVE, GameIcon, PageHeader, Pill } from "./ui";
 
 export interface BoardGame {
@@ -19,6 +20,8 @@ export interface BoardGame {
   /** « 2 à 8 joueurs ». */
   seats: string;
   state: "online" | "offline" | "soon";
+  /** The ways of playing it, when it has several. */
+  variants: { rule: string; name: string }[];
   /** In the order of `FIGURES`. */
   figures: string[];
 }
@@ -172,6 +175,16 @@ export function GamesBoard({ games, closed }: { games: BoardGame[]; closed: stri
           <AdminIcon name="site" />
           <b>Voir la page</b>
         </Link>
+        {game.variants.length > 0 && (
+          <ul className={s.types} aria-label={`Types de ${game.name}`}>
+            {game.variants.map(({ rule, name }) => (
+              <li key={rule}>
+                {name}
+                <RuleSwitch rule={rule} label={name} open={isOpen(rule)} />
+              </li>
+            ))}
+          </ul>
+        )}
         {errors.map((way) => {
           const rule = ruleOf(way, game.id);
           const { open, reason } = failed[rule];
@@ -246,6 +259,7 @@ export function GamesBoard({ games, closed }: { games: BoardGame[]; closed: stri
 
       <div className={s.note}>
         <p>Un jeu caché disparaît du site. Une partie déjà commencée va jusqu’au bout, et les résultats restent.</p>
+        <p>Un type fermé ne peut plus être choisi. Il reste toujours au moins un type ouvert.</p>
         <p>Une partie compte une seule fois, même quand six joueurs y participent.</p>
       </div>
 

@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { FrameAction } from "@/components/game-frame/game-frame";
+import type { PlayerJail } from "@/components/game-frame/player-label";
 import { isPageKey } from "@/components/game-frame/keys";
 import type { EndMood } from "@/components/game-frame/mood";
 import { END_IMAGE, RulesCard, RulesIcon } from "@/components/game-frame/wooden-frame";
 
+import { tableTitle } from "@/lib/games/registry";
+
 import { RULES, StandingsCard, StandingsIcon, StandingsList } from "./components/cards";
-import { TurnPanel } from "./components/turn-panel";
+import { Dice, TurnPanel } from "./components/turn-panel";
 import { PawnImage, WoodenBoard } from "./components/wooden-board";
 import { themeFor } from "./data/boardTheme";
-import { LUDO_PALETTE } from "./data/track";
+import { LUDO_PALETTE, type LudoColor, type LudoVariant } from "./data/track";
 import { pawnImage, turnMessage, type Who } from "./labels";
 import { choicesOf } from "./moves";
+import { JAILED } from "./pieces";
 import { standingsOf } from "./standings";
+import { progressForPositions } from "./utils/progress";
 import type { Player } from "./types/game";
 import { PAWN_LIGHTS } from "./use-ludo-effects";
 import type { LudoShow } from "./use-ludo-show";
@@ -29,6 +34,7 @@ export function useLudoView({
   current,
   dice,
   playerCount,
+  variant = "classic",
   phase,
   show,
   who,
@@ -52,6 +58,7 @@ export function useLudoView({
   current: Player | undefined;
   dice: number | null;
   playerCount: number;
+  variant?: LudoVariant;
   phase: "setup" | "playing" | "finished";
   show: LudoShow;
   who: (player: Player) => Who;
@@ -86,7 +93,7 @@ export function useLudoView({
 
   const choices =
     phase === "playing" && canAct && !busy && dice !== null && current
-      ? choicesOf(players, current, dice, playerCount).filter(
+      ? choicesOf(players, current, dice, playerCount, variant).filter(
           ({ move }) => current.pieces[move.pieceIndex].canMove,
         )
       : [];
@@ -101,7 +108,7 @@ export function useLudoView({
   }));
   // Over: the window of the end keeps its first list, taken while the last pawn walks.
   const standings = standingsOf(phase === "finished" ? players : seen, playerCount, places);
-  const { finishedPosition, shape } = getTrack(playerCount);
+  const { finishedPosition, shape, rules } = getTrack(playerCount, variant);
   const colors = themeFor(shape).players;
 
   const number = roll ? roll.value : walk ? show.face : dice;
@@ -122,11 +129,14 @@ export function useLudoView({
           moving: walk !== null,
           // Its first cell, before the step and after it.
           leaving: walk !== null && (walk.path[0] ?? show.seen[walk.piece]) === 0,
+          freed: walk?.from === JAILED,
           news:
             last && last.player === speaker.id
               ? {
                   finished: last.finished,
                   six: last.six,
+                  freed: last.from === JAILED,
+                  jail: rules.jail,
                   victims: players
                     .filter(({ pieces }) => pieces.some(({ id }) => last.taken.includes(id)))
                     .map((player) => ({
@@ -137,6 +147,49 @@ export function useLudoView({
                 }
               : null,
         });
+
+  // In the order they came: the last one taken is the last in its cell. The state forgets
+  // at once who kept a pawn, but it is still seen there until it leaves.
+  const [arrivals, setArrivals] = useState<{ id: string; by: LudoColor }[]>([]);
+  const jailed = players.flatMap((owner) =>
+    owner.pieces.flatMap(({ id, jailedBy }) => {
+      const by = jailedBy ?? arrivals.find((old) => old.id === id)?.by;
+      return by && show.seen[id] === JAILED ? [{ id, owner, by }] : [];
+    }),
+  );
+  const order = (id: string) => arrivals.findIndex((old) => old.id === id);
+  if (
+    jailed.length !== arrivals.length ||
+    jailed.some(({ id, by }) => arrivals[order(id)]?.by !== by)
+  ) {
+    const rank = (id: string) => (order(id) < 0 ? arrivals.length : order(id));
+    setArrivals(jailed.map(({ id, by }) => ({ id, by })).sort((x, y) => rank(x.id) - rank(y.id)));
+  }
+
+  const jailOf = (player: Player): PlayerJail => {
+    const pawns = jailed
+      .filter(({ by }) => by === player.color)
+      .sort((a, b) => order(a.id) - order(b.id));
+    // One head of each colour first: nobody is hidden behind a crowd.
+    const first = pawns.filter(({ owner }, index) => pawns.findIndex((pawn) => pawn.owner === owner) === index);
+    const choice = choices.find(({ jailer }) => jailer?.id === player.id);
+    return {
+      prisoners: [...first, ...pawns.filter((pawn) => !first.includes(pawn))].map(({ id, owner }) => ({
+        id,
+        seat: LUDO_PALETTE.indexOf(owner.color),
+        name: owner.name,
+        mine: isMe(owner),
+      })),
+      kept: players.flatMap((jailer) => {
+        const count = jailed.filter(({ owner, by }) => owner === player && by === jailer.color).length;
+        return count > 0 ? [{ name: isMe(jailer) ? "toi" : jailer.name, count }] : [];
+      }),
+      choice: choice && { number: choice.number, play: () => onMove(choice.move.pieceIndex) },
+    };
+  };
+
+  // The same seat as in the frame, which reads it on the cards.
+  const own = players.find(isMe);
 
   const seat = (player: Player) => {
     const row = standings.find((standing) => standing.player.id === player.id);
@@ -154,15 +207,21 @@ export function useLudoView({
           : {
               rank: row.rank,
               percent: row.percent,
+              paths: row.player.pieces
+                .map(({ position }) => progressForPositions([Math.max(-1, position)], playerCount) / 100)
+                .sort((a, b) => b - a),
               home: row.player.pieces.filter(({ position }) => position === finishedPosition)
                 .length,
             },
       message: speaks ? message : undefined,
+      die: speaks && (
+        <Dice face={roll || walk ? show.face : (dice ?? show.face)} rolling={roll?.rolling ?? false} />
+      ),
+      jail: rules.jail && phase !== "setup" ? jailOf(player) : undefined,
       turn: speaks && message && (
         <TurnPanel
-          face={roll || walk ? show.face : (dice ?? show.face)}
-          rolling={roll?.rolling ?? false}
           message={message}
+          seconds={phase === "playing" && speaker === current ? secondsLeft : null}
           roll={
             phase === "playing" && mine && canAct && (number === null || roll?.rolling)
               ? canRoll
@@ -171,16 +230,15 @@ export function useLudoView({
               : undefined
           }
           choices={choices}
+          kept={own && rules.jail ? jailOf(own).kept : []}
           color={player.color}
+          ownColor={own?.color}
           playerCount={playerCount}
           onChoose={onMove}
         />
       ),
     };
   };
-
-  // The same seat as in the frame, which reads it on the cards.
-  const own = players.find(isMe);
 
   const keys = useRef<(event: KeyboardEvent) => void>(null);
   useEffect(() => {
@@ -217,7 +275,8 @@ export function useLudoView({
     card:
       card === "rules" ? (
         <RulesCard
-          rules={RULES}
+          title={variant === "classic" ? undefined : tableTitle("ludo", variant)}
+          rules={RULES[variant]}
           note="Le premier qui rentre ses 4 pions gagne."
           onClose={close}
         />
@@ -231,8 +290,8 @@ export function useLudoView({
       <PawnImage color={player.color} className={END_IMAGE} />
     ),
     actions: [
-      { label: "Classement", icon: StandingsIcon, onClick: () => onCard("standings") },
-      { label: "Les règles", icon: RulesIcon, onClick: () => onCard("rules") },
+      { label: "Classement", icon: StandingsIcon, spare: true, onClick: () => onCard("standings") },
+      { label: "Les règles", icon: RulesIcon, spare: true, onClick: () => onCard("rules") },
     ] satisfies FrameAction[],
     endMood: (result: EndMood["result"]): EndMood => ({
       result,
@@ -243,6 +302,7 @@ export function useLudoView({
       <WoodenBoard
         players={phase === "setup" ? [] : players}
         playerCount={playerCount}
+        variant={variant}
         ownSeat={own && LUDO_PALETTE.indexOf(own.color)}
         show={show}
         current={current}

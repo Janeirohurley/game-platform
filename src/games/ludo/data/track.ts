@@ -126,6 +126,33 @@ export interface LudoArm {
   readonly seat: LudoSeat | null;
 }
 
+/**
+ * Les règles d'une table. « classic » est le Ludo que tout le monde connaît ;
+ * les autres se jouent comme dans une commune. MIROIR de `ludo-state.ts` du
+ * serveur ; leur nom est dans `lib/games/registry.ts`. Une nouvelle commune est
+ * une ligne ici, une là-bas, une dans le registre.
+ */
+export interface LudoRules {
+  /** Sur un départ ou une étoile, personne n'est pris. */
+  readonly shelters: boolean;
+  /** Deux pions d'un même joueur sur une case : les autres ne passent pas. */
+  readonly blocks: boolean;
+  /** Un pion pris reste chez son preneur jusqu'à un 6 de son propriétaire. */
+  readonly jail: boolean;
+}
+
+export const LUDO_VARIANTS = {
+  classic: { shelters: true, blocks: false, jail: false },
+  kinyinya: { shelters: false, blocks: true, jail: true },
+} as const satisfies Record<string, LudoRules>;
+export type LudoVariant = keyof typeof LUDO_VARIANTS;
+
+/** Une table inconnue, ou d'avant les règles locales, est classique. */
+export const readVariant = (value: unknown): LudoVariant =>
+  typeof value === "string" && Object.hasOwn(LUDO_VARIANTS, value)
+    ? (value as LudoVariant)
+    : "classic";
+
 export interface LudoTrack {
   readonly playerCount: number;
   /** Plateau de cette table : la croix, ou l'étoile à six ou huit bras. */

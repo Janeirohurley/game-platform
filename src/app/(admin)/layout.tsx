@@ -10,7 +10,9 @@ import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import { requireAdminCode } from "@/lib/admin/session";
 import { countAgentRequests } from "@/lib/agents/agents";
 import { auth } from "@/lib/auth";
+import { formatDate } from "@/lib/admin/format";
 import { countOpenReports } from "@/lib/reports/reports";
+import { readPause } from "@/lib/site-pause";
 import { countDepositsToCheck } from "@/lib/wallet/deposit-requests";
 import { countWithdrawalsToHandle } from "@/lib/wallet/withdrawal-requests";
 import { cn } from "cn";
@@ -97,17 +99,19 @@ export default async function AdminSectionLayout({ children }: { children: React
 
   await requireAdminCode(session);
 
-  const [deposits, withdrawals, agents, reports] = await Promise.all([
+  const [deposits, withdrawals, agents, reports, pause] = await Promise.all([
     countDepositsToCheck(),
     countWithdrawalsToHandle(),
     countAgentRequests(),
     countOpenReports(session.user.id),
+    readPause(),
   ]);
 
   return (
     <AdminShell
       name={session.user.name}
       image={session.user.image ?? null}
+      pause={pause && formatDate(pause)}
       waiting={{ deposits, withdrawals, agents, reports }}
     >
       {children}

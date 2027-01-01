@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-import { ArrowRight, ChevronsRight, Dices, DoorOpen, Flag, Shield, Swords, type LucideIcon } from "lucide-react";
-
 import { giveKeysBack, type FramePlayer } from "@/components/game-frame/game-frame";
 import { playSound } from "@/lib/sounds";
 import { cn } from "cn";
@@ -13,20 +11,10 @@ import { describe, type Choice } from "../moves";
 import styles from "./ludo.module.css";
 import { PawnImage } from "./wooden-board";
 
-/** The label of a choice, drawn: on a small phone there is no room for the word. */
-const DRAWINGS: Record<Choice["label"], LucideIcon> = {
-  Arriver: Flag,
-  Prendre: Swords,
-  Sortir: DoorOpen,
-  Couloir: ChevronsRight,
-  "À l’abri": Shield,
-  Avancer: ArrowRight,
-};
-
 const FACES = [1, 2, 3, 4, 5, 6];
 
 /** The faces that go by while it rolls say nothing about the result. */
-function Dice({ face, rolling }: { face: number; rolling: boolean }) {
+export function Dice({ face, rolling }: { face: number; rolling: boolean }) {
   const [passing, setPassing] = useState(1);
   useEffect(() => {
     if (!rolling) return;
@@ -60,41 +48,48 @@ function Dice({ face, rolling }: { face: number; rolling: boolean }) {
 }
 
 /**
- * The die, what happens, and what can be done. `LudoFrame` puts it in the card
- * of who plays, or under the board on a phone.
+ * What happens and what can be done: always in the same place, whoever plays. The die and
+ * the time left are on the card of who plays.
  */
 export function TurnPanel({
-  face,
-  rolling,
   message,
+  seconds,
   roll,
   choices,
+  kept,
   color,
+  ownColor,
   playerCount,
   onChoose,
 }: {
-  face: number;
-  rolling: boolean;
   message: NonNullable<FramePlayer["message"]>;
+  /** The time left, for who cannot see the ring. */
+  seconds: number | null;
   /** The button is there; `null` while the die cannot be thrown yet. */
   roll?: (() => void) | null;
   choices: readonly Choice[];
+  /** Where the pawns of the reader are locked up. */
+  kept: { name: string; count: number }[];
   color: LudoColor;
+  ownColor?: LudoColor;
   playerCount: number;
   onChoose: (pieceIndex: number) => void;
 }) {
   return (
     <>
-      <Dice face={face} rolling={rolling} />
       {/* Read out by the one status line of the frame. */}
       <div aria-hidden className={styles.mot}>
-        <strong>
-          {message.name && <span title={message.name}>{message.name}</span>}
-          <span>{message.title}</span>
+        <strong title={message.name}>
+          {message.name} {message.title}
         </strong>
         <small>{message.text}</small>
       </div>
-      {roll !== undefined && (
+      {seconds !== null && (
+        <span role="timer" className="sr-only">
+          {seconds} secondes
+        </span>
+      )}
+      {roll !== undefined ? (
         <button
           type="button"
           disabled={!roll}
@@ -105,43 +100,70 @@ export function TurnPanel({
           }}
           className={styles.lancer}
         >
-          <Dices aria-hidden strokeWidth={2.2} />
-          <span>Lancer le dé</span>
+          Lancer le dé
         </button>
-      )}
-      {choices.length > 0 && (
+      ) : choices.length > 0 ? (
         <div
           role="group"
           aria-label={choices.length > 1 ? "Choisis un pion" : "Joue ce pion"}
           className={styles.choix}
         >
           {choices.map((choice) => {
-            const Drawing = DRAWINGS[choice.label];
+            const who = choice.jailer
+              ? `chez ${choice.jailer.name}`
+              : choice.victims.map(({ name }) => name).join(" et ");
             return (
-            <button
-              key={choice.number}
-              type="button"
-              aria-label={`${choice.number} ${describe(choice, playerCount)}`}
-              onClick={(event) => {
-                giveKeysBack(event);
-                playSound("buttonClick");
-                onChoose(choice.move.pieceIndex);
-              }}
-              className={cn(choice.victims.length > 0 && styles.rose)}
-            >
-              <PawnImage color={color} />
-              <b>{choice.number}</b>
-              <Drawing aria-hidden strokeWidth={2.6} />
-              <span>
-                {choice.label}
-                {choice.victims.length > 0 && (
-                  <em> {choice.victims.map(({ name }) => name).join(" et ")}</em>
-                )}
-              </span>
-            </button>
+              <button
+                key={choice.number}
+                type="button"
+                aria-label={`${choice.number} ${describe(choice, playerCount)}`}
+                onClick={(event) => {
+                  giveKeysBack(event);
+                  playSound("buttonClick");
+                  onChoose(choice.move.pieceIndex);
+                }}
+              >
+                <span className={styles.tetiere}>
+                  <b>{choice.number}</b>
+                  {choice.jailer ? (
+                    <span
+                      style={{ borderColor: `var(--camp-${choice.jailer.color})` }}
+                      className={styles.chez}
+                    >
+                      <PawnImage color={choice.jailer.color} />
+                    </span>
+                  ) : (
+                    <PawnImage color={color} />
+                  )}
+                </span>
+                <span className={styles.quoi}>
+                  <strong>{choice.label}</strong>
+                  {who && <small>{who}</small>}
+                </span>
+              </button>
             );
           })}
         </div>
+      ) : (
+        kept.length > 0 &&
+        ownColor && (
+          <div className={styles.miens}>
+            <span>
+              {kept.reduce((sum, { count }) => sum + count, 0) > 1
+                ? "Tes pions enfermés"
+                : "Ton pion enfermé"}
+            </span>
+            <ul>
+              {kept.map(({ name, count }) => (
+                <li key={name}>
+                  <PawnImage color={ownColor} />
+                  {count > 1 && <b>{count}</b>}
+                  <span>chez {name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
       )}
     </>
   );

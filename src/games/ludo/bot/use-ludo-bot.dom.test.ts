@@ -99,7 +99,7 @@ async function drive(initial: GameState, ms: number): Promise<string[]> {
 }
 
 test("joue un lancer puis un coup quand c'est au bot", async () => {
-  const log = await drive(gameStateFor(true), 1600);
+  const log = await drive(gameStateFor(true), 4_200);
   expect(log[0]).toBe("roll");
   expect(log[1]).toMatch(/^move:\d$/);
 });

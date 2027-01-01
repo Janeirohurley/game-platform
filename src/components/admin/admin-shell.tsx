@@ -65,6 +65,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
     items: [
       { title: "Statistiques", href: null, icon: "statistics" },
       { title: "Mails", href: "/admin/mails", icon: "mail" },
+      { title: "Mettre en pause", href: "/admin/pause", icon: "clock" },
       { title: "Sauvegardes", href: "/admin/sauvegardes", icon: "download" },
       { title: "Journal", href: "/admin/audit", icon: "journal" },
     ],
@@ -267,11 +268,14 @@ export function AdminShell({
   name,
   image,
   waiting,
+  pause,
   children,
 }: {
   name: string;
   image: string | null;
   waiting: Waiting;
+  /** The site is closed to the players until then. */
+  pause: string | null;
   children: ReactNode;
 }) {
   const path = usePathname();
@@ -303,6 +307,11 @@ export function AdminShell({
       </header>
 
       <main className="min-w-0 flex-1 px-3 pt-[15px] pb-[calc(82px+env(safe-area-inset-bottom))] lg:px-8 lg:pt-[26px] lg:pb-8">
+        {pause && path !== "/admin/pause" && (
+          <Link href="/admin/pause" className="mb-3 block rounded-[14px] bg-[#fff0bf] px-4 py-3 text-[15px] leading-[22px] font-semibold text-[#6e4a00] outline-[#5b3fd0] hover:underline focus-visible:outline-3">
+            Le site est en pause pour les joueurs jusqu’au {pause}. Le rouvrir
+          </Link>
+        )}
         {children}
       </main>
 

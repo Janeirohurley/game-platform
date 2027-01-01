@@ -21,11 +21,15 @@
 
 import {
   createTrack,
+  LUDO_VARIANTS,
   DEFAULT_PLAYER_COUNT,
   MAX_PLAYER_COUNT,
   MIN_PLAYER_COUNT,
   type BoardPoint,
   type LudoColor,
+  type LudoRules,
+  type LudoTrack,
+  type LudoVariant,
 } from "../data/track";
 
 /** Hauteur du plateau : les cases sont posées à plat, la pièce dessus. */
@@ -69,7 +73,7 @@ const FINISH_SLOTS: Record<"classic" | "hex", readonly (readonly [number, number
   ],
 };
 
-const CACHE = new Map<number, ReturnType<typeof createTrack>>();
+const CACHE = new Map<string, LudoTrack & { rules: LudoRules }>();
 
 /**
  * Une piste par taille de table, mémoïsée.
@@ -79,7 +83,7 @@ const CACHE = new Map<number, ReturnType<typeof createTrack>>();
  * dans un module à l'échelle du jeu. `createTrack` est pur : le cache
  * n'est qu'un gain de rendu.
  */
-export function getTrack(playerCount: number) {
+export function getTrack(playerCount: number, variant: LudoVariant = "classic") {
   // Unusable input (NaN, 0, undefined from a snapshot that has not
   // arrived yet) falls back to the default table rather than to the
   // minimum: a board with four seats is the shape the product has
@@ -94,10 +98,16 @@ export function getTrack(playerCount: number) {
         : MIN_PLAYER_COUNT
       : Math.min(MAX_PLAYER_COUNT, usable);
 
-  let track = CACHE.get(size);
+  const key = `${size}:${variant}`;
+  let track = CACHE.get(key);
   if (!track) {
-    track = createTrack(size);
-    CACHE.set(size, track);
+    const rules = LUDO_VARIANTS[variant];
+    track = {
+      ...createTrack(size),
+      rules,
+      ...(!rules.shelters && { safeCells: new Set(), isSafeCell: () => false }),
+    };
+    CACHE.set(key, track);
   }
   return track;
 }

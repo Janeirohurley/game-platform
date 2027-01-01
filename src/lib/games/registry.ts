@@ -200,6 +200,21 @@ const IKIBUGUZO_RULES: readonly GameOption[] = [
   },
 ];
 
+/**
+ * One entry per way of playing Ludo. The values are the keys of `LUDO_VARIANTS`
+ * (`games/ludo/data/track.ts`), here and on the game server.
+ */
+const LUDO_RULES: GameOption = {
+  id: "variant",
+  label: "Règles",
+  values: [
+    { value: "classic", label: "Ludo classique" },
+    { value: "kinyinya", label: "Ludo local (Kinyinya)" },
+  ],
+  initial: "classic",
+  note: "À Kinyinya : pas d’abri, deux pions ensemble ferment la route, et les pions pris vont au cachot.",
+};
+
 export const GAMES: readonly GameEntry[] = [
   {
     id: "ludo",
@@ -247,6 +262,7 @@ export const GAMES: readonly GameEntry[] = [
         initial: "normal",
       },
       online: [
+        LUDO_RULES,
         {
           id: "turnDurationMs",
           label: "Temps par coup",
@@ -259,7 +275,8 @@ export const GAMES: readonly GameEntry[] = [
           initial: 30_000,
         },
       ],
-      solo: { players: [2, 3, 4, 5, 6, 7, 8] },
+      shared: [LUDO_RULES],
+      solo: { players: [2, 3, 4, 5, 6, 7, 8], options: [LUDO_RULES] },
     },
     icon: "LU",
     accent: "from-cyan-400 via-sky-500 to-blue-700",
@@ -483,6 +500,44 @@ export function getGameBySlug(slug: string): GameEntry | undefined {
 
 export function getGameById(id: string): GameEntry | undefined {
   return GAMES.find((game) => game.id === id);
+}
+
+/** The choice of rules of a game that has several. */
+export const variantOf = (gameId: string): GameOption | undefined =>
+  getGameById(gameId)?.setup?.online?.find(({ id }) => id === "variant");
+
+/** The rule which closes one way of playing (see lib/site-rules.ts). */
+export const variantRule = (gameId: string, variant: ChoiceValue) => `variant:${gameId}:${variant}`;
+
+/** The ways of playing the administrators left open; the first one is the usual one. */
+export function openVariants(option: GameOption, gameId: string, closed: readonly string[]): GameOption {
+  const values = option.values.filter(({ value }) => !closed.includes(variantRule(gameId, value)));
+  if (option.id !== "variant" || values.length === 0 || values.length === option.values.length) return option;
+  const [{ value: initial }] = values;
+  // The note tells what the other rules change.
+  return { ...option, values, initial, note: values.some(({ value }) => value !== option.initial) ? option.note : undefined };
+}
+
+/** A game as the players may prepare it now. */
+export function openGame(game: GameEntry, closed: readonly string[]): GameEntry {
+  const { setup } = game;
+  const open = (options?: readonly GameOption[]) => options?.map((option) => openVariants(option, game.id, closed));
+  return setup
+    ? { ...game, setup: { ...setup, online: open(setup.online), shared: open(setup.shared), solo: setup.solo && { ...setup.solo, options: open(setup.solo.options) } } }
+    : game;
+}
+
+/** « Ludo local (Kinyinya) »; null for the usual rules. */
+export function variantName(gameId: string, variant?: string): string | null {
+  const rules = variantOf(gameId);
+  if (!rules || variant === rules.initial) return null;
+  return rules.values.find(({ value }) => value === variant)?.label ?? null;
+}
+
+/** What is played at a table: its local rules when it has some, else the game. */
+export function tableTitle(gameId: string, variant?: string): string {
+  const game = getGameById(gameId);
+  return variantName(gameId, variant) ?? (game ? gameName(game) : gameId);
 }
 
 /** Distinct categories present in the registry, for the filter row. */

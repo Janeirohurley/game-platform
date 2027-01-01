@@ -6,6 +6,7 @@ import type { Room } from "@colyseus/sdk";
 import { GameLoading } from "@/components/game-frame/game-loading";
 import type { LudoPlayerView } from "@/lib/realtime/types";
 
+import { readVariant } from "../data/track";
 import { OnlineLudoPlay, type ServerLudoSnapshot } from "./online-ludo-play";
 
 function readState(room: Room): ServerLudoSnapshot | null {
@@ -24,6 +25,7 @@ function readState(room: Room): ServerLudoSnapshot | null {
         turnDeadline: number;
         turnDurationMs?: number;
         winnerUserId: string;
+        variant?: string;
       }
     | undefined;
 
@@ -49,6 +51,7 @@ function readState(room: Room): ServerLudoSnapshot | null {
     turnDeadline: state.turnDeadline,
     turnDurationMs: state.turnDurationMs ?? 0,
     winnerUserId: state.winnerUserId,
+    variant: readVariant(state.variant),
   };
 }
 

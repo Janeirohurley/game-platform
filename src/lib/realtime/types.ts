@@ -155,6 +155,8 @@ export interface LobbySnapshot {
   turnDeadline: number;
   /** Mirrored per-turn budget (ms) for the running game; 0 = no timer. */
   turnDurationMs: number;
+  /** The rules of the table, for the games that have several. */
+  variant?: string;
 }
 
 /** Room listing entry returned by matchmaking queries. */
@@ -166,6 +168,8 @@ export interface RoomListing {
     /** Empty when no host sits at the table. */
     hostName?: string;
     targetPlayers: number;
+    /** The rules of the table; empty for a game that has one set of rules. */
+    variant?: string;
     players: number;
     maxPlayers: number;
     spectators: number;
@@ -189,6 +193,8 @@ export interface RoomListing {
 export interface LudoPieceView {
   index: number;
   position: number;
+  /** Colour of who keeps it in jail, "" when nobody does. */
+  jailedBy?: string;
 }
 
 export interface LudoPlayerView extends LobbyPlayerView {

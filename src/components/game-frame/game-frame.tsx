@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  createContext,
   useId,
   type ComponentType,
   type MouseEvent,
@@ -27,6 +28,8 @@ export interface FrameAction {
   badge?: ReactNode;
   /** Something is wrong or forbidden. */
   alert?: boolean;
+  /** Goes behind « Plus » when the buttons do not fit. */
+  spare?: boolean;
 }
 
 /** After a click with a pointer, the keyboard goes back to the game. */
@@ -96,6 +99,9 @@ export function ActionButton({
     </>
   );
 }
+
+/** The frame has little room: micro and chat go behind two buttons. */
+export const FoldedBar = createContext(false);
 
 export interface GameFrameProps {
   /** Name of the game, for screen readers. */

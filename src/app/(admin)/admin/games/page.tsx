@@ -6,7 +6,7 @@ import { agoText, formatDuration } from "@/lib/admin/format";
 import { getGamesOverview } from "@/lib/admin/queries";
 import { requireAdminSession } from "@/lib/admin/session";
 import { getClosedRules } from "@/lib/site-rules";
-import { gameName, isGamePlayableOnline, playersLabel } from "@/lib/games/registry";
+import { gameName, isGamePlayableOnline, playersLabel, variantOf, variantRule } from "@/lib/games/registry";
 
 export const metadata: Metadata = {
   title: "Jeux — Administration",
@@ -23,6 +23,7 @@ export default async function AdminGamesPage() {
       name: gameName(game),
       seats: playersLabel(game),
       state: game.status !== "live" ? "soon" : isGamePlayableOnline(game.slug) ? "online" : "offline",
+      variants: (variantOf(game.id)?.values ?? []).map(({ value, label }) => ({ rule: variantRule(game.id, value), name: label ?? String(value) })),
       figures: [
         count(row.matches),
         count(row.players),

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { createLucideIcon } from "lucide-react";
+import { Ban, createLucideIcon, DoorOpen, ShieldOff, type LucideIcon } from "lucide-react";
 
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { CARD_SIZE } from "@/components/game-frame/wooden-frame";
@@ -9,6 +9,8 @@ import { cn } from "cn";
 
 import type { Standing } from "../standings";
 import styles from "./ludo.module.css";
+import type { LudoVariant } from "../data/track";
+import { JailImage } from "./jail";
 import { PawnImage } from "./wooden-board";
 
 /** The three steps of a podium. */
@@ -22,7 +24,7 @@ const picture = (name: string) => (
 );
 
 /** What `utils/rules.ts` and the server do, no more: it changes with them. */
-export const RULES = [
+const CLASSIC = [
   {
     image: picture("de-6"),
     title: "Sors avec un 6",
@@ -51,6 +53,44 @@ export const RULES = [
     text: "Il faut le bon nombre pour entrer au centre. Et tu rejoues.",
   },
 ];
+
+const [LEAVE, , , ARRIVE] = CLASSIC;
+const drawn = (Drawing: LucideIcon) => (
+  <Drawing aria-hidden strokeWidth={2.2} className="mx-[7px] size-[34px] shrink-0 text-[#5b3fd0]" />
+);
+
+export const RULES: Record<LudoVariant, typeof CLASSIC> = {
+  classic: CLASSIC,
+  kinyinya: [
+    LEAVE,
+    {
+      image: picture("pion-rouge"),
+      title: "Prends",
+      text: "Tombe sur un pion adverse : il va dans ton cachot, et tu rejoues.",
+    },
+    {
+      image: <JailImage className="shrink-0" />,
+      title: "Le cachot",
+      text: "Il est sous ton nom. Sur un petit écran, touche un joueur pour voir son cachot. Avec un 6, tu peux récupérer un pion pris. Il rentre dans ta base : il faut un autre 6 pour le sortir.",
+    },
+    {
+      image: drawn(ShieldOff),
+      title: "Pas d’abri",
+      text: "On peut te prendre sur toutes les cases du chemin, même sur une flèche.",
+    },
+    {
+      image: drawn(DoorOpen),
+      title: "Ton entrée",
+      text: "Quand tu sors un pion, tu prends tous les pions posés sur ton entrée, même s’ils sont plusieurs.",
+    },
+    {
+      image: drawn(Ban),
+      title: "Route fermée",
+      text: "Deux pions du même joueur sur une case ferment la route : les autres ne passent pas.",
+    },
+    ARRIVE,
+  ],
+};
 
 export function StandingsList({
   rows,

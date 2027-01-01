@@ -11,9 +11,10 @@ import { SeatBanner } from "@/components/seat-banner";
 import { closedGamePage } from "@/components/closed-game";
 import { GameUnavailableNotice } from "@/components/game-unavailable-notice";
 import { auth } from "@/lib/auth";
-import { gameName, getGameBySlug, playersLabel, type GameId } from "@/lib/games/registry";
+import { gameName, getGameBySlug, openGame, playersLabel, type GameId } from "@/lib/games/registry";
 import { matchOf } from "@/lib/leaderboard/texts";
 import { gamePreview } from "@/lib/previews/preview";
+import { getClosedRules } from "@/lib/site-rules";
 import { getPaidRules } from "@/lib/wallet/paid-rules";
 import { hasSetup, waysOf } from "@/lib/games/setup";
 import { cn } from "cn";
@@ -41,8 +42,9 @@ export default async function PreparePage({
   params,
   searchParams,
 }: PreparePageProps) {
-  const game = getGameBySlug((await params).slug);
-  if (!game) notFound();
+  const entry = getGameBySlug((await params).slug);
+  if (!entry) notFound();
+  const game = openGame(entry, await getClosedRules());
   const closed = await closedGamePage(game.id);
   if (closed) return closed;
 

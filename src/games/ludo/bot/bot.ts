@@ -27,6 +27,8 @@ const WEIGHTS = {
   captureBase: 550,
   capturePerStep: 6,
   release: 260,
+  /** Sorti d'un cachot : il faut encore un 6 pour le mettre en jeu. */
+  recover: 200,
   safe: 90,
   enterHome: 70,
   advancePerStep: 12,
@@ -46,7 +48,10 @@ interface CapturedPiece {
   position: number;
 }
 
-function isOnRing(track: ReturnType<typeof getTrack>, position: number): boolean {
+type Track = ReturnType<typeof getTrack>;
+const trackOf = ({ playerCount, variant }: BotContext) => getTrack(playerCount, variant);
+
+function isOnRing(track: Track, position: number): boolean {
   return position >= 0 && position < track.homeColumnStart;
 }
 
@@ -60,12 +65,11 @@ function pieceSteps(position: number): number {
  * valoriser la prise d'un pion avancé plutôt que d'un pion au départ.
  */
 function capturesAt(
-  playerCount: number,
+  track: Track,
   color: LudoColor,
   destination: number,
   opponents: readonly SeatedPlayer[],
 ): CapturedPiece[] {
-  const track = getTrack(playerCount);
   if (!isOnRing(track, destination)) return [];
 
   const ringIndex = track.ringIndexOf(color, destination);
@@ -90,12 +94,11 @@ function capturesAt(
  * est sûre ou hors anneau. C'est la « menace » lue par le niveau Difficile.
  */
 function ringThreatCount(
-  playerCount: number,
+  track: Track,
   color: LudoColor,
   opponents: readonly SeatedPlayer[],
   pathPosition: number,
 ): number {
-  const track = getTrack(playerCount);
   if (!isOnRing(track, pathPosition)) return 0;
   const ring = track.ringIndexOf(color, pathPosition);
   if (track.isSafeCell(ring)) return 0;
@@ -118,12 +121,11 @@ function ringThreatCount(
  * depuis `pathPosition` (pression). Ne compte pas les cases sûres.
  */
 function chaseTargets(
-  playerCount: number,
+  track: Track,
   color: LudoColor,
   opponents: readonly SeatedPlayer[],
   pathPosition: number,
 ): number {
-  const track = getTrack(playerCount);
   if (!isOnRing(track, pathPosition)) return 0;
   const ring = track.ringIndexOf(color, pathPosition);
 
@@ -151,7 +153,7 @@ function baseScore(move: ResolvedMove, context: BotContext): { score: number; re
     reasons.push("arrive au centre");
   }
 
-  const captured = capturesAt(context.playerCount, context.color, move.toPosition, context.opponents);
+  const captured = capturesAt(trackOf(context), context.color, move.toPosition, context.opponents);
   for (const piece of captured) {
     score += WEIGHTS.captureBase + pieceSteps(piece.position) * WEIGHTS.capturePerStep;
   }
@@ -162,6 +164,10 @@ function baseScore(move: ResolvedMove, context: BotContext): { score: number; re
   if (move.releaseFromBase) {
     score += WEIGHTS.release;
     reasons.push("sort de la base");
+  }
+  if (move.recovers) {
+    score += WEIGHTS.recover;
+    reasons.push("sort du cachot");
   }
   if (move.safe && !move.releaseFromBase) {
     score += WEIGHTS.safe;
@@ -210,7 +216,7 @@ function scoreHard(move: ResolvedMove, context: BotContext): ScoredMove {
   const reasons = [...base.reasons];
   const score = base.score;
 
-  const destThreats = ringThreatCount(context.playerCount, context.color, context.opponents, move.toPosition);
+  const destThreats = ringThreatCount(trackOf(context), context.color, context.opponents, move.toPosition);
   // Probabilité de se faire capturer au prochain tour (au moins un adversaire
   // atteint la case) : 1 - (5/6)^menaces si chaque adversaire a une chance
   // sur six de tomber pile dessus.
@@ -220,11 +226,11 @@ function scoreHard(move: ResolvedMove, context: BotContext): ScoredMove {
   const expectedLoss = captureChance * lostValue * WEIGHTS.expectedLoss * risk;
   if (expectedLoss > 0) reasons.push(`risque de perte ${expectedLoss.toFixed(0)}`);
 
-  const originThreats = ringThreatCount(context.playerCount, context.color, context.opponents, move.fromPosition);
+  const originThreats = ringThreatCount(trackOf(context), context.color, context.opponents, move.fromPosition);
   const rescue = originThreats > destThreats ? (originThreats - destThreats) * WEIGHTS.rescue : 0;
   if (rescue > 0) reasons.push("échappe à une menace");
 
-  const chases = chaseTargets(context.playerCount, context.color, context.opponents, move.toPosition);
+  const chases = chaseTargets(trackOf(context), context.color, context.opponents, move.toPosition);
   if (chases > 0) reasons.push(`met la pression sur ${chases} pion(s)`);
 
   return {
@@ -236,7 +242,7 @@ function scoreHard(move: ResolvedMove, context: BotContext): ScoredMove {
 
 function scoreNormal(move: ResolvedMove, context: BotContext): ScoredMove {
   const { score, reasons } = baseScore(move, context);
-  const threats = ringThreatCount(context.playerCount, context.color, context.opponents, move.toPosition);
+  const threats = ringThreatCount(trackOf(context), context.color, context.opponents, move.toPosition);
   if (threats > 0) reasons.push(`exposé à ${threats} pion(s)`);
   return { move, score: score - threats * WEIGHTS.threaten, reasons };
 }
@@ -250,8 +256,9 @@ function chooseEasy(
     (move) =>
       move.finishes ||
       move.releaseFromBase ||
+      move.recovers ||
       move.safe ||
-      capturesAt(context.playerCount, context.color, move.toPosition, context.opponents).length > 0,
+      capturesAt(trackOf(context), context.color, move.toPosition, context.opponents).length > 0,
   );
 
   // Une fois sur deux, l'IA facile prend un coup « qui ne peut pas être

@@ -18,13 +18,19 @@
 
 import { useEffect, useRef } from "react";
 import type { GameState, LudoColor } from "../types/game";
-import { legalMoves, type RulePiece, type SeatedPlayer } from "../utils/rules";
+import { movesOf } from "../engine/turns";
+import type { RulePiece, SeatedPlayer } from "../utils/rules";
 import { chooseMove } from "./bot";
 import type { BotContext, BotDifficulty } from "./types";
 
-/** Délais purement « de présentation » : le temps que le joueur voie l'action. */
-const ROLL_DELAY_MS = 700;
-const MOVE_DELAY_MS = 600;
+/**
+ * Le temps qu'une personne prend pour lancer, puis pour choisir : jamais deux
+ * fois le même. Il commence quand le dé et les pions sont arrêtés ; un pion
+ * capturé finit encore son vol. Comme sur le serveur (`ludo-bot-driver.ts`).
+ */
+const ROLL_DELAY_MS = [1_100, 1_900] as const;
+const MOVE_DELAY_MS = [900, 1_900] as const;
+const between = ([from, to]: readonly [number, number]) => from + Math.random() * (to - from);
 
 export interface LudoBotHandlers {
   /** Le bot n'agit que si la partie est en cours (mode local). */
@@ -48,6 +54,7 @@ function buildContext(state: GameState, color: LudoColor): BotContext {
 
   return {
     playerCount: state.playerCount,
+    variant: state.variant,
     color,
     dice: state.diceValue ?? 0,
     pieces: rulePieces(bot?.pieces ?? []),
@@ -113,10 +120,10 @@ export function useLudoBot(gameState: GameState, handlers: LudoBotHandlers): voi
 
       const difficulty: BotDifficulty = bot.botDifficulty ?? "normal";
       const context = buildContext(latest, bot.color);
-      const legal = legalMoves(latest.playerCount, bot.color, context.pieces, latest.diceValue);
+      const legal = movesOf(latest, latest.diceValue);
       const choice = chooseMove(difficulty, legal, context);
       if (choice) handlersRef.current.onMove(choice.move.pieceIndex);
-    }, dice === null ? ROLL_DELAY_MS : MOVE_DELAY_MS);
+    }, between(dice === null ? ROLL_DELAY_MS : MOVE_DELAY_MS));
 
     // Pas de nettoyage ici : le minuteur doit survivre aux re-rendus qui
     // gardent la même clé de décision. Il est annulé plus haut dès que la

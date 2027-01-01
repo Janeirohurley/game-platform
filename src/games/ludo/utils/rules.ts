@@ -14,12 +14,14 @@
 // Aucune dépendance à React ni au rendu : un pion est `{ index, position }`.
 
 import { getTrack } from "./positionUtils";
-import type { LudoColor } from "../data/track";
+import type { LudoColor, LudoVariant } from "../data/track";
 
 /** Instantané minimal d'un pion, comme le serveur. */
 export interface RulePiece {
   index: number;
   position: number;
+  /** Couleur de qui le garde dans son cachot ; absent ou "" sinon. */
+  jailedBy?: string;
 }
 
 /** Un joueur assis et ses pions, pour résoudre les captures. */
@@ -45,6 +47,8 @@ export interface ResolvedMove {
   safe: boolean;
   /** Vrai quand l'arrivée entre dans la colonne maison privée. */
   entersHome: boolean;
+  /** Vrai quand un 6 sort le pion d'un cachot, vers sa base. */
+  recovers?: boolean;
 }
 
 /**
@@ -71,20 +75,77 @@ export function destinationOf(
   return target;
 }
 
-/** Tous les coups légaux d'une couleur, pour un lancer et une table donnés. */
+/** Deux pions d'un même autre joueur sur une case du trajet, arrivée comprise. */
+function isBlocked(
+  track: ReturnType<typeof getTrack>,
+  color: LudoColor,
+  from: number,
+  to: number,
+  others: readonly SeatedPlayer[],
+): boolean {
+  const last = Math.min(to, track.homeColumnStart - 1);
+  for (let step = from + 1; step <= last; step += 1) {
+    const cell = track.ringIndexOf(color, step);
+    for (const other of others) {
+      if (other.color === color) continue;
+      const there = other.pieces.filter(
+        ({ position }) =>
+          position >= 0 &&
+          position < track.homeColumnStart &&
+          track.ringIndexOf(other.color, position) === cell,
+      );
+      if (there.length > 1) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Tous les coups légaux d'une couleur, pour un lancer et une table donnés.
+ * `others` : les joueurs assis, qui peuvent barrer la route.
+ */
 export function legalMoves(
   playerCount: number,
   color: LudoColor,
   pieces: readonly RulePiece[],
   dice: number,
+  others: readonly SeatedPlayer[] = [],
+  variant: LudoVariant = "classic",
 ): ResolvedMove[] {
-  const track = getTrack(playerCount);
+  const track = getTrack(playerCount, variant);
   const moves: ResolvedMove[] = [];
+  const jailers = new Set<string>();
 
   for (const piece of pieces) {
     if (piece.position === track.finishedPosition) continue;
+    if (piece.jailedBy) {
+      // Les pions d'un même cachot se valent : un seul est proposé.
+      if (dice !== 6 || jailers.has(piece.jailedBy)) continue;
+      jailers.add(piece.jailedBy);
+      moves.push({
+        pieceIndex: piece.index,
+        fromPosition: -1,
+        toPosition: -1,
+        destinationRing: -1,
+        captures: [],
+        finishes: false,
+        releaseFromBase: false,
+        safe: false,
+        entersHome: false,
+        recovers: true,
+      });
+      continue;
+    }
     const destination = destinationOf(piece, dice, track.finishedPosition);
     if (destination === null) continue;
+    // En sortant de sa base, au contraire, on prend tous ceux de son entrée.
+    if (
+      track.rules.blocks &&
+      piece.position >= 0 &&
+      isBlocked(track, color, piece.position, destination, others)
+    ) {
+      continue;
+    }
 
     const onRing = destination < track.homeColumnStart;
     const destinationRing = onRing
@@ -118,8 +179,9 @@ export function resolveCaptures(
   moverColor: LudoColor,
   destination: number,
   opponents: readonly SeatedPlayer[],
+  variant: LudoVariant = "classic",
 ): number[] {
-  const track = getTrack(playerCount);
+  const track = getTrack(playerCount, variant);
   if (destination < 0 || destination >= track.homeColumnStart) return [];
 
   const ringIndex = track.ringIndexOf(moverColor, destination);

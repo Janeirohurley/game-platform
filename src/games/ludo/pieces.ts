@@ -88,15 +88,19 @@ export function shiftOf(rank: number, count: number): Spot {
 /** Position of every pawn, by its id. */
 export type Positions = Record<string, number>;
 
+/** In the sack of somebody, off the board. The rules say -1, with the colour of who keeps it. */
+export const JAILED = -2;
+
 export const positionsOf = (players: readonly Player[]): Positions =>
   Object.fromEntries(
-    players.flatMap(({ pieces }) => pieces.map(({ id, position }) => [id, position])),
+    players.flatMap(({ pieces }) => pieces.map(({ id, position, jailedBy }) => [id, jailedBy ? JAILED : position]),
+    ),
   );
 
 export interface Walk {
   player: string;
   piece: string;
-  /** -1: its base. */
+  /** -1: its base; JAILED: a jail. */
   from: number;
   /** The cells still to step on. */
   path: number[];
@@ -117,23 +121,24 @@ export function walkBetween(
   const taken: string[] = [];
 
   for (const player of players) {
-    for (const { id, position: to } of player.pieces) {
+    for (const { id, position, jailedBy } of player.pieces) {
+      const to = jailedBy ? JAILED : position;
       const from = before[id];
       if (from === undefined) return null;
       if (from === to) continue;
-      if (to === -1) {
+      if (to < 0 && from >= 0) {
         taken.push(id);
         continue;
       }
       const steps = to - from;
-      if (walk || steps < 1 || steps > 6 || (from === -1 && to !== 0)) return null;
+      if (walk || steps < 1 || steps > 6 || (from < 0 && steps > 1)) return null;
       walk = {
         player: player.id,
         piece: id,
         from,
         path: Array.from({ length: steps }, (_, step) => from + step + 1),
         taken,
-        six: from === -1 || steps === 6,
+        six: from < 0 || steps === 6,
       };
     }
   }

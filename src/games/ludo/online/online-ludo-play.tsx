@@ -26,11 +26,13 @@ import {
   isLudoColor,
   MAX_PLAYER_COUNT,
   type LudoColor,
+  type LudoVariant,
 } from "../data/track";
 import { COLOR_LABELS } from "../data/boardTheme";
 import { useLudoShow } from "../use-ludo-show";
 import { useLudoView, type LudoCard } from "../use-ludo-view";
 import { getTrack } from "../utils/positionUtils";
+import { legalMoves } from "../utils/rules";
 
 /** An intent without an answer may be sent again after this. */
 const ANSWER_MS = 2_500;
@@ -49,6 +51,7 @@ export interface ServerLudoSnapshot {
   turnDeadline: number;
   turnDurationMs: number;
   winnerUserId: string;
+  variant: LudoVariant;
 }
 
 export interface OnlineLudoPlayProps {
@@ -90,6 +93,7 @@ export function OnlineLudoPlay({
 
   const isMyTurn = snapshot.currentTurn === viewerUserId;
   const dice = snapshot.diceValue;
+  const { variant } = snapshot;
 
   // « C'est à toi » : un souffle de vibration quand la main me revient.
   // L'API manque à bien des navigateurs (iOS) — on la sollicite sans la
@@ -126,24 +130,16 @@ export function OnlineLudoPlay({
     if (!isMyTurn || dice < 1 || dice > 6) return new Set<number>();
     const me = snapshot.players.find((player) => player.userId === viewerUserId);
     if (!me) return new Set<number>();
-    const movable = new Set<number>();
-    for (const piece of me.pieces) {
-      // The finished center — no piece ever moves from there.
-      if (piece.position === finishedPosition) continue;
-      // Leaving base requires a 6; the finish is reached by EXACT count,
-      // so `position + dice === FINISHED_POSITION` is legal and must stay
-      // clickable — the old `<= 56` filter made every finishing move
-      // unplayable, stranding pieces on the last home-column cell.
-      if (piece.position === -1) {
-        if (dice === 6) movable.add(piece.index);
-        continue;
-      }
-      if (piece.position + dice <= finishedPosition) {
-        movable.add(piece.index);
-      }
-    }
-    return movable;
-  }, [isMyTurn, dice, snapshot.players, viewerUserId, finishedPosition]);
+    const seated = snapshot.players.map(({ color, pieces }) => ({
+      color: color as LudoColor,
+      pieces,
+    }));
+    return new Set(
+      legalMoves(playerCount, me.color as LudoColor, me.pieces, dice, seated, variant).map(
+        ({ pieceIndex }) => pieceIndex,
+      ),
+    );
+  }, [isMyTurn, dice, snapshot.players, viewerUserId, playerCount, variant]);
 
   // Mirror server state into the board's GameState shape.
   const gameState: GameState = useMemo(() => {
@@ -158,6 +154,7 @@ export function OnlineLudoPlay({
         id: `${player.userId}:${piece.index}`,
         playerId: player.userId,
         position: piece.position,
+        jailedBy: isLudoColor(piece.jailedBy ?? "") ? (piece.jailedBy as LudoColor) : undefined,
         isSelected: false,
         canMove:
           player.userId === viewerUserId &&
@@ -302,6 +299,7 @@ export function OnlineLudoPlay({
     current: gameState.players.find(({ id }) => id === snapshot.currentTurn),
     dice: gameState.diceValue,
     playerCount,
+    variant,
     phase: gameState.gamePhase,
     show,
     who: ({ id }) => (id === viewerUserId ? "mine" : "theirs"),

@@ -6,12 +6,13 @@ import { giveKeysBack } from "@/components/game-frame/game-frame";
 import { ofName } from "@/lib/games/paid";
 import { cn } from "cn";
 
-import type { LudoColor } from "../data/track";
-import { pawnImage } from "../labels";
+import type { LudoColor, LudoVariant } from "../data/track";
+import { boardImage, pawnImage } from "../labels";
 import { describe, type Choice } from "../moves";
 import {
   angleOf,
   cornersOf,
+  JAILED,
   shiftOf,
   spotOf,
   turned,
@@ -65,6 +66,7 @@ function insideOf(arms: number): string {
 export function WoodenBoard({
   players,
   playerCount,
+  variant,
   ownSeat,
   show,
   current,
@@ -74,6 +76,7 @@ export function WoodenBoard({
 }: {
   players: readonly Player[];
   playerCount: number;
+  variant?: LudoVariant;
   /** The seat of the reader, when there is one. */
   ownSeat: number | undefined;
   /** Where the pawns are seen, and the one on its way. */
@@ -83,19 +86,21 @@ export function WoodenBoard({
   isMe: (player: Player) => boolean;
   onChoose: (pieceIndex: number) => void;
 }) {
-  const track = getTrack(playerCount);
+  const track = getTrack(playerCount, variant);
   const turns = turnsFor(ownSeat, playerCount);
   const angle = angleOf(turns, playerCount);
   const arms = cornersOf(playerCount).length;
   const { seen } = show;
   const walking = show.walk?.piece;
   const root = useRef<HTMLDivElement>(null);
-  useLudoEffects(root, { show, players, playerCount, angle });
+  useLudoEffects(root, { show, players, playerCount, variant, angle });
   const cellOf = ({ x, z }: Spot) => `${x.toFixed(2)},${z.toFixed(2)}`;
 
   const pawns = players.flatMap((player) =>
-    player.pieces.map(({ id, position }, index) => {
+    player.pieces.flatMap(({ id, position }, index) => {
       const at = seen[id] ?? position;
+      // It waits under the card of who took it: see `Cell`.
+      if (at === JAILED) return [];
       return {
         id,
         player,
@@ -121,7 +126,7 @@ export function WoodenBoard({
       zIndex: layer ?? 200 + Math.round(z * 10),
     } as CSSProperties;
   };
-  const picture = `/ludo/plateau-${playerCount}.webp`;
+  const picture = boardImage(playerCount, variant);
 
   return (
     <div ref={root} role="group" aria-label="Plateau de Ludo" className={styles.plateau}>

@@ -19,11 +19,13 @@ export interface LiveRooms {
   offset: number;
   /** Hidden by an administrator: no page offers them. */
   closedGames: readonly string[];
+  /** The same for one way of playing: `variant:ludo:classic`. */
+  closedVariants: readonly string[];
 }
 
 const EVERY_MS = 5_000;
 const TIMEOUT_MS = 8_000;
-const NOTHING: LiveRooms = { rooms: [], answered: false, failing: false, offset: 0, closedGames: [] };
+const NOTHING: LiveRooms = { rooms: [], answered: false, failing: false, offset: 0, closedGames: [], closedVariants: [] };
 
 let state = NOTHING;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -42,8 +44,8 @@ export function refreshLiveRooms(): Promise<void> {
       setTimeout(() => reject(new Error("no answer")), TIMEOUT_MS),
     ),
   ])
-    .then(({ now, rooms, closedGames }) =>
-      set({ rooms, closedGames, answered: true, failing: false, offset: now - Date.now() }),
+    .then(({ now, rooms, closedGames, closedVariants }) =>
+      set({ rooms, closedGames, closedVariants, answered: true, failing: false, offset: now - Date.now() }),
     )
     .catch(() => set({ ...state, failing: true }))
     .finally(() => (asking = undefined));

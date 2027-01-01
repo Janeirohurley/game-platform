@@ -29,6 +29,8 @@ import {
   readRoomSession,
 } from "@/lib/realtime/session-url";
 import { isAuthRequiredError, sortFailure } from "@/lib/realtime/failure";
+import { openVariants, variantOf } from "@/lib/games/registry";
+import { useLiveRooms } from "@/lib/realtime/live-rooms";
 import { rankQuickPlayCandidates } from "@/lib/realtime/quick-play";
 import {
   INTENT_EVENT,
@@ -369,6 +371,7 @@ export function PlayOnline({
   // gone by the time we dial it: falling back to opening our own is part
   // of the normal path, not error handling.
   // ------------------------------------------------------------------
+  const { closedVariants } = useLiveRooms();
   const quickPlay = useCallback(function play() {
     if (viewerUserId === "") {
       setAskSignIn(true);
@@ -376,9 +379,12 @@ export function PlayOnline({
     }
     setRefusal(null);
 
-    // A price is never paid by surprise.
+    // A price is never paid by surprise, nor are other rules than the usual ones.
+    const rules = variantOf(gameId);
+    const usual = rules && openVariants(rules, gameId, closedVariants).initial;
     const candidates = rankQuickPlayCandidates(matchList.rooms).filter(
-      (room) => !room.metadata?.stake,
+      (room) =>
+        !room.metadata?.stake && (!rules || (room.metadata?.variant || rules.initial) === usual),
     );
 
     setPendingJoin(
@@ -417,7 +423,7 @@ export function PlayOnline({
         setCreating(false);
       }
     })();
-  }, [fail, joinExisting, matchList.rooms, openTable, smallestTable, viewerUserId]);
+  }, [closedVariants, fail, gameId, joinExisting, matchList.rooms, openTable, smallestTable, viewerUserId]);
 
   // ------------------------------------------------------------------
   // Render.

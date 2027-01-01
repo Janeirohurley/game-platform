@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { GAMES } from "@/lib/games/registry";
+import { GAMES, variantOf, variantRule } from "@/lib/games/registry";
 import { TALK } from "@/lib/realtime/talk";
 import { readClosedRules, setRule } from "@/lib/site-rules";
 import { writeAuditLog } from "./audit";
@@ -22,6 +22,11 @@ export async function setRuleAction(rule: unknown, open: unknown): Promise<Admin
     const closed = await readClosedRules();
     if (!details.open && GAMES.every(({ id }) => `game:${id}` === rule || closed.includes(`game:${id}`))) {
       return { ok: false, message: "C’est le dernier jeu visible. Ouvres-en un autre d’abord." };
+    }
+    const [kind, game] = details.rule.split(":");
+    const variants = kind === "variant" && !details.open ? (variantOf(game)?.values ?? []) : [];
+    if (variants.length > 0 && variants.every(({ value }) => variantRule(game, value) === rule || closed.includes(variantRule(game, value)))) {
+      return { ok: false, message: "C’est le dernier type ouvert. Pour tout fermer, cache le jeu avec « Visible »." };
     }
     const changed = await setRule(z.string().parse(rule), z.boolean().parse(open));
     if (changed) await writeAuditLog({ ...audit, status: "ok", details });

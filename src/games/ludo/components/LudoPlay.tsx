@@ -1,13 +1,13 @@
 "use client";
 
 import { FastForward } from "lucide-react";
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useEffectEvent, useCallback } from "react";
 import type { GameState } from "../types/game";
 import { getTrack } from "../utils/positionUtils";
-import { destinationOf, legalMoves } from "../utils/rules";
-import { withMove, withRoll } from "../engine/turns";
-import { DEFAULT_PLAYER_COUNT } from "../data/track";
+import { movesOf, withMove, withRoll } from "../engine/turns";
+import { DEFAULT_PLAYER_COUNT, readVariant } from "../data/track";
 import { ofName } from "@/lib/games/paid";
+import { boardImage } from "../labels";
 import { LudoFrame } from "./ludo-frame";
 import { AUTO_PLAY_SECONDS, useAutoPlay } from "./ui/use-auto-play";
 import { useLudoShow } from "../use-ludo-show";
@@ -28,6 +28,9 @@ import { playersFromLaunch } from "../local-players";
 /** Clé + version de la sauvegarde (reprise après rafraîchissement). */
 const SAVE_KEY = "arena:ludo:local";
 const SAVE_VERSION = 1;
+
+/** Le temps de lire le dé avant un coup qui se joue seul (comme le serveur). */
+const AUTO_MOVE_MS = 900;
 
 /** Table vierge : rien n'a encore été choisi. */
 function emptyGame(): GameState {
@@ -64,6 +67,7 @@ function bootLudoGame(launch: Launch | null): GameState {
       // pilote la géométrie du plateau, les décalages de départ et les
       // colonnes maison.
       playerCount: players.length,
+      variant: readVariant(launch.options.variant),
     };
   }
   const saved = loadGameState<GameState>(SAVE_KEY, SAVE_VERSION);
@@ -74,18 +78,20 @@ function bootLudoGame(launch: Launch | null): GameState {
 }
 
 /** Les mêmes joueurs, tous les pions rentrés. */
-function restartGame({ players, autoPlayEnabled }: GameState): GameState {
+function restartGame({ players, autoPlayEnabled, variant }: GameState): GameState {
   return {
     ...emptyGame(),
     autoPlayEnabled,
     gamePhase: "playing",
     turnStartTime: Date.now(),
     playerCount: players.length,
+    variant,
     players: players.map((player) => ({
       ...player,
       pieces: player.pieces.map((piece) => ({
         ...piece,
         position: -1,
+        jailedBy: undefined,
         isSelected: false,
         canMove: false,
       })),
@@ -94,17 +100,17 @@ function restartGame({ players, autoPlayEnabled }: GameState): GameState {
 }
 
 /** L'image du plateau est là (ou ne viendra pas) : avant, le temps n'avance pas. */
-function useBoardReady(playerCount: number, needed: boolean): boolean {
+function useBoardReady(picture: string, needed: boolean): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (ready || !needed) return;
     const image = new Image();
     image.onload = image.onerror = () => setReady(true);
-    image.src = `/ludo/plateau-${playerCount}.webp`;
+    image.src = picture;
     return () => {
       image.onload = image.onerror = null;
     };
-  }, [ready, needed, playerCount]);
+  }, [ready, needed, picture]);
   return ready;
 }
 
@@ -118,7 +124,9 @@ export default function LudoPlay() {
     bootLudoGame(launch),
   );
 
-  const { players, currentPlayerIndex, diceValue, playerCount } = gameState;
+  const { players, currentPlayerIndex, diceValue, playerCount, variant } = gameState;
+  /** Le joueur dont le seul coup vient de se jouer seul. */
+  const [forced, setForced] = useState<string | null>(null);
   const current = players[currentPlayerIndex];
   // Ce que l'œil suit (dé, pas du pion) : la partie, elle, est déjà plus loin.
   const show = useLudoShow(
@@ -136,7 +144,7 @@ export default function LudoPlay() {
   // Onglet visible : la partie locale (bot + auto-play) se fige quand on ne la
   // regarde pas, comme les autres jeux.
   const visible = useDocumentVisible();
-  const boardReady = useBoardReady(playerCount, players.length > 0);
+  const boardReady = useBoardReady(boardImage(playerCount, variant), players.length > 0);
 
   // Mirroir la table en cours pour la reprendre après un rechargement ; un
   // écran de configuration ou une partie terminée n'a rien à reprendre.
@@ -172,21 +180,16 @@ export default function LudoPlay() {
     (specificValue?: number) => {
       if (busy || !current || rollPendingRef.current) return;
       rollPendingRef.current = true;
+      setForced(null);
       const value = specificValue || Math.floor(Math.random() * 6) + 1;
-      const nothing =
-        legalMoves(
-          playerCount,
-          current.color,
-          current.pieces.map(({ position }, index) => ({ index, position })),
-          value,
-        ).length === 0;
+      const nothing = movesOf(gameState, value).length === 0;
       // Le résultat n'est appliqué qu'une fois le dé posé, et une seule fois.
       throwDice({ player: current.id, value, nothing }, () => {
         rollPendingRef.current = false;
         setGameState((prev) => withRoll(prev, value, Date.now()));
       });
     },
-    [busy, current, playerCount, throwDice],
+    [busy, current, gameState, throwDice],
   );
 
   const rollDice = useCallback(() => beginRoll(), [beginRoll]);
@@ -245,17 +248,12 @@ export default function LudoPlay() {
       return;
     }
 
-    const track = getTrack(gameState.playerCount);
-    // Priorité : sortir de base, puis finir, puis le premier jouable.
+    // Priorité : sortir de base ou d'un cachot, puis finir, puis le premier jouable.
+    const { finishedPosition } = getTrack(gameState.playerCount);
     const priority =
       moveable.find((entry) => entry.piece.position === -1) ||
       moveable.find(
-        (entry) =>
-          destinationOf(
-            { index: 0, position: entry.piece.position },
-            gameState.diceValue!,
-            track.finishedPosition,
-          ) === track.finishedPosition,
+        (entry) => entry.piece.position + gameState.diceValue! === finishedPosition,
       ) ||
       moveable[0];
 
@@ -289,6 +287,22 @@ export default function LudoPlay() {
     onMove: handleBotMove,
   });
 
+  // Un seul coup possible n'est pas un choix : il se joue seul, comme en ligne.
+  const jouables = current?.pieces.flatMap(({ canMove }, index) => (canMove ? [index] : [])) ?? [];
+  const seul =
+    gameState.gamePhase === "playing" && running && !isBotTurn && diceValue !== null && jouables.length === 1
+      ? jouables[0]
+      : null;
+  const playAlone = useEffectEvent((pieceIndex: number) => {
+    setForced(current.id);
+    applyMoveIndex(pieceIndex);
+  });
+  useEffect(() => {
+    if (seul === null) return;
+    const timer = window.setTimeout(() => playAlone(seul), AUTO_MOVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [seul, gameState.turnStartTime]);
+
   const secondsLeft = useAutoPlay({
     startTime: gameState.turnStartTime,
     enabled:
@@ -305,6 +319,8 @@ export default function LudoPlay() {
     current,
     dice: diceValue,
     playerCount,
+    variant,
+    forced,
     phase: gameState.gamePhase,
     show,
     who: ({ isBot }) => (isBot ? "theirs" : humans > 1 ? "shared" : "mine"),
@@ -370,6 +386,7 @@ export default function LudoPlay() {
         info: player.isBot
           ? BOT_DIFFICULTY_LABELS[player.botDifficulty ?? "normal"]
           : undefined,
+        bot: player.isBot,
         ...view.seat(player),
       }))}
       actions={[

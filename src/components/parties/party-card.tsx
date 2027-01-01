@@ -7,7 +7,7 @@ import { BUTTON, BUTTON_YELLOW } from "@/components/arcade-styles";
 import { Coin } from "@/components/coins";
 import { GAME_PICTURES } from "@/components/profile/profile-shared";
 import { money as amountText, ofName, whole } from "@/lib/games/paid";
-import { gameName } from "@/lib/games/registry";
+import { tableTitle } from "@/lib/games/registry";
 import type { Party } from "@/lib/parties/parties";
 import { elapsedText, hourText } from "@/lib/parties/times";
 import { useServerNow } from "@/lib/parties/use-now";
@@ -150,7 +150,7 @@ export function PartyCard({
   onWatch: () => void;
 }) {
   const { game, group, left, price, country, room } = party;
-  const name = gameName(game);
+  const name = tableTitle(game.id, room.metadata?.variant);
   const host = room.metadata?.hostName;
   const table = host ? `Table ${ofName(host)}` : `Table ${room.roomId.slice(0, 4).toUpperCase()}`;
   const label = `${name}, ${table}`;

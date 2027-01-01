@@ -1,7 +1,7 @@
 import type { FramePlayer } from "@/components/game-frame/game-frame";
 import { ofName } from "@/lib/games/paid";
 
-import type { LudoColor } from "./data/track";
+import { LUDO_VARIANTS, type LudoColor, type LudoVariant } from "./data/track";
 
 /** Who plays, for the reader: « shared » when several people hold this device. */
 export type Who = "mine" | "shared" | "theirs";
@@ -17,8 +17,24 @@ const COLOR_NAMES: Record<LudoColor, string> = {
   turquoise: "turquoise",
 };
 
+/** « Pions bleus ». */
+export const COLOR_PLURALS: Record<LudoColor, string> = {
+  yellow: "jaunes",
+  red: "rouges",
+  blue: "bleus",
+  green: "verts",
+  orange: "orange",
+  purple: "violets",
+  pink: "roses",
+  turquoise: "turquoise",
+};
+
 export const pawnImage = (color: LudoColor) =>
   `/ludo/pion-${COLOR_NAMES[color]}.webp`;
+
+/** Without shelters, the cells have no star. */
+export const boardImage = (playerCount: number, variant: LudoVariant = "classic") =>
+  `/ludo/plateau-${playerCount}${LUDO_VARIANTS[variant].shelters ? "" : "-local"}.webp`;
 
 /** Whose pawn is taken: by name online, by colour on one device. */
 export interface Victim {
@@ -31,8 +47,12 @@ export interface Victim {
 /** What the last move did; it stays written until the next roll. */
 export interface MoveNews {
   victims: Victim[];
+  /** They go to the jail of who took them. */
+  jail?: boolean;
   finished: boolean;
   six: boolean;
+  /** The pawn came out of a jail. */
+  freed?: boolean;
 }
 
 export interface TurnFacts {
@@ -53,6 +73,8 @@ export interface TurnFacts {
   moving: boolean;
   /** That pawn comes out of its base. */
   leaving: boolean;
+  /** That pawn comes out of a jail. */
+  freed?: boolean;
   news: MoveNews | null;
 }
 
@@ -80,6 +102,8 @@ export function turnMessage(facts: TurnFacts): NonNullable<FramePlayer["message"
           : facts.moving
             ? facts.leaving
               ? "Ton pion sort"
+              : facts.freed
+              ? "Ton pion sort du cachot"
               : "Ton pion avance"
             : facts.choices > 1
               ? "Choisis un pion"
@@ -91,18 +115,30 @@ export function turnMessage(facts: TurnFacts): NonNullable<FramePlayer["message"
 
   if (news && news.victims.length > 0) {
     const [first, ...others] = news.victims;
+    const goes = "repart";
     if (theirs) {
       return news.victims.some(({ mine }) => mine)
-        ? { name, title: "a pris ton pion", text: "Il repart de ta base" }
-        : { name, title: "prend un pion", text: `${pawnOf(first)} repart` };
+        ? news.jail
+          ? { name, title: "capture ton pion", text: "Il est dans son cachot" }
+          : { name, title: "a pris ton pion", text: "Il repart de ta base" }
+        : { name, title: "prend un pion", text: `${pawnOf(first)} ${news.jail ? "va au cachot" : goes}` };
     }
     return {
       title: "Bien joué !",
       text:
         others.length > 0
-          ? `${news.victims.length} pions repartent. Rejoue`
-          : `${pawnOf(first)} repart. Rejoue`,
+          ? news.jail
+            ? `${news.victims.length} pions sont dans ton cachot`
+            : `${news.victims.length} pions repartent. Rejoue`
+          : news.jail
+            ? `${pawnOf(first)} est dans ton cachot`
+            : `${pawnOf(first)} ${goes}. Rejoue`,
     };
+  }
+  if (news?.freed) {
+    return theirs
+      ? { name, title: "libère un pion", text: "Il rentre dans sa maison" }
+      : { title: "Ton pion est libre", text: "Il rentre dans ta maison" };
   }
   if (news?.finished) {
     return theirs

@@ -15,6 +15,8 @@ import {
   waysOf,
   type WayId,
 } from "@/lib/games/setup";
+import { LUDO_VARIANTS } from "@/games/ludo/data/track";
+import { openGame, variantName, variantOf } from "@/lib/games/registry";
 import { LUDO_TURN_DURATION_OPTIONS } from "@/lib/realtime/types";
 
 const game = (id: string) => getGameById(id)!;
@@ -74,7 +76,16 @@ test("the registry offers exactly what the games accept", () => {
       label: BOT_DIFFICULTY_LABELS[value],
     })),
   );
-  expect(setup?.online?.[0].values).toEqual([...LUDO_TURN_DURATION_OPTIONS]);
+  expect(setup?.online?.find(({ id }) => id === "turnDurationMs")?.values).toEqual([
+    ...LUDO_TURN_DURATION_OPTIONS,
+  ]);
+  expect(variantOf("ludo")?.values.map(({ value }) => String(value))).toEqual(
+    Object.keys(LUDO_VARIANTS),
+  );
+  expect(variantName("ludo", "kinyinya")).toBe("Ludo local (Kinyinya)");
+  expect([variantName("ludo", "classic"), variantName("ludo"), variantName("chess", "x")]).toEqual([
+    null, null, null,
+  ]);
   expect(game("tetris").setup?.solo?.options?.[1].values).toHaveLength(
     FALL_DELAYS_MS.length,
   );
@@ -98,12 +109,12 @@ test("online computers always leave a seat for you", () => {
   const online = way(ludo, "online");
   const bots = online.options.find(({ id }) => id === "bots")!;
 
-  expect(choices.options).toEqual({ players: 3, bots: 2, turnDurationMs: 0 });
+  expect(choices.options).toEqual({ variant: "classic", players: 3, bots: 2, turnDurationMs: 0 });
   expect(launch).toEqual({
     way: "online",
     players: 3,
     bots: 2,
-    options: { turnDurationMs: 0 },
+    options: { turnDurationMs: 0, variant: "classic" },
     seats: [],
   });
   expect(allowedValues(bots, online, choices)).toHaveLength(3);
@@ -145,4 +156,13 @@ test("a new game needs only its registry entry", () => {
   expect(
     hasSetup({ ...dominos, maxPlayers: 2, playableOnline: false }),
   ).toBe(false);
+});
+
+test("a closed type of Ludo cannot be prepared, even remembered", () => {
+  const ludo = game("ludo");
+  const local = openGame(ludo, ["variant:ludo:classic"]);
+  const raw = JSON.stringify({ way: "solo", ways: { solo: { options: { variant: "classic" } } } });
+  for (const { options } of Object.values(cleanChoices(local, raw).ways)) expect(options.variant).toBe("kinyinya");
+  expect(cleanChoices(openGame(ludo, ["variant:ludo:kinyinya"]), null).ways.online?.options.variant).toBe("classic");
+  expect(openGame(ludo, [])).toEqual(ludo);
 });

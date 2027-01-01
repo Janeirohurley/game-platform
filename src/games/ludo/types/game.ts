@@ -1,5 +1,5 @@
 // Game types and interfaces
-import type { LudoColor } from "../data/track";
+import type { LudoColor, LudoVariant } from "../data/track";
 import type { BotDifficulty } from "../bot/types";
 
 // Re-exported so components can import the color union from a single
@@ -27,6 +27,8 @@ export interface GamePiece {
   playerId: string;
   /** -1 = zone d'attente, 0-56 = chemin, 57 = centre (terminé). */
   position: number;
+  /** Couleur de qui le garde dans son cachot, tant que `position` vaut -1. */
+  jailedBy?: LudoColor;
   isSelected: boolean;
   canMove: boolean;
 }
@@ -47,6 +49,8 @@ export interface GameState {
    * du plateau et de l'ordre des sièges.
    */
   playerCount: number;
+  /** Absent d'une partie gardée avant les règles locales : classique. */
+  variant?: LudoVariant;
 }
 
 // Color theme typing

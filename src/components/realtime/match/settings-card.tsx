@@ -5,7 +5,9 @@ import type { ReactNode } from "react";
 import { Choices } from "@/components/choices";
 import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
 import { isPaid, money } from "@/lib/games/paid";
+import { openVariants, variantOf, variantRule } from "@/lib/games/registry";
 import { splitText } from "@/lib/games/stake";
+import { useLiveRooms } from "@/lib/realtime/live-rooms";
 import type { Talk } from "@/lib/realtime/talk";
 import {
   LUDO_TURN_DURATION_OPTIONS,
@@ -33,6 +35,7 @@ export function SettingsCard({
   onUpdate: (settings: {
     targetPlayers?: number;
     turnDurationMs?: number;
+    variant?: string;
   }) => void;
   onClose: () => void;
   /** The rules of the game, when the table chooses them. */
@@ -40,6 +43,11 @@ export function SettingsCard({
 }) {
   const { targetPlayers, turnDurationMs, stake } = lobby;
   const paid = isPaid(stake) ? stake : null;
+  const { closedVariants } = useLiveRooms();
+  const all = variantOf(lobby.gameId);
+  // The rules of this table stay written, even closed since.
+  const own = variantRule(lobby.gameId, lobby.variant || (all?.initial ?? ""));
+  const rules = all && openVariants(all, lobby.gameId, closedVariants.filter((rule) => rule !== own));
   const counts = Array.from(
     { length: lobby.maxPlayers - lobby.minPlayers + 1 },
     (_, index) => ({ value: lobby.minPlayers + index }),
@@ -69,6 +77,17 @@ export function SettingsCard({
             // The pot was announced for this many players.
             disabled={!editable || paid !== null}
             onChange={(value) => onUpdate({ targetPlayers: Number(value) })}
+          />
+        )}
+        {rules && (
+          <Choices
+            label={rules.label}
+            note={rules.note}
+            values={rules.values}
+            value={lobby.variant || all.initial}
+            // Who pays said yes to these rules.
+            disabled={!editable || paid !== null}
+            onChange={(value) => onUpdate({ variant: String(value) })}
           />
         )}
         {lobby.gameId === "ludo" && (

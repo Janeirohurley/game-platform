@@ -35,13 +35,32 @@ export interface FramePlayer {
   near?: boolean;
   /** Ludo: their base on the board, and how far their pawns are. */
   seat?: number;
-  score?: { rank: number; percent: number; home: number };
+  score?: {
+    rank: number;
+    percent: number;
+    home: number;
+    /** The way made by each pawn, from 0 to 1. */
+    paths: number[];
+  };
+  /** Ludo: the die, in the card of who plays. */
+  die?: ReactNode;
+  /** Ludo with local rules: the pawns they keep, and who keeps theirs. */
+  jail?: PlayerJail;
+  /** A computer plays this seat. */
+  bot?: boolean;
   /** The whole time of a turn, when it is not the usual one. */
   secondsTotal?: number;
   /** Everything to play the turn, for a frame that puts it in their card. */
   turn?: ReactNode;
   /** What is asked of them now, written in their own label. */
   message?: { name?: string; title: string; text: string; refused?: boolean };
+}
+
+export interface PlayerJail {
+  prisoners: { id: string; seat: number; name: string; mine: boolean }[];
+  kept: { name: string; count: number }[];
+  /** A 6 can take one out of here. */
+  choice?: { number: number; play: () => void };
 }
 
 /** From this many players, smaller labels. */

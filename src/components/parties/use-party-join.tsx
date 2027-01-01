@@ -8,7 +8,7 @@ import { PayCard } from "@/components/paid/pay-card";
 import { AskCard } from "@/components/realtime/match/ask-card";
 import { SignInCard } from "@/components/realtime/match/sign-in-card";
 import { ofName } from "@/lib/games/paid";
-import { gameName } from "@/lib/games/registry";
+import { tableTitle } from "@/lib/games/registry";
 import { termsOf } from "@/lib/games/stake";
 import { entryOf, type Party } from "@/lib/parties/parties";
 import { saveIntent, type Intent } from "@/lib/realtime/intent";
@@ -100,14 +100,14 @@ export function usePartyJoin({
           </>
         }
       >
-        {gameName(asked.party.game)}. L’hôte doit t’accepter pour jouer.
+        {tableTitle(asked.party.game.id, asked.party.room.metadata?.variant)}. L’hôte doit t’accepter pour jouer.
       </FrameCard>
     );
   } else if (asked && entry) {
     const { metadata } = asked.party.room;
     card = (
       <PayCard
-        gameTitle={gameName(asked.party.game)}
+        gameTitle={tableTitle(asked.party.game.id, metadata?.variant)}
         hostName={metadata?.hostName || "L’hôte"}
         players={metadata?.targetPlayers ?? 2}
         stake={entry}

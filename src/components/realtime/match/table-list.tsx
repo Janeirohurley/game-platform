@@ -12,7 +12,7 @@ import { PayCard } from "@/components/paid/pay-card";
 import { Face } from "@/components/profile/profile-shared";
 import { FrozenAlert } from "@/components/wallet/frozen-points";
 import { FROZEN, gainsOf, ofName, whole } from "@/lib/games/paid";
-import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { gameName, getGameBySlug, tableTitle, variantName } from "@/lib/games/registry";
 import { entryOf } from "@/lib/parties/parties";
 import { freeSeats, seatsToTakeOver } from "@/lib/realtime/quick-play";
 import { termsOf } from "@/lib/games/stake";
@@ -279,7 +279,7 @@ export function TableList({
       )}
       {paying && payingEntry && (
         <PayCard
-          gameTitle={title}
+          gameTitle={tableTitle(gameId, paying.metadata?.variant)}
           hostName={paying.metadata?.hostName || "L’hôte"}
           players={paying.metadata?.targetPlayers ?? 2}
           stake={payingEntry}
@@ -331,6 +331,7 @@ function Table({
     : `Table ${room.roomId.slice(0, 4).toUpperCase()}`;
   const entry = paidOpen ? entryOf(room) : null;
   const waiting = free !== null;
+  const rules = variantName(metadata?.gameId ?? "", metadata?.variant);
 
   return (
     <li
@@ -345,6 +346,7 @@ function Table({
         <h2 className="line-clamp-2 text-base leading-tight font-bold wrap-anywhere md:text-lg">
           {name}
         </h2>
+        {rules && <p className="text-[14.5px] font-bold text-[#5b3fd0]">{rules}</p>}
         <p className="text-[13.5px] text-[#6b6380] md:text-[14.5px]">
           {seated} {seated > 1 ? "joueurs" : "joueur"} sur {seats}
           {left > 0 && `, ${left > 1 ? `${left} places à reprendre` : "1 place à reprendre"}`}

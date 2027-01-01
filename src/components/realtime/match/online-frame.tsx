@@ -32,7 +32,7 @@ import { RoomChat } from "@/components/realtime/chat";
 import { FrozenAlert } from "@/components/wallet/frozen-points";
 import { ReportCard, type ReportTarget } from "@/components/reports/report-card";
 import { copyText } from "@/lib/copy-text";
-import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { gameName, getGameBySlug, tableTitle, variantName } from "@/lib/games/registry";
 import { FROZEN, gainsOf, isPaid, money, whole } from "@/lib/games/paid";
 import { setupKey, writeText } from "@/lib/games/stored-text";
 import { splitText } from "@/lib/games/stake";
@@ -66,6 +66,8 @@ type GameDetails = Pick<
   | "side"
   | "near"
   | "message"
+  | "jail"
+  | "die"
   | "seat"
   | "score"
   | "secondsTotal"
@@ -225,6 +227,7 @@ export function OnlineFrame({
           )
           : details.info,
       me,
+      bot: player.isBot,
       active: lobby.phase === "playing" && details.active,
       away: !player.isBot && !player.connected && !finished,
       host: player === host,
@@ -672,7 +675,7 @@ export function OnlineFrame({
         return (
           <PayCard
             key="ask"
-            gameTitle={nameOf(gameId)}
+            gameTitle={tableTitle(gameId, lobby.variant)}
             hostName={hostName}
             players={lobby.targetPlayers}
             stake={paid}
@@ -739,7 +742,7 @@ export function OnlineFrame({
         return (
           <PayCard
             key="ask"
-            gameTitle={nameOf(gameId)}
+            gameTitle={tableTitle(gameId, lobby.variant)}
             hostName={hostName}
             players={lobby.targetPlayers}
             stake={paid}
@@ -845,7 +848,7 @@ export function OnlineFrame({
               setupKey(gameId),
               JSON.stringify({
                 way: "online",
-                ways: { online: { options: { players, ...agreement?.options }, stake: { amount, split, unit } } },
+                ways: { online: { options: { players, variant: lobby.variant ?? "", ...agreement?.options }, stake: { amount, split, unit } } },
               }),
             );
             match.leave(`/games/${gameId}/prepare?mode=online`);
@@ -995,6 +998,7 @@ function WaitingBottom({
 }) {
   const { stake, players } = match.lobby;
   const { role } = match;
+  const rules = variantName(match.gameId, match.lobby.variant);
 
   if (isPaid(stake) && (role === "admin" || role === "player")) {
     const missing = Math.max(0, seatsToStart(match) - players.length);
@@ -1009,6 +1013,7 @@ function WaitingBottom({
                 ? "Tout le monde a payé"
                 : `${hostName} va démarrer`}
         </h2>
+        {rules && <p className="text-[14.5px] font-bold text-[#ffd54a]">{rules}</p>}
         <p className="mt-1 mb-3 text-[14.5px] text-[#d6cff0]">
           Tu peux encore partir : tes {money(stake.amount)} reviennent.
         </p>
@@ -1030,6 +1035,11 @@ function WaitingBottom({
 
   return (
     <div className="flex w-full flex-col items-center gap-2">
+      {rules && (
+        <p className="rounded-full bg-[#ffd54a] px-3 py-0.5 text-center text-sm font-bold text-[#14102b]">
+          {rules}
+        </p>
+      )}
       {isPaid(stake) && (
         <p className="rounded-full bg-white px-3 py-0.5 text-center text-sm font-bold text-[#14102b]">
           Entrée : {money(stake.amount)}. {splitText(stake.split)}

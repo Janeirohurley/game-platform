@@ -46,6 +46,8 @@
 .g .see { grid-column: span 4; order: 2; padding: 0 6px; font-size: 14.5px; min-height: 44px; }
 .see svg { display: none; }
 .see b { font-weight: 700; }
+.types { grid-column: 1 / -1; order: 1; display: flex; flex-wrap: wrap; gap: 8px; }
+.types li { flex: 1 1 210px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 2px 2px 14px; border-radius: 14px; background: #f5f2fc; font-size: 14.5px; font-weight: 700; }
 .off { background: #fbfaf7; }
 .off .icon { filter: grayscale(1); opacity: .6; }
 .err { grid-column: 1 / -1; order: 3; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; border-radius: 12px; background: #fde8e5; color: #a92318; font-weight: 600; font-size: 14.5px; line-height: 19px; }
@@ -91,6 +93,8 @@
   .first { grid-column: 9; }
   .g .see { grid-column: auto; order: 0; align-self: center; justify-self: center; width: 40px; padding: 0; min-height: 40px; }
   .err { margin: 0 14px 10px 0; order: 0; }
+  .types { order: 0; margin: 0 14px 10px 52px; }
+  .types li { flex: 0 1 auto; }
   .note { padding: 9px 20px; margin-top: 10px; font-size: 14px; line-height: 19px; }
   .note p + p { margin-top: 1px; }
 }

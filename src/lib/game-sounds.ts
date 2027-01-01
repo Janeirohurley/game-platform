@@ -141,6 +141,14 @@ function token(out: AudioNode, at: number, strength = 1) {
   rub(out, at, [2100, 1200], 0.32 * strength, 0.02);
 }
 
+/** Iron on iron: three notes that do not agree. `strength` 1 for the whole gate. */
+function iron(out: AudioNode, at: number, strength: number, pitch = 1) {
+  note(out, at, 1180 * pitch, 0.15 * strength, 0.16);
+  note(out, at, 1873 * pitch, 0.1 * strength, 0.11);
+  note(out, at, 3110 * pitch, 0.06 * strength, 0.06);
+  rub(out, at, [4200, 2600], 0.2 * strength, 0.03);
+}
+
 export const SOUNDS = {
   /* --- Ikibuguzo --- */
   pebble:
@@ -292,6 +300,37 @@ export const SOUNDS = {
     note(out, at + 0.07, 760, 0.17, 0.46, { to: 250 });
     note(out, at + 0.56, 290, 0.34, 0.09, { to: 220 });
     rub(out, at + 0.56, [1200, 600], 0.2, 0.03);
+  }) as Play,
+  /**
+   * A pawn goes to a cell: the knock, the gate that rises click by click, then it falls
+   * back and one bar comes loose. `lands`: when the first one is inside, in seconds.
+   */
+  jailed:
+    (count: number, lands: number, each: number): Play =>
+    (out, at) => {
+      note(out, at, 205, 0.5, 0.12, { to: 140 });
+      rub(out, at, [1500, 700], 0.38, 0.035);
+      rub(out, at + 0.14, [500, 1900], 0.12, 0.4);
+      for (let i = 0; i < 5; i += 1) iron(out, at + lands - 0.28 + i * 0.032, 0.28, 1.1 + i * 0.05);
+      for (let i = 0; i < count; i += 1) {
+        note(out, at + lands + i * each, 290, 0.34, 0.09, { to: 220 });
+      }
+      const falls = at + lands + (count - 1) * each + 0.1;
+      note(out, falls, 128, 0.5, 0.2, { to: 88 });
+      iron(out, falls, 1.15, 0.72);
+      iron(out, falls + 0.05, 0.6, 0.86);
+      // The loose bar knocks against the stone, less and less.
+      [0.15, 0.25, 0.33, 0.39, 0.44].forEach((time, k) =>
+        iron(out, falls + time, 0.55 - k * 0.1, 1.02 + (k % 2) * 0.09),
+      );
+    },
+  /** The gate rises, a pawn leaves, the gate falls back. */
+  freed: ((out, at) => {
+    for (let i = 0; i < 4; i += 1) iron(out, at + i * 0.032, 0.26, 1.1 + i * 0.06);
+    note(out, at + 0.14, 330, 0.2, 0.16, { to: 780 });
+    blade(out, at + 0.24, SCALE[4], 0.16, 0.4);
+    iron(out, at + 0.38, 0.6, 0.8);
+    note(out, at + 0.66, 290, 0.3, 0.09, { to: 220 });
   }) as Play,
   six: ((out, at) => {
     blade(out, at, SCALE[4], 0.18, 0.35);

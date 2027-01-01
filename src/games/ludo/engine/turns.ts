@@ -19,7 +19,22 @@
 
 import type { GameState, Player } from "../types/game";
 import { getTrack } from "../utils/positionUtils";
-import { destinationOf, grantsExtraTurn } from "../utils/rules";
+import { grantsExtraTurn, legalMoves } from "../utils/rules";
+
+/** Les coups du joueur courant avec ce dé. */
+export function movesOf(
+  { players, currentPlayerIndex, playerCount, variant }: GameState,
+  dice: number,
+) {
+  const seated = players.map(({ color, pieces }) => ({
+    color,
+    pieces: pieces.map(({ position, jailedBy }, index) => ({ index, position, jailedBy })),
+  }));
+  const mover = seated[currentPlayerIndex];
+  return mover
+    ? legalMoves(playerCount, mover.color, mover.pieces, dice, seated, variant)
+    : [];
+}
 
 /** Copie profonde du strict nécessaire : joueurs + pions. */
 function clonePlayers(players: readonly Player[]): Player[] {
@@ -55,21 +70,10 @@ export function withRoll(state: GameState, dice: number, now: number): GameState
   if (!current) return state;
 
   clearMoveFlags(players);
-  const track = getTrack(state.playerCount);
+  const moves = movesOf(state, dice);
+  for (const { pieceIndex } of moves) current.pieces[pieceIndex].canMove = true;
 
-  let moveable = 0;
-  for (const piece of current.pieces) {
-    const canMove =
-      destinationOf(
-        { index: 0, position: piece.position },
-        dice,
-        track.finishedPosition,
-      ) !== null;
-    piece.canMove = canMove;
-    if (canMove) moveable++;
-  }
-
-  if (moveable === 0) {
+  if (moves.length === 0) {
     return {
       ...state,
       players,
@@ -112,13 +116,12 @@ export function withMove(
   const piece = mover?.pieces[pieceIndex];
   if (!mover || !piece) return state;
 
-  const track = getTrack(state.playerCount);
-  const destination = destinationOf(
-    { index: pieceIndex, position: piece.position },
-    dice,
-    track.finishedPosition,
+  const track = getTrack(state.playerCount, state.variant);
+  const move = movesOf({ ...state, currentPlayerIndex: playerIndex }, dice).find(
+    (candidate) => candidate.pieceIndex === pieceIndex,
   );
-  if (destination === null) return state;
+  if (!move) return state;
+  const destination = move.toPosition;
 
   // Captures : anneau partagé uniquement, jamais une case sûre, jamais la
   // colonne maison. On compare des INDICES D'ANNEAU, pas des positions de
@@ -140,6 +143,7 @@ export function withMove(
           );
           if (opponentRing !== targetRing) continue;
           opponentPiece.position = -1;
+          if (track.rules.jail) opponentPiece.jailedBy = mover.color;
           captured = true;
         }
       });
@@ -147,6 +151,7 @@ export function withMove(
   }
 
   piece.position = destination;
+  delete piece.jailedBy;
 
   const finishedCount = mover.pieces.filter(
     (candidate) => candidate.position === track.finishedPosition,
