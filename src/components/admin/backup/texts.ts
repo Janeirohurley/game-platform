@@ -2,7 +2,7 @@ import type { CopyKind, PlaceKind } from "@/lib/backup/types";
 
 export const PLACES: Record<PlaceKind, { name: string; text: string }> = {
   sftp: { name: "Un autre serveur", text: "Par SSH, avec une clé. Aucun mot de passe." },
-  drive: { name: "Google Drive", text: "Tu autorises une fois avec ton compte Google." },
+  drive: { name: "Google Drive", text: "Avec ton propre accès Google, gratuit. On t’explique comment." },
   onedrive: { name: "OneDrive", text: "Tu autorises une fois avec ton compte Microsoft." },
   dropbox: { name: "Dropbox", text: "Tu autorises une fois avec ton compte Dropbox." },
   s3: { name: "Stockage S3", text: "Amazon, Cloudflare R2, Backblaze, Wasabi, MinIO…" },

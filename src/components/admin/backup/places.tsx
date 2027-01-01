@@ -6,7 +6,7 @@ import { addPlaceAction, askHostAction, checkPlaceAction, forgetPlaceAction, ope
 import type { NewPlace, PlaceKind } from "@/lib/backup/types";
 import { cn } from "cn";
 import { Modal, ModalActions, useAdminAction } from "../modal";
-import { BUTTON_MAUVE, BUTTON_PINK, BUTTON_YELLOW, FOCUS, HINT, SMALL } from "../ui";
+import { BUTTON_MAUVE, BUTTON_PINK, BUTTON_YELLOW, FOCUS, HINT, LINK, SMALL } from "../ui";
 import { Field, Problem, useStep } from "./shared";
 import { PLACES } from "./texts";
 
@@ -95,6 +95,27 @@ function CopyText({ label, text }: { label: string; text: string }) {
   );
 }
 
+/** Google refuses new accounts on the access every rclone shares: each site needs its own. */
+function GoogleSteps() {
+  return (
+    <>
+      <p className="mt-4 text-[15px] leading-[22px]">Google demande un accès à ton nom. C’est gratuit, à faire une seule fois :</p>
+      <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-[15px] leading-[22px]">
+        <li>
+          Ouvre{" "}
+          <a href="https://console.cloud.google.com" target="_blank" rel="noreferrer" className={LINK}>
+            console.cloud.google.com
+          </a>{" "}
+          et crée un projet.
+        </li>
+        <li>Cherche «&nbsp;Google Drive API&nbsp;» et active-la.</li>
+        <li>Dans «&nbsp;Écran de consentement OAuth&nbsp;», choisis «&nbsp;Externe&nbsp;», puis «&nbsp;Publier l’application&nbsp;». En mode «&nbsp;Test&nbsp;», Google coupe l’accès après 7 jours.</li>
+        <li>Dans «&nbsp;Clients&nbsp;», crée un client «&nbsp;Application de bureau&nbsp;». Google te donne les deux codes à coller ici.</li>
+      </ol>
+    </>
+  );
+}
+
 const isCloud = (kind: PlaceKind) => kind === "drive" || kind === "onedrive" || kind === "dropbox";
 
 function PlaceForm({ kind, onBack, onDone }: { kind: PlaceKind; onBack: () => void; onDone: () => void }) {
@@ -110,6 +131,12 @@ function PlaceForm({ kind, onBack, onDone }: { kind: PlaceKind; onBack: () => vo
   const add = useAdminAction({ inWindow: true });
   const field = (id: string, label: string, more: Partial<Parameters<typeof Field>[0]> = {}) => (
     <Field required id={`place-${id}`} label={label} value={typed[id] ?? ""} onChange={(event) => setTyped({ ...typed, [id]: event.target.value })} {...more} />
+  );
+  const own = (required: boolean) => (
+    <>
+      {field("id", "Identifiant client", { required })}
+      {field("secret", "Code secret du client", { required, type: "password", autoComplete: "new-password" })}
+    </>
   );
   const cloud = isCloud(kind);
   // First who answers there, or the link of the account; then the place itself.
@@ -181,11 +208,17 @@ function PlaceForm({ kind, onBack, onDone }: { kind: PlaceKind; onBack: () => vo
       {cloud && !link && (
         <>
           {field("folder", "Dossier", { hint: kind === "drive" ? "Il est créé pour toi. Le site ne voit que ses propres fichiers, jamais les autres." : undefined })}
-          <details className="mt-4 text-[15px]">
-            <summary className={cn("cursor-pointer rounded font-bold text-[#5b3fd0]", FOCUS)}>J’ai ma propre application {PLACES[kind].name}</summary>
-            {field("id", "Identifiant client", { required: false })}
-            {field("secret", "Code secret du client", { required: false, type: "password", autoComplete: "new-password" })}
-          </details>
+          {kind === "drive" ? (
+            <>
+              <GoogleSteps />
+              {own(true)}
+            </>
+          ) : (
+            <details className="mt-4 text-[15px]">
+              <summary className={cn("cursor-pointer rounded font-bold text-[#5b3fd0]", FOCUS)}>J’ai ma propre application {PLACES[kind].name}</summary>
+              {own(false)}
+            </details>
+          )}
         </>
       )}
       {link && (

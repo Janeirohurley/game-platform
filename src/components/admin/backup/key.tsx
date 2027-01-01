@@ -7,7 +7,7 @@ import { addKeyAction, keySavedAction, showKeyAction } from "@/lib/backup/action
 import { cn } from "cn";
 import { Modal, ModalActions, useAdminAction } from "../modal";
 import { BUTTON_MAUVE, BUTTON_YELLOW, FIELD, LABEL } from "../ui";
-import { Problem, useStep } from "./shared";
+import { CodeHelp, Problem, useStep } from "./shared";
 
 export function KeyButtons({ saved }: { saved: boolean }) {
   const [open, setOpen] = useState<"show" | "add" | null>(null);
@@ -57,6 +57,7 @@ function ShowKey({ onClose }: { onClose: () => void }) {
           }}
         >
           <CodeField autoFocus id="key-code" label="Ton code secret" value={code} onChange={setCode} />
+          <CodeHelp />
           <ModalActions onClose={onClose} disabled={code.length !== 6} pending={busy} error={problem}>
             Voir la clé
           </ModalActions>

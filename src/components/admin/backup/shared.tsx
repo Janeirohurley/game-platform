@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type ComponentProps } from "react";
 
 import { cn } from "cn";
-import { FIELD, HINT, LABEL } from "../ui";
+import { FIELD, HINT, LABEL, LINK } from "../ui";
 
 export function Field({ id, label, hint, className, ...input }: { id: string; label: string; hint?: string } & ComponentProps<"input">) {
   return (
@@ -18,6 +19,18 @@ export function Field({ id, label, hint, className, ...input }: { id: string; la
         </p>
       )}
     </div>
+  );
+}
+
+/** Under the secret code: which one it is, and where to choose it. In another tab, this window stays. */
+export function CodeHelp() {
+  return (
+    <p className={cn(HINT, "mt-2")}>
+      Les 6 chiffres qui protègent tes points, pas ceux de l’appli du téléphone.{" "}
+      <Link href="/code-secret" target="_blank" className={LINK}>
+        Choisir mon code secret
+      </Link>
+    </p>
   );
 }
 

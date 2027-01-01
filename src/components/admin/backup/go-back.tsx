@@ -10,7 +10,7 @@ import type { Job, Losses } from "@/lib/backup/types";
 import { cn } from "cn";
 import { Modal, ModalActions } from "../modal";
 import { BUTTON_YELLOW, HINT, LINES, points } from "../ui";
-import { Problem, useStep } from "./shared";
+import { CodeHelp, Problem, useStep } from "./shared";
 
 /** `copy` null: the last return is undone. */
 export function GoBack({ copy, children, className }: { copy: { name: string; at: string } | null; children: string; className: string }) {
@@ -107,6 +107,7 @@ function GoBackWindow({ copy, onClose }: { copy: { name: string; at: string } | 
         )}
         <p className="mt-3 text-[15px] leading-[22px]">Tout le monde devra se reconnecter. L’état de maintenant est gardé : tu pourras {copy ? "annuler pendant 7 jours" : "le retrouver dans les copies"}.</p>
         <CodeField id="back-code" label="Ton code secret" value={code} onChange={setCode} />
+        <CodeHelp />
         <ModalActions danger onClose={onClose} disabled={code.length !== 6 || !losses} pending={busy} error={problem}>
           {copy ? "Revenir" : "Annuler le retour"}
         </ModalActions>
