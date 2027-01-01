@@ -47,6 +47,7 @@ import { CallBar } from "./call-bar";
 import { Countdown } from "./countdown";
 import { JoinRequests } from "./join-requests";
 import { useMatch, type Match } from "./match-context";
+import { AskFailed } from "./net-window";
 import { PlayerCamera } from "./player-camera";
 import { PlayersPanel, type PanelPlayer } from "./players-panel";
 import { SettingsCard } from "./settings-card";
@@ -145,6 +146,8 @@ export function OnlineFrame({
   const [roster, setRoster] = useState<(EndPlayer & { isBot?: boolean })[]>([]);
   /** The state of my request whose card was put away. */
   const [seenRequest, setSeenRequest] = useState<string | null>(null);
+  /** The last request found no answer, and it was sent again. */
+  const [askedAgain, setAskedAgain] = useState(false);
   const [priceSeen, setPriceSeen] = useState(false);
   /** Who can be reported in the open window; more than one: it asks who. */
   const [reporting, setReporting] = useState<ReportTarget[] | null>(null);
@@ -747,6 +750,23 @@ export function OnlineFrame({
             }}
             onClose={watch}
             onFree={() => match.leave(`/games/${gameId}/play`)}
+          />
+        );
+      }
+      // Nobody refused: the request found no answer.
+      if (requestKey === "failed" && !request.reason && request.submit) {
+        return (
+          <AskFailed
+            key={`silent-${askedAgain}`}
+            gameId={gameId}
+            again={askedAgain}
+            paid={Boolean(paid)}
+            onRetry={() => {
+              setAskedAgain(true);
+              setSeenRequest(null);
+              request.submit?.();
+            }}
+            onClose={watch}
           />
         );
       }

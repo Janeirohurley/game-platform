@@ -11,6 +11,7 @@ import {
   hasSetup,
   seatViews,
   toLaunch,
+  deviceWay,
   waysOf,
   type WayId,
 } from "@/lib/games/setup";
@@ -52,6 +53,14 @@ test("each game offers the ways it can really play", () => {
   expect(labels("checkers")).toEqual(["En ligne", "Même écran"]);
   expect(labels("rally")).toEqual(["En ligne", "Ordinateur"]);
   expect(labels("tetris")).toEqual(["En ligne", "Seul"]);
+});
+
+test("without the server, each game says how to play", () => {
+  const way = (id: string) => deviceWay(game(id));
+  expect(way("ludo")).toEqual({ id: "solo", label: "Jouer contre l’ordinateur" });
+  expect(way("tetris")).toEqual({ id: "solo", label: "Jouer seul" });
+  expect(way("checkers")).toEqual({ id: "shared", label: "Jouer sur le même écran" });
+  expect(deviceWay({ ...game("ludo"), localModes: undefined })).toBeNull();
 });
 
 test("the registry offers exactly what the games accept", () => {

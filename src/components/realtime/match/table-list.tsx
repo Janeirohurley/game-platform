@@ -7,6 +7,7 @@ import { ChevronLeft, Eye, Zap } from "lucide-react";
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import { Coin } from "@/components/coins";
 import { BoxFace, BOX_SIZE } from "@/components/game-box";
+import { LoneCan } from "@/components/errors/art";
 import { PayCard } from "@/components/paid/pay-card";
 import { Face } from "@/components/profile/profile-shared";
 import { FrozenAlert } from "@/components/wallet/frozen-points";
@@ -19,6 +20,7 @@ import type { RoomListing } from "@/lib/realtime/types";
 import { cn } from "cn";
 
 import { AskCard } from "./ask-card";
+import { RefusalBanner } from "./refusal-banner";
 
 const LILITA = "font-(family-name:--font-lilita)";
 
@@ -54,7 +56,9 @@ export function TableList({
   rooms,
   loading,
   listError,
-  error,
+  refusal,
+  onWatchInstead,
+  onCloseRefusal,
   paidOpen,
   signedIn,
   onQuickPlay,
@@ -65,8 +69,11 @@ export function TableList({
   rooms: RoomListing[];
   loading: boolean;
   listError: string | null;
-  /** What went wrong with the last try. */
-  error: string | null;
+  /** Why the last try got no seat. */
+  refusal: string | null;
+  /** Undefined when that match cannot be watched. */
+  onWatchInstead?: () => void;
+  onCloseRefusal: () => void;
   /** The paid matches are open: prices show. */
   paidOpen: boolean;
   signedIn: boolean;
@@ -113,20 +120,15 @@ export function TableList({
         Changer de jeu
       </Link>
 
-      {error === FROZEN && <FrozenAlert />}
-      {error && error !== FROZEN && (
-        <p
-          role="alert"
-          className="mb-4 rounded-2xl bg-[#fde8e6] px-4 py-3 text-center font-semibold text-[#a51d12]"
-        >
-          {error}
-        </p>
+      {refusal === FROZEN && <FrozenAlert />}
+      {refusal && refusal !== FROZEN && (
+        <RefusalBanner text={refusal} onWatch={onWatchInstead} onClose={onCloseRefusal} />
       )}
 
       <div className="xl:grid xl:grid-cols-[340px_minmax(0,1fr)] xl:gap-x-16">
         <div>
           {game && (
-            <div aria-hidden className="mb-4 [--box:172px] max-xl:hidden">
+            <div aria-hidden className="mb-3.5 [--box:clamp(96px,20vh,172px)] max-xl:hidden">
               <div className={BOX_SIZE}>
                 <BoxFace game={game} />
               </div>
@@ -152,6 +154,7 @@ export function TableList({
             </p>
             <button
               type="button"
+              data-press="quick"
               onClick={onQuickPlay}
               className={cn(
                 BUTTON,
@@ -190,9 +193,24 @@ export function TableList({
 
           <section aria-label="Tables">
             {listError ? (
-              <p role="alert" className={cn(CARD, "px-4 py-8 text-center")}>
-                La liste des tables ne répond pas. On réessaie tout seul.
-              </p>
+              <div role="status" className={cn(CARD, "rounded-[22px] px-[18px] pt-5 pb-6 text-center md:py-9")}>
+                <div className="mx-auto mb-2 w-[150px] [--thread:#b87c00]">
+                  <LoneCan />
+                </div>
+                <h2 className={cn(LILITA, "text-[23px] leading-7")}>La liste ne répond pas</h2>
+                <p className="mt-0.5 text-[#5d5475]">
+                  On réessaie tout seul
+                  <span aria-hidden className="ml-1.5 inline-flex gap-1">
+                    {[0, 200, 400].map((delay) => (
+                      <i
+                        key={delay}
+                        style={{ animationDelay: `${delay}ms` }}
+                        className="size-[5px] rounded-full bg-[#5b3fd0] motion-safe:animate-pulse"
+                      />
+                    ))}
+                  </span>
+                </p>
+              </div>
             ) : loading && tables.length === 0 ? (
               <p role="status" className={cn(CARD, "px-4 py-8 text-center")}>
                 On cherche les tables…
@@ -236,6 +254,7 @@ export function TableList({
               Tu préfères la tienne ?
             </h2>
             <Link
+              data-press="open"
               href={`/games/${gameId}/prepare?mode=online`}
               className={cn(
                 BUTTON,
@@ -368,6 +387,7 @@ function Table({
         {waiting && (
           <button
             type="button"
+            data-press={`play:${room.roomId}`}
             onClick={onAsk}
             className={cn(ACTION, YELLOW, "md:order-2 md:min-w-[172px]")}
           >
@@ -385,6 +405,7 @@ function Table({
         )}
         <button
           type="button"
+          data-press={`watch:${room.roomId}`}
           onClick={onWatch}
           className={cn(ACTION, MAUVE, (waiting || left > 0) && "flex-none", "md:min-w-[104px]")}
         >

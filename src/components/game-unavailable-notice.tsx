@@ -14,10 +14,7 @@ export function GameUnavailableNotice({
   gameTitle,
   backHref,
   backLabel = "Retour au catalogue",
-  closed = false,
 }: {
-  /** Hidden by an administrator, not in development. */
-  closed?: boolean;
   gameTitle: string;
   backHref: string;
   backLabel?: string;
@@ -38,13 +35,12 @@ export function GameUnavailableNotice({
 
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-300">
-          {closed ? "Fermé" : "En développement"}
+          En développement
         </p>
         <h1 className="mt-2 text-xl font-semibold">{gameTitle}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-500 dark:text-white/50">
-          {closed
-            ? "Ce jeu n’est pas disponible pour le moment. Choisis-en un autre."
-            : "Ce jeu n’est pas encore ouvert au public. Reviens bientôt : il apparaîtra dans le catalogue dès qu’il sera prêt."}
+          Ce jeu n’est pas encore ouvert au public. Reviens bientôt : il apparaîtra dans le catalogue dès
+          qu’il sera prêt.
         </p>
       </div>
 

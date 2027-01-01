@@ -4,6 +4,7 @@ import type { PaidStake } from "@/lib/games/paid";
 import { Client, type Room } from "@colyseus/sdk";
 
 import { REALTIME_TOKEN_ENDPOINT, resolveRealtimeUrl } from "./config";
+import { PlainError } from "./failure";
 import type { LobbySnapshot, RoomListing } from "./types";
 
 /**
@@ -18,6 +19,9 @@ import type { LobbySnapshot, RoomListing } from "./types";
  * Ludo module.
  */
 
+/** A server which takes longer does not answer: the player may try again. */
+const WAIT_MS = 15_000;
+
 let cachedClient: Client | null = null;
 let cachedUrl: string | null = null;
 
@@ -28,7 +32,10 @@ export function getRealtimeClient(): Client {
   // wrong host.
   const url = resolveRealtimeUrl();
   if (!cachedClient || cachedUrl !== url) {
-    cachedClient = new Client(url);
+    // No seat is taken by this request, so no entry either: safe to give up.
+    cachedClient = new Client(url, {
+      fetchFn: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(WAIT_MS) }),
+    });
     cachedUrl = url;
   }
   return cachedClient;
@@ -38,19 +45,16 @@ export function getRealtimeClient(): Client {
 export async function fetchRealtimeToken(): Promise<string> {
   const response = await fetch(REALTIME_TOKEN_ENDPOINT, {
     cache: "no-store",
+    signal: AbortSignal.timeout(WAIT_MS),
   });
   if (!response.ok) {
-    throw new Error(
-      response.status === 401
-        ? "Connecte-toi avant de jouer en ligne."
-        : response.status === 403
-          ? "Un compte agent ne joue pas."
-          : "Impossible d'obtenir le jeton temps réel.",
-    );
+    if (response.status === 401) throw new PlainError("Connecte-toi avant de jouer en ligne.");
+    if (response.status === 403) throw new PlainError("Un compte agent ne joue pas.");
+    throw new Error(`The site gave no realtime token (${response.status}).`);
   }
   const payload = (await response.json()) as { token?: string };
   if (!payload.token) {
-    throw new Error("Jeton temps réel invalide.");
+    throw new Error("The realtime token is missing.");
   }
   return payload.token;
 }
@@ -62,13 +66,14 @@ export async function fetchRealtimeToken(): Promise<string> {
 export async function fetchGuestRealtimeToken(): Promise<string> {
   const response = await fetch(`${REALTIME_TOKEN_ENDPOINT}?scope=spectator`, {
     cache: "no-store",
+    signal: AbortSignal.timeout(WAIT_MS),
   });
   if (!response.ok) {
-    throw new Error("Impossible d'obtenir l'accès spectateur.");
+    throw new Error(`The site gave no guest token (${response.status}).`);
   }
   const payload = (await response.json()) as { token?: string };
   if (!payload.token) {
-    throw new Error("Jeton spectateur invalide.");
+    throw new Error("The guest token is missing.");
   }
   return payload.token;
 }
@@ -89,7 +94,24 @@ export async function createRoom(
 ): Promise<Room<LobbySnapshot>> {
   const client = getRealtimeClient();
   const token = await fetchRealtimeToken();
-  return client.create(gameId, { targetPlayers, bots, token, ...(entry && { entry }) });
+  return orLeave(client.create(gameId, { targetPlayers, bots, token, ...(entry && { entry }) }));
+}
+
+/**
+ * A new table which opens after we gave up is left at once: it closes and gives
+ * the entry back. Only for a new table: leaving a match under way loses it.
+ */
+export function orLeave<Table extends Pick<Room, "leave">>(opening: Promise<Table>, ms = 2 * WAIT_MS): Promise<Table> {
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      reject(new Error("The table took too long to open."));
+    }, ms);
+    opening
+      .then((room) => (late ? void room.leave() : resolve(room)), reject)
+      .finally(() => clearTimeout(timer));
+  });
 }
 
 /**

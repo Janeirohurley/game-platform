@@ -18,6 +18,7 @@ const CARD =
 export function FrameCard({
   title,
   image,
+  art,
   children,
   actions,
   onClose,
@@ -26,6 +27,8 @@ export function FrameCard({
   title: ReactNode;
   /** Half above the card. */
   image?: ReactNode;
+  /** A drawing standing on the edge of the card: something went wrong. */
+  art?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
   onClose?: () => void;
@@ -54,20 +57,21 @@ export function FrameCard({
       )}
       <h2
         id={titleId}
-        className="font-(family-name:--font-lilita) text-[32px] leading-none text-balance"
+        className={cn("font-(family-name:--font-lilita) text-balance", art ? "text-[31px] leading-[1.05]" : "text-[32px] leading-none")}
       >
         {title}
       </h2>
       {children && (
-        <div className="mt-3 text-[17px] text-[#6b6380]">{children}</div>
+        <div className={cn("text-[17px]", art ? "mt-2.5 leading-[25px] text-pretty text-[#4c4561]" : "mt-3 text-[#6b6380]")}>{children}</div>
       )}
-      {actions && <div className="mt-6 flex flex-col gap-3">{actions}</div>}
+      {actions && <div className={cn("flex flex-col", art ? "mt-5 gap-3.5" : "mt-6 gap-3")}>{actions}</div>}
     </>
   );
 
   return (
     <dialog
       ref={dialog}
+      role={art ? "alertdialog" : undefined}
       data-end={image ? undefined : true}
       tabIndex={-1}
       aria-labelledby={titleId}
@@ -82,13 +86,19 @@ export function FrameCard({
       className={cn(
         "m-auto outline-none max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto text-center text-[#14102b] backdrop:bg-[#14102b]/60",
         // The dialog scrolls: a picture above the card needs room inside it.
-        image ? "bg-transparent" : CARD,
+        image || art ? "bg-transparent" : CARD,
+        art && "backdrop:bg-[#14102b]/87",
         "max-w-[420px]",
         className,
         image && "p-0 pt-[72px] lg:p-0 lg:pt-[88px]",
       )}
     >
-      {image ? <div data-end className={cn(CARD, "shadow-none lg:px-9")}>
+      {art ? (
+        <>
+          <div className="relative mx-auto -mb-[7px] w-[min(330px,88%)]">{art}</div>
+          <div className={cn(CARD, "rounded-[26px] pt-[26px] pb-3 shadow-none")}>{content}</div>
+        </>
+      ) : image ? <div data-end className={cn(CARD, "shadow-none lg:px-9")}>
           {content}
         </div> : content}
     </dialog>

@@ -295,7 +295,7 @@ export function useMatchRoom(options: UseMatchRoomOptions): MatchController {
   const requestJoin = useCallback(() => {
     if (!room) {
       setJoinRequestStatus("failed");
-      setJoinRequestError("Connexion indisponible. Réessaie lorsque la room sera reconnectée.");
+      setJoinRequestError("Connexion indisponible. Réessaie quand la table sera revenue.");
       return;
     }
     const terminal = ["accepted", "rejected", "cancelled", "expired"].includes(
@@ -320,9 +320,8 @@ export function useMatchRoom(options: UseMatchRoomOptions): MatchController {
     } catch (sendError) {
       retryRequestAfterReconnect.current = true;
       setJoinRequestStatus("failed");
-      setJoinRequestError(
-        sendError instanceof Error ? sendError.message : "La demande n'a pas pu être envoyée.",
-      );
+      console.error("[table]", sendError);
+      setJoinRequestError("Ta demande n’est pas partie. Réessaie.");
     }
   }, [joinRequestStatus, joinedRoomId, room, viewerUserId]);
 

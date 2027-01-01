@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ListFilter, X, Zap } from "lucide-react";
 
 import { ARCADE_FONTS } from "@/components/arcade-fonts";
+import { RefusalBanner } from "@/components/realtime/match/refusal-banner";
 import { BUTTON, BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
 import {
   CARD, gamePicture, INK, LILITA, MAUVE, Panel, PARTY_LIST, PartyCard, Pawn,
@@ -200,9 +201,9 @@ export function PartiesBrowser({ viewer }: { viewer: PartyViewer }) {
       </div>
 
       {notice && (
-        <p role="alert" className="mt-4 rounded-2xl bg-[#fde8e6] px-4 py-3 text-center font-semibold text-[#a51d12]">
-          {notice}
-        </p>
+        <div className="mt-4 -mb-4">
+          <RefusalBanner text={notice} onClose={() => setNotice(null)} />
+        </div>
       )}
 
       {nobody ? (

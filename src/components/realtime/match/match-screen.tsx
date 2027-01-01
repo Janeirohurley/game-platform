@@ -677,9 +677,8 @@ export function MatchScreen({
     } catch (error) {
       retryRequestAfterReconnect.current = true;
       setJoinRequestStatus("failed");
-      setJoinRequestError(
-        error instanceof Error ? error.message : "Ta demande n’est pas partie.",
-      );
+      console.error("[table]", error);
+      setJoinRequestError("Ta demande n’est pas partie.");
     }
   };
 
@@ -755,10 +754,8 @@ export function MatchScreen({
     try {
       room.send("closeRoom", {});
     } catch (error) {
-      setPendingAction({
-        kind: "closing",
-        error: error instanceof Error ? error.message : "Le serveur ne répond pas.",
-      });
+      console.error("[table]", error);
+      setPendingAction({ kind: "closing", error: "Le serveur ne répond pas." });
       return;
     }
     actionTimer.current = setTimeout(() => {

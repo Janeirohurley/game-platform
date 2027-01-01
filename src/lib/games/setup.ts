@@ -99,6 +99,14 @@ export function waysOf(game: GameEntry): Way[] {
   return ways;
 }
 
+/** How to play without the server, on this device; null: no such way. */
+export function deviceWay(game: GameEntry): { id: WayId; label: string } | null {
+  const ways = waysOf(game);
+  const solo = ways.find(({ id }) => id === "solo");
+  if (solo) return { id: "solo", label: solo.counts[0] === 1 ? "Jouer seul" : "Jouer contre l’ordinateur" };
+  return ways.some(({ id }) => id === "shared") ? { id: "shared", label: "Jouer sur le même écran" } : null;
+}
+
 /** The game opens at once when the page would offer no choice at all. */
 export function hasSetup(game: GameEntry): boolean {
   const ways = waysOf(game);

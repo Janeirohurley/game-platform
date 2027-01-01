@@ -28,6 +28,7 @@ import {
   readRoomIdFromUrl,
   readRoomSession,
 } from "@/lib/realtime/session-url";
+import { isAuthRequiredError, sortFailure } from "@/lib/realtime/failure";
 import { rankQuickPlayCandidates } from "@/lib/realtime/quick-play";
 import {
   INTENT_EVENT,
@@ -37,12 +38,10 @@ import {
 } from "@/lib/realtime/intent";
 import { forgetSeat } from "@/lib/realtime/use-seat";
 import { clearLaunch, readLaunch } from "@/lib/games/launch";
-import {
-  refusalText,
-  type PaidStake,
-} from "@/lib/games/paid";
+import type { PaidStake } from "@/lib/games/paid";
 import type { Launch } from "@/lib/games/setup";
 
+import { NetWindow, type NetAction } from "./net-window";
 import { OnlineMatch } from "./online-match";
 import { SignInCard } from "./sign-in-card";
 import { TableList } from "./table-list";
@@ -71,17 +70,6 @@ export interface PlayOnlineProps {
 /** Started or full since the list was drawn. */
 const SEAT_TAKEN = [4010, 4011];
 
-/** The refusals of the game server when joining, by code. */
-const REFUSALS: Record<number, string> = {
-  522: "Cette table n’existe plus.",
-  4009: "Tu es déjà à cette table, dans un autre onglet.",
-  4010: "La partie a commencé. Tu peux la regarder.",
-  4011: "La table est pleine. Tu peux la regarder.",
-  4012: "Cette table est fermée.",
-  4013: "Tu as quitté cette partie. Tu peux seulement la regarder.",
-  4014: "Ce jeu n’est pas disponible pour le moment.",
-};
-
 type PendingJoin = {
   roomId: string;
   mode: "play" | "watch";
@@ -89,21 +77,18 @@ type PendingJoin = {
   agreed?: string;
 };
 
-/**
- * Detects the platform's "no session" answer from a token fetch — the
- * cue to open the sign-in card instead of a bare error banner.
- */
-function isAuthRequiredError(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("Connecte-toi");
+/** One try which got no seat: what to say, and how to do the same again. */
+interface Try {
+  action: NetAction;
+  retry: () => void;
+  /** The button which started it, in the list: the focus goes back there. */
+  press: string;
+  /** To watch instead, when the server allows it. */
+  roomId?: string;
+  paid?: boolean;
+  /** Where « Fermer » leads; by default the list stays. */
+  onClose?: () => void;
 }
-
-/** At a paid table, the message of the server is the reason itself. */
-const paidRefusal = (error: unknown): string => {
-  const { code, message } = (error ?? {}) as { code?: number; message?: string };
-  // No answer at all: nobody here knows whether the entry left.
-  return refusalText(code === 4020 ? message : "unavailable") ??
-    "Ta table n’a pas pu s’ouvrir. Réessaie.";
-};
 
 export function PlayOnline({
   gameId,
@@ -121,7 +106,12 @@ export function PlayOnline({
     requested: number;
     seated: number;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Said by the server, above the list. */
+  const [refusal, setRefusal] = useState<{ text: string; roomId?: string } | null>(null);
+  /** No answer: a window, until the player closes it or tries again. */
+  const [silence, setSilence] = useState<(Try & { offline: boolean; again: boolean }) | null>(null);
+  /** This try follows one the server did not answer. */
+  const secondTry = useRef(false);
   const [askSignIn, setAskSignIn] = useState(false);
   const [agreed, setAgreed] = useState<string>();
 
@@ -134,18 +124,28 @@ export function PlayOnline({
   /** Quick play opens the SMALLEST table: the fastest one to fill. */
   const smallestTable = counts[0] ?? 2;
 
+  const fail = useCallback((error: unknown, tried: Try) => {
+    const failure = sortFailure(error);
+    const again = secondTry.current;
+    secondTry.current = false;
+    if (failure.kind === "refused") {
+      setRefusal({ text: failure.text, roomId: failure.canWatch ? tried.roomId : undefined });
+    } else {
+      const offline = failure.kind === "offline";
+      setSilence({ ...tried, offline, again: again && !offline });
+    }
+    return failure;
+  }, []);
+
   // ------------------------------------------------------------------
   // Refresh survival: the URL carries the room id, sessionStorage the
   // reconnection token. On mount, restore instead of bouncing the viewer
   // back to the list — the server kept their seat (grace window).
   // ------------------------------------------------------------------
   const restoredForRef = useRef<string | null>(null);
-  useEffect(() => {
-    const urlRoomId = readRoomIdFromUrl();
-    if (!urlRoomId || restoredForRef.current === urlRoomId) return;
-    restoredForRef.current = urlRoomId;
-    setRestoring(true);
-    void (async () => {
+  const restore = useCallback(
+    async function restoreTable(urlRoomId: string) {
+      setRestoring(true);
       try {
         const session = readRoomSession(urlRoomId);
         const mode = session?.mode ?? "watch";
@@ -163,17 +163,28 @@ export function PlayOnline({
         persistRoomSession(joined, mode);
         setRoom(joined);
       } catch (restoreError) {
-        // Room gone (closed, disposed) or session expired: clean slate.
-        clearRoomSession(urlRoomId);
-        const { code = 0 } = restoreError as { code?: number };
-        setError(
-          (code !== 522 && REFUSALS[code]) ||
-            "Cette table n’existe plus. Voici les autres.",
-        );
+        const failure = fail(restoreError, {
+          action: "join",
+          press: "quick",
+          retry: () => void restoreTable(urlRoomId),
+          onClose: () => clearRoomSession(urlRoomId),
+        });
+        if (failure.kind === "refused") {
+          // Room gone (closed, disposed) or session expired: clean slate.
+          clearRoomSession(urlRoomId);
+          if (failure.code === 522) setRefusal({ text: "Cette table n’existe plus. Voici les autres." });
+        }
       } finally {
         setRestoring(false);
       }
-    })();
+    },
+    [fail, gameId],
+  );
+  useEffect(() => {
+    const urlRoomId = readRoomIdFromUrl();
+    if (!urlRoomId || restoredForRef.current === urlRoomId) return;
+    restoredForRef.current = urlRoomId;
+    void restore(urlRoomId);
     // Mount only: re-running this would fight the live room state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -199,8 +210,8 @@ export function PlayOnline({
   );
 
   const handleJoin = useCallback(
-    (join: PendingJoin, asked = false) => {
-      setError(null);
+    function joinTable(join: PendingJoin, asked = false) {
+      setRefusal(null);
       setAgreed(join.agreed);
       if (join.agreed) {
         // A new yes to the price, not the end of an older request.
@@ -218,25 +229,32 @@ export function PlayOnline({
             setPendingJoin(null);
             return;
           }
-          const { code = 0 } = joinError as { code?: number };
-          const text = REFUSALS[code] ?? "Impossible de rejoindre cette table.";
+          const failure = fail(joinError, {
+            action: "join",
+            press: `${join.mode}:${join.roomId}`,
+            roomId: join.mode === "play" ? join.roomId : undefined,
+            retry: () => joinTable(join, asked),
+            onClose: () => {
+              const back = asked ? takeBack(join.roomId) : null;
+              if (back) router.replace(back);
+            },
+          });
           // Chosen on another page: the answer goes back there.
-          const back = asked ? takeBack(join.roomId) : null;
-          if (back) {
+          const back = asked && failure.kind === "refused" ? takeBack(join.roomId) : null;
+          if (back && failure.kind === "refused") {
             saveNotice(
-              SEAT_TAKEN.includes(code) && join.mode === "play"
+              SEAT_TAKEN.includes(failure.code) && join.mode === "play"
                 ? "Cette place vient d’être prise."
-                : text,
+                : failure.text,
             );
             router.replace(back);
             return;
           }
-          setError(text);
         }
         setPendingJoin(null);
       })();
     },
-    [joinExisting, router, viewerUserId],
+    [fail, joinExisting, router, viewerUserId],
   );
 
   // Coming from « Parties » or from the way back to a match: that table, once.
@@ -294,12 +312,13 @@ export function PlayOnline({
   );
 
   const startCreation = useCallback(
-    ({ players, bots, options, stake }: Launch) => {
+    function create(launch: Launch) {
+      const { players, bots, options, stake } = launch;
       if (viewerUserId === "") {
         setAskSignIn(true);
         return;
       }
-      setError(null);
+      setRefusal(null);
       setCreating(true);
       void (async () => {
         try {
@@ -312,20 +331,18 @@ export function PlayOnline({
             setAskSignIn(true);
             return;
           }
-          setError(
-            REFUSALS[(createError as { code?: number }).code === 4014 ? 4014 : 0] ??
-            (stake
-              ? paidRefusal(createError)
-              : createError instanceof Error
-              ? createError.message
-              : "Ta table n’a pas pu s’ouvrir. Réessaie."),
-          );
+          fail(createError, {
+            action: "open",
+            press: "open",
+            paid: Boolean(stake),
+            retry: () => create(launch),
+          });
         } finally {
           setCreating(false);
         }
       })();
     },
-    [openTable, viewerUserId],
+    [fail, openTable, viewerUserId],
   );
 
   // Coming from "Prépare ta partie": open that table, once.
@@ -334,7 +351,6 @@ export function PlayOnline({
     if (launch?.way !== "online" || readRoomIdFromUrl()) return;
     clearLaunch(gameId);
     // Handed over once by the browser storage, it cannot be derived.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     startCreation(launch);
   }, [gameId, startCreation]);
 
@@ -353,12 +369,12 @@ export function PlayOnline({
   // gone by the time we dial it: falling back to opening our own is part
   // of the normal path, not error handling.
   // ------------------------------------------------------------------
-  const quickPlay = useCallback(() => {
+  const quickPlay = useCallback(function play() {
     if (viewerUserId === "") {
       setAskSignIn(true);
       return;
     }
-    setError(null);
+    setRefusal(null);
 
     // A price is never paid by surprise.
     const candidates = rankQuickPlayCandidates(matchList.rooms).filter(
@@ -395,17 +411,13 @@ export function PlayOnline({
           setAskSignIn(true);
           return;
         }
-        setError(
-          quickError instanceof Error
-            ? quickError.message
-            : "Ta table n’a pas pu s’ouvrir. Réessaie.",
-        );
+        fail(quickError, { action: "open", press: "quick", retry: play });
       } finally {
         setPendingJoin(null);
         setCreating(false);
       }
     })();
-  }, [joinExisting, matchList.rooms, openTable, smallestTable, viewerUserId]);
+  }, [fail, joinExisting, matchList.rooms, openTable, smallestTable, viewerUserId]);
 
   // ------------------------------------------------------------------
   // Render.
@@ -420,6 +432,7 @@ export function PlayOnline({
         return;
       }
     }
+    secondTry.current = false;
     setRoom(null);
     setPendingJoin(null);
     setCreating(false);
@@ -463,7 +476,11 @@ export function PlayOnline({
         rooms={matchList.rooms}
         loading={matchList.loading}
         listError={matchList.error}
-        error={error}
+        refusal={refusal?.text ?? null}
+        onWatchInstead={
+          refusal?.roomId ? () => handleJoin({ roomId: refusal.roomId!, mode: "watch" }) : undefined
+        }
+        onCloseRefusal={() => setRefusal(null)}
         onQuickPlay={quickPlay}
         paidOpen={paidOpen}
         onAsk={(roomId, terms) => {
@@ -473,6 +490,28 @@ export function PlayOnline({
         signedIn={viewerUserId !== ""}
         onWatch={(roomId) => handleJoin({ roomId, mode: "watch" })}
       />
+      {silence && (
+        <NetWindow
+          gameId={gameId}
+          action={silence.action}
+          offline={silence.offline}
+          again={silence.again}
+          paid={silence.paid}
+          onRetry={() => {
+            secondTry.current = !silence.offline;
+            setSilence(null);
+            silence.retry();
+          }}
+          onClose={() => {
+            setSilence(null);
+            silence.onClose?.();
+            // The list was off the screen during the try: its button is a new one.
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>(`[data-press="${silence.press}"]`)?.focus(),
+            );
+          }}
+        />
+      )}
       {askSignIn && <SignInCard onClose={() => setAskSignIn(false)} />}
     </ArcadeShell>
   );

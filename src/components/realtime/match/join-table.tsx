@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Room } from "@colyseus/sdk";
 
@@ -12,6 +12,7 @@ import {
 } from "@/components/game-frame/frame-card";
 import { GameLoading } from "@/components/game-frame/game-loading";
 import { gameName, getGameBySlug } from "@/lib/games/registry";
+import { isAuthRequiredError, sortFailure } from "@/lib/realtime/failure";
 import { forgetSeat } from "@/lib/realtime/use-seat";
 import { joinRoom, reconnectRoom, watchRoom } from "@/lib/realtime";
 import {
@@ -20,6 +21,7 @@ import {
   readRoomSession,
 } from "@/lib/realtime/session-url";
 
+import { NetWindow } from "./net-window";
 import { OnlineMatch } from "./online-match";
 import { SignInCard } from "./sign-in-card";
 
@@ -48,32 +50,54 @@ export function JoinTable({
   const [closed, setClosed] = useState(closedAtFirst);
   const [askSignIn, setAskSignIn] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      const session = readRoomSession(roomId);
-      if (!session) return setBusy(false);
-      try {
-        const { mode } = session;
-        const room = await reconnectRoom(session.reconnectionToken).catch(
-          () => enter(gameId, roomId, mode),
-        );
-        if (cancelled) {
-          void room.leave();
-          return;
-        }
-        persistRoomSession(room, mode);
-        setSeat({ room, mode });
-      } catch {
-        clearRoomSession(roomId);
-        if (!cancelled) setError("Tu n’es plus à cette table. Réessaie.");
-      } finally {
-        if (!cancelled) setBusy(false);
+  /** The server did not answer: a window instead of the card. */
+  const [silence, setSilence] = useState<{ offline: boolean; again: boolean; retry: () => void } | null>(null);
+  const secondTry = useRef(false);
+
+  function fail(joinError: unknown, retry: () => void) {
+    const failure = sortFailure(joinError);
+    const again = secondTry.current;
+    secondTry.current = false;
+    if (failure.kind !== "refused") {
+      const offline = failure.kind === "offline";
+      setSilence({ offline, again: again && !offline, retry });
+      return;
+    }
+    clearRoomSession(roomId);
+    if (failure.code === 522 || failure.code === 4012) setClosed(true);
+    else setError(failure.text);
+  }
+
+  /** A reload takes the same place back. `isHere`: still on this page. */
+  async function restore(isHere = () => true) {
+    const session = readRoomSession(roomId);
+    if (!session) return setBusy(false);
+    setBusy(true);
+    try {
+      const { mode } = session;
+      const room = await reconnectRoom(session.reconnectionToken).catch(
+        () => enter(gameId, roomId, mode),
+      );
+      if (!isHere()) {
+        void room.leave();
+        return;
       }
-    })();
+      persistRoomSession(room, mode);
+      setSeat({ room, mode });
+    } catch (joinError) {
+      if (isHere()) fail(joinError, () => void restore());
+    } finally {
+      if (isHere()) setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    let here = true;
+    void restore(() => here);
     return () => {
-      cancelled = true;
+      here = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per table
   }, [gameId, roomId]);
 
   const join = async (mode: Mode) => {
@@ -88,10 +112,8 @@ export function JoinTable({
       persistRoomSession(room, mode);
       setSeat({ room, mode });
     } catch (joinError) {
-      clearRoomSession(roomId);
-      const message = joinError instanceof Error ? joinError.message : "";
-      if (/not found/i.test(message)) setClosed(true);
-      else setError(message || "Impossible de rejoindre cette table.");
+      if (isAuthRequiredError(joinError)) setAskSignIn(true);
+      else fail(joinError, () => void join(mode));
     } finally {
       setBusy(false);
     }
@@ -119,7 +141,20 @@ export function JoinTable({
   const game = getGameBySlug(gameId);
   return (
     <ArcadeShell>
-      {askSignIn ? (
+      {silence ? (
+        <NetWindow
+          gameId={gameId}
+          action="join"
+          offline={silence.offline}
+          again={silence.again}
+          onRetry={() => {
+            secondTry.current = !silence.offline;
+            setSilence(null);
+            silence.retry();
+          }}
+          onClose={() => setSilence(null)}
+        />
+      ) : askSignIn ? (
         <SignInCard onClose={() => setAskSignIn(false)} />
       ) : closed ? (
         <FrameCard
