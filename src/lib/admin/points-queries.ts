@@ -3,7 +3,7 @@
  *
  * Balances are ALWAYS summed live from `ledger_entries` — there is no
  * cached balance column to drift. Reads never lock and never mutate.
- * Robots have no points: they are never listed nor counted here.
+ * Robots receive no points: one is listed only while it holds old ones, to take them back.
  */
 
 import { and, count, desc, eq, isNull, or, sql } from "drizzle-orm";
@@ -23,6 +23,7 @@ export interface UserBalanceRow {
   userId: string;
   email: string;
   image: string | null;
+  isBot: boolean;
   /** The tag, else the name of the account. */
   name: string;
   balanceMinor: number;
@@ -30,11 +31,13 @@ export interface UserBalanceRow {
 
 const BALANCE = sql<string>`coalesce(sum(${ledgerEntries.amountMinor}), 0)::bigint`;
 
+const HOLDS_POINTS = sql`(select sum(l.amount_minor) from wallets w join ledger_entries l on l.wallet_id = w.id where w.user_id = ${user.id} and w.currency = ${POINTS_CURRENCY}) > 0`;
+
 /** One page of players with their live balance (0 when no wallet yet), the richest first. */
 export async function listUsersWithBalance(options: Slice & { search: string }) {
   const { search, page, pageSize } = options;
   const where = and(
-    eq(user.isBot, false),
+    or(eq(user.isBot, false), HOLDS_POINTS),
     isNull(user.deletedAt),
     search
       ? or(contains(user.email, search), contains(user.name, search), contains(profiles.username, search))
@@ -46,6 +49,7 @@ export async function listUsersWithBalance(options: Slice & { search: string }) 
       userId: user.id,
       email: user.email,
       image: user.image,
+      isBot: user.isBot,
       name: user.name,
       gamerTag: profiles.username,
       balance: BALANCE,

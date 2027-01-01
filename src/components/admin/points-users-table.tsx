@@ -11,8 +11,8 @@ import { BUTTON_MAUVE, BUTTON_YELLOW, count, FOCUS, List, SMALL, Who } from "./u
 export function PointsUsersTable({ rows }: { rows: UserBalanceRow[] }) {
   const [open, setOpen] = useState<{ row: UserBalanceRow; start: "credit" | "debit" } | null>(null);
   const who = (row: UserBalanceRow) => (
-    <Who image={row.image} name={row.name}>
-      {row.email}
+    <Who image={row.image} robot={row.isBot} name={row.name}>
+      {row.isBot ? "Robot" : row.email}
     </Who>
   );
 
@@ -41,9 +41,11 @@ export function PointsUsersTable({ rows }: { rows: UserBalanceRow[] }) {
                 <button type="button" disabled={row.balanceMinor <= 0} onClick={() => setOpen({ row, start: "debit" })} className={cn(BUTTON_MAUVE, SMALL)}>
                   Retirer
                 </button>
-                <button type="button" onClick={() => setOpen({ row, start: "credit" })} className={cn(BUTTON_YELLOW, SMALL)}>
-                  Ajouter des points
-                </button>
+                {!row.isBot && (
+                  <button type="button" onClick={() => setOpen({ row, start: "credit" })} className={cn(BUTTON_YELLOW, SMALL)}>
+                    Ajouter des points
+                  </button>
+                )}
               </span>
             ),
           },
@@ -51,8 +53,8 @@ export function PointsUsersTable({ rows }: { rows: UserBalanceRow[] }) {
         block={(row) => (
           <button
             type="button"
-            onClick={() => setOpen({ row, start: "credit" })}
-            aria-label={`Points de ${row.name} : ${row.balanceMinor}. Ajouter ou retirer`}
+            onClick={() => setOpen({ row, start: row.isBot ? "debit" : "credit" })}
+            aria-label={`Points de ${row.name} : ${row.balanceMinor}. ${row.isBot ? "Retirer" : "Ajouter ou retirer"}`}
             className={cn("flex min-h-[66px] w-full cursor-pointer items-center gap-3 rounded-lg py-2", FOCUS)}
           >
             <span className="min-w-0 flex-1">{who(row)}</span>

@@ -16,6 +16,8 @@ export interface PointsTarget {
   userId: string;
   name: string;
   balanceMinor: number;
+  /** A robot only gives points back. */
+  isBot?: boolean;
 }
 
 /** 0, which is refused, for anything but an amount of this currency. */
@@ -97,17 +99,19 @@ export function PointsWindow({
           );
         }}
       >
-        <Choices
-          label="Ajouter ou retirer"
-          hideLabel
-          className="mt-5"
-          value={direction}
-          onChange={setDirection}
-          options={[
-            { value: "credit", label: "Ajouter" },
-            { value: "debit", label: "Retirer" },
-          ]}
-        />
+        {!target.isBot && (
+          <Choices
+            label="Ajouter ou retirer"
+            hideLabel
+            className="mt-5"
+            value={direction}
+            onChange={setDirection}
+            options={[
+              { value: "credit", label: "Ajouter" },
+              { value: "debit", label: "Retirer" },
+            ]}
+          />
+        )}
         {add && (
           <Choices
             label="C’est quoi ?"
@@ -168,7 +172,9 @@ export function PointsWindow({
           required={!sale}
           className={cn(FIELD, "mt-2 h-[50px]")}
         />
-        <p className={cn(HINT, "mt-1.5")}>{target.name} verra ce mouvement dans son historique{!sale && ", et lira ce texte dans son mail"}.</p>
+        {!target.isBot && (
+          <p className={cn(HINT, "mt-1.5")}>{target.name} verra ce mouvement dans son historique{!sale && ", et lira ce texte dans son mail"}.</p>
+        )}
         <div
           id="points-after"
           aria-live="polite"

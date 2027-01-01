@@ -83,7 +83,6 @@ export default async function AdminPointsPage({ searchParams }: { searchParams: 
             page={page}
             pageSize={PAGE_SIZE}
             total={total}
-            note=", sans les robots"
             href={(to) => hrefWith(PATH, { q: search, page: to })}
           />
           <p className="mt-4 text-center text-sm text-balance text-[#6b6380] lg:hidden">

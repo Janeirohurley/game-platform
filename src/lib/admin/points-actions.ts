@@ -52,7 +52,7 @@ export async function adjustPointsAction(
   try {
     const parsed = adminAdjustPointsSchema.parse(input);
     target = await targetOf(parsed.targetUserId);
-    if (target.isBot) return { ok: false, message: "Un robot ne reçoit pas de points." };
+    if (target.isBot && parsed.direction === "credit") return { ok: false, message: "Un robot ne reçoit pas de points." };
     const sale = parsed.kind === "sale" ? parsed : null;
     if (sale && sale.currency !== (await getWalletSettings()).currency) {
       return { ok: false, message: "La monnaie a changé dans Tarifs. Ferme cette fenêtre et recommence." };
