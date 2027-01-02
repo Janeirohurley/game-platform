@@ -1,110 +1,78 @@
 "use client";
 
-import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { X } from "lucide-react";
 
-import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { BUTTON_YELLOW, FOCUS } from "@/components/arcade-styles";
-import { CardButton, FrameCard } from "@/components/game-frame/frame-card";
+import { CardButton } from "@/components/game-frame/frame-card";
 import { useMedia } from "@/games/ikibuguzo/use-media";
 import { useStoredText, writeText } from "@/lib/games/stored-text";
-import { askInstall, useInstallWay, type InstallWay } from "@/lib/install";
+import { askInstall, useInstallWay } from "@/lib/install";
 import { cn } from "cn";
 
 /** The invitation was answered, yes or no: it never comes back. */
 const ANSWERED = "arena:install";
+const answer = () => writeText(ANSWERED, "1");
 
-const STEPS: Record<Exclude<InstallWay, "prompt">, string[]> = {
-  ios: ["Touche le bouton Partager du navigateur.", "Choisis « Sur l’écran d’accueil ».", "Touche « Ajouter »."],
-  menu: ["Touche les trois points du navigateur.", "Choisis « Ajouter à l’écran d’accueil ».", "Touche « Ajouter »."],
-};
-
-function useInstall() {
-  const way = useInstallWay();
-  const [open, setOpen] = useState(false);
-
-  function install() {
-    if (way !== "prompt") return setOpen(true);
-    writeText(ANSWERED, "1");
-    void askInstall().catch((error: unknown) => console.error("[install]", error));
-  }
-  function close() {
-    writeText(ANSWERED, "1");
-    setOpen(false);
-  }
-
-  const steps = open && way && way !== "prompt" && (
-    <FrameCard
-      className={ARCADE_FONTS}
-      title="Installer Game Arena"
-      onClose={close}
-      actions={
-        <CardButton main onClick={close}>
-          J’ai compris
-        </CardButton>
-      }
-    >
-      <ol className="list-decimal space-y-2 pl-6 text-left">
-        {STEPS[way].map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
-    </FrameCard>
+/** At the foot of the pages. Nothing in the application itself. */
+export function InstallLink() {
+  if (!useInstallWay()) return null;
+  return (
+    <Link href="/application" className={cn("flex min-h-11 items-center underline-offset-4 hover:text-white hover:underline", FOCUS)}>
+      Télécharger l’application
+    </Link>
   );
-  return { way, install, steps };
 }
 
-/** At the foot of the pages, for whoever looks for it. Nothing once the site is installed. */
-export function InstallLink() {
-  const { way, install, steps } = useInstall();
-  if (!way) return null;
+/** On the page of the application, where the browser installs by itself. */
+export function InstallButton() {
+  if (useInstallWay() !== "prompt") return null;
   return (
-    <>
-      <button
-        type="button"
-        onClick={install}
-        className={cn("flex min-h-11 cursor-pointer items-center underline-offset-4 hover:text-white hover:underline", FOCUS)}
+    <div className="mt-4 grid">
+      <CardButton
+        onClick={() => {
+          answer();
+          void askInstall().catch((error: unknown) => console.error("[install]", error));
+        }}
       >
-        Installer l’application
-      </button>
-      {steps}
-    </>
+        Installer depuis ce navigateur
+      </CardButton>
+    </div>
   );
 }
 
 /** On the home page of a phone, until it is answered once. */
 export function InstallInvite() {
-  const { way, install, steps } = useInstall();
+  const way = useInstallWay();
   const touch = useMedia("(pointer: coarse)");
   const answered = useStoredText(ANSWERED) !== null;
   if (!way || !touch || answered) return null;
   return (
     <aside
-      aria-label="Installer l’application"
+      aria-label="L’application"
       className="relative z-10 mx-auto flex w-[calc(100%-2rem)] max-w-[460px] items-center gap-2.5 rounded-2xl bg-[#fffdf7] py-2 pr-1 pl-2.5 text-[15px] leading-[1.2] text-[#14102b]"
     >
       <Image src="/icons/icon-192.png" alt="" width={40} height={40} className="shrink-0" />
-      <p className="min-w-0 flex-1 font-bold">Game Arena sur ton écran d’accueil</p>
-      <button
-        type="button"
-        onClick={install}
+      <p className="min-w-0 flex-1 font-bold">Joue mieux avec l’application</p>
+      <Link
+        href="/application"
+        onClick={answer}
         className={cn(
           BUTTON_YELLOW,
-          "mb-1 min-h-11 shrink-0 cursor-pointer rounded-xl px-4 font-(family-name:--font-lilita) text-[17px] shadow-[0_4px_0_#b87c00] outline-[#5b3fd0] focus-visible:outline-3",
+          "mb-1 flex min-h-11 shrink-0 items-center rounded-xl px-4 font-(family-name:--font-lilita) text-[17px] shadow-[0_4px_0_#b87c00] outline-[#5b3fd0] focus-visible:outline-3",
         )}
       >
-        Installer
-      </button>
+        Télécharger
+      </Link>
       <button
         type="button"
         aria-label="Ne plus proposer"
-        onClick={() => writeText(ANSWERED, "1")}
+        onClick={answer}
         className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-xl outline-[#5b3fd0] focus-visible:outline-3"
       >
         <X aria-hidden className="size-5" />
       </button>
-      {steps}
     </aside>
   );
 }

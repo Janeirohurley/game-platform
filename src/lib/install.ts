@@ -7,8 +7,8 @@ interface InstallPromptEvent extends Event {
   prompt: () => Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-/** `prompt`: the browser asks by itself. `ios`, `menu`: the player does it in the menus of the browser. */
-export type InstallWay = "prompt" | "ios" | "menu";
+/** `prompt`: the browser installs the site by itself. `page`: /application says how to do it. */
+export type InstallWay = "prompt" | "page";
 
 let waiting: InstallPromptEvent | null = null;
 let installed = false;
@@ -35,14 +35,10 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** How this browser installs the site. Null: already installed, or it cannot. */
+/** Null in the application, the one of the APK as well as the one of the browser. */
 export function installWay(): InstallWay | null {
   if (installed || !matchMedia("(display-mode: browser)").matches) return null;
-  if (waiting) return "prompt";
-  const { userAgent, maxTouchPoints } = navigator;
-  // An iPad says it is a Mac.
-  if (/iPhone|iPad|iPod/.test(userAgent) || (userAgent.includes("Macintosh") && maxTouchPoints > 1)) return "ios";
-  return /Android.*Firefox/.test(userAgent) ? "menu" : null;
+  return waiting ? "prompt" : "page";
 }
 
 export const useInstallWay = () => useSyncExternalStore(subscribe, installWay, () => null);

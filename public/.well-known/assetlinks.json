@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rundinova.gamearena",
+      "sha256_cert_fingerprints": ["72:F8:85:1C:DF:24:40:7D:43:EB:07:BF:23:D3:A9:98:1D:AC:28:5F:40:D7:B3:4A:76:E6:80:49:96:13:FB:9C"]
+    }
+  }
+]
