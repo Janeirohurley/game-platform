@@ -298,6 +298,20 @@ html[data-jeu] dialog {
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
+/* The installed application, on a phone: a long press selects nothing there, on any page */
+@media (pointer: coarse) and (not (display-mode: browser)) {
+  html,
+  dialog {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(input, textarea) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
 /* A finger pulled down never reloads a match */
 html[data-jeu] {
   overscroll-behavior: none;

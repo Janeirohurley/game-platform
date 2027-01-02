@@ -33,6 +33,12 @@ window.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
   return answer;
 } as typeof fetch;
 
+// In the installed application, a long press on a link opens no menu of the browser.
+window.addEventListener("contextmenu", (event) => {
+  if (!matchMedia("(pointer: coarse) and (not (display-mode: browser))").matches) return;
+  if (!(event.target instanceof Element && event.target.closest("input, textarea"))) event.preventDefault();
+});
+
 // A whole new page: the old one stays on the screen until the first answer.
 window.addEventListener("beforeunload", () => void begin());
 
