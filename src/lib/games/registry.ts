@@ -99,10 +99,9 @@ export interface GameEntry {
   /**
    * Whether the realtime server can seat platform bots for this game.
    *
-   * Not cosmetic: the server attaches a brain to a bot seat through
-   * `attachBrain`, which only `LudoRoom` overrides. A bot seated in any
-   * other game would hold a seat and never play — it would freeze the
-   * table rather than fill it. Flip this on only once that game's room
+   * Not cosmetic: only the rooms of Ludo and Checkers play for a bot. In
+   * any other game it would hold a seat and never play — it would freeze
+   * the table rather than fill it. Flip this on only once that game's room
    * implements a brain.
    */
   supportsBots?: boolean;
@@ -228,6 +227,18 @@ export const LUDO_HINTS: GameOption = {
 };
 export const NO_HINTS_PAID = "Pas d’aide dans une partie payante : à toi de compter.";
 
+/** The levels of our own computer players, here and on the server. */
+const COMPUTER_LEVEL: GameOption = {
+  id: "level",
+  label: "Niveau",
+  values: [
+    { value: "easy", label: "Facile" },
+    { value: "normal", label: "Normal" },
+    { value: "hard", label: "Difficile" },
+  ],
+  initial: "normal",
+};
+
 export const GAMES: readonly GameEntry[] = [
   {
     id: "ludo",
@@ -244,7 +255,6 @@ export const GAMES: readonly GameEntry[] = [
     // client offers but the server refuses would only fail at creation.
     maxPlayers: 8,
     allowedPlayerCounts: [2, 3, 4, 5, 6, 7, 8],
-    // The only game with a brain today (bots/brain/ludo-bot-driver.ts).
     supportsBots: true,
     status: "live",
     playableOnline: true,
@@ -264,16 +274,7 @@ export const GAMES: readonly GameEntry[] = [
         { name: "Rose", color: "#ff74b4" },
         { name: "Turquoise", color: "#12bfc4" },
       ],
-      seatLevel: {
-        id: "level",
-        label: "Niveau",
-        values: [
-          { value: "easy", label: "Facile" },
-          { value: "normal", label: "Normal" },
-          { value: "hard", label: "Difficile" },
-        ],
-        initial: "normal",
-      },
+      seatLevel: COMPUTER_LEVEL,
       online: [
         LUDO_RULES,
         LUDO_HINTS,
@@ -301,22 +302,39 @@ export const GAMES: readonly GameEntry[] = [
     slug: "checkers",
     title: "Checkers",
     description:
-      "Le jeu de dames classique — capture obligatoire, rafles et promotion en dame. À deux sur un écran ou en ligne.",
+      "Le jeu de dames classique — capture obligatoire, rafles et promotion en dame. Contre l’ordinateur, à deux sur un écran ou en ligne.",
     category: "Board",
     minPlayers: 2,
     maxPlayers: 2,
+    supportsBots: true,
     status: "live",
     playableOnline: true,
     image: "/covers/checkers.jpg",
     name: "Dames",
     color: "#7d2b18",
     art: "/home/checkers.svg",
-    localModes: ["shared"],
+    localModes: ["shared", "solo"],
     setup: {
       seats: [
         { name: "Blancs", color: "#f3ead6" },
         { name: "Rouges", color: "#e3261f" },
       ],
+      solo: {
+        players: [2],
+        options: [
+          {
+            id: "color",
+            label: "Ta couleur",
+            values: [
+              { value: 0, label: "Blancs" },
+              { value: 1, label: "Rouges" },
+            ],
+            initial: 0,
+            note: "Les blancs commencent.",
+          },
+          COMPUTER_LEVEL,
+        ],
+      },
     },
     icon: "CH",
     accent: "from-amber-300 via-orange-500 to-rose-700",

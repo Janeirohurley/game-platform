@@ -52,7 +52,7 @@ test("each game offers the ways it can really play", () => {
 
   expect(labels("ludo")).toEqual(["En ligne", "Même écran", "Ordinateur"]);
   expect(labels("chess")).toEqual(["En ligne", "Même écran", "Ordinateur"]);
-  expect(labels("checkers")).toEqual(["En ligne", "Même écran"]);
+  expect(labels("checkers")).toEqual(["En ligne", "Même écran", "Ordinateur"]);
   expect(labels("rally")).toEqual(["En ligne", "Ordinateur"]);
   expect(labels("tetris")).toEqual(["En ligne", "Seul"]);
 });
@@ -61,7 +61,8 @@ test("without the server, each game says how to play", () => {
   const way = (id: string) => deviceWay(game(id));
   expect(way("ludo")).toEqual({ id: "solo", label: "Jouer contre l’ordinateur" });
   expect(way("tetris")).toEqual({ id: "solo", label: "Jouer seul" });
-  expect(way("checkers")).toEqual({ id: "shared", label: "Jouer sur le même écran" });
+  expect(way("checkers")).toEqual({ id: "solo", label: "Jouer contre l’ordinateur" });
+  expect(deviceWay({ ...game("checkers"), localModes: ["shared"] })).toEqual({ id: "shared", label: "Jouer sur le même écran" });
   expect(deviceWay({ ...game("ludo"), localModes: undefined })).toBeNull();
 });
 
@@ -93,7 +94,7 @@ test("the registry offers exactly what the games accept", () => {
 
 test("impossible or unreadable memories are ignored", () => {
   expect(cleanChoices(game("ludo"), "{oops").way).toBe("online");
-  expect(cleanChoices(game("checkers"), '{"way":"solo"}').way).toBe("online");
+  expect(cleanChoices(dominos, '{"way":"solo"}').way).toBe("online");
 
   const { choices } = table(game("tetris"), "solo", {
     options: { startLines: 99, startLevel: "6", other: 1 },

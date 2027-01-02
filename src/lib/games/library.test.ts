@@ -37,7 +37,7 @@ test("modes follow what each game really offers", () => {
   const mode = (id: "solo" | "shared" | "group") =>
     ids(filterGames(listGames(), { ...none, mode: id })).sort();
 
-  expect(mode("solo")).toEqual(["chess", "ikibuguzo", "ludo", "rally", "tetris"]);
+  expect(mode("solo")).toEqual(["checkers", "chess", "ikibuguzo", "ludo", "rally", "tetris"]);
   expect(mode("shared")).toEqual(["checkers", "chess", "ikibuguzo", "ludo"]);
   expect(mode("group")).toEqual(["ludo", "tetris"]);
 });

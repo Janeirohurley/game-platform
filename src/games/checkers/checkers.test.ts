@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { chooseMove } from "./engine/brain";
 import { decodeBoard, encodeBoard } from "./engine/board";
 import { applyMove, createInitialState, legalMoves } from "./engine/rules";
 import type { GameState } from "./engine/types";
@@ -78,4 +79,23 @@ test("the five ends say their real reason", () => {
   expect(say("forfeit", "white")).toBe("Bien joué ! Aline a quitté la partie.");
   expect(endText({ winner: null, reason: "idle-plies" }, NAMES, "white").title).toBe("Partie nulle");
   expect(endText({ winner: "black", reason: "captured-all" })).toEqual({ title: "Les rouges gagnent !", text: "Les blancs n’ont plus de pion." });
+});
+
+test("the computer sees further at each level, and always plays a legal move", () => {
+  // Kept the same from one run to the next.
+  let seed = 11;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // Whole games: the better level never loses.
+  for (const [strong, weak] of [["normal", "easy"], ["hard", "normal"]] as const) {
+    for (const side of ["white", "black"] as const) {
+      let state = createInitialState();
+      while (state.outcome.kind === "playing") {
+        const move = chooseMove(state, state.turn === side ? strong : weak, random)!;
+        expect(legalMoves(state)).toContainEqual(move);
+        state = applyMove(state, move);
+      }
+      expect(state.outcome.kind === "win" ? state.outcome.winner : side).toBe(side);
+      expect(chooseMove(state, strong)).toBeNull();
+    }
+  }
 });
