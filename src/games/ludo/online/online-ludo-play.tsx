@@ -19,6 +19,8 @@ import { ordinal } from "@/lib/games/stake";
 import { playNow, SOUNDS } from "@/lib/game-sounds";
 import type { LudoPlayerView } from "@/lib/realtime/types";
 
+import { unpackThrow, type PackedThrow } from "../components/dice-physics";
+import { powerAfter } from "../components/dice-hold";
 import { LudoFrame } from "../components/ludo-frame";
 import { finishedPositionFor } from "../data/boardPositions";
 import {
@@ -200,7 +202,7 @@ export function OnlineLudoPlay({
     finishedPosition,
     gameState.diceValue,
   );
-  const { throwDice } = show;
+  const { throwDice, shakeDice } = show;
 
   // Everything the room tells about the game. Arrivals and departures
   // belong to the table: see `MatchScreen`.
@@ -218,16 +220,31 @@ export function OnlineLudoPlay({
       (message: {
         userId: string;
         name?: string;
-        value: number;
+        /** Null: the die leans, the throw does not count. */
+        value: number | null;
         playable?: number;
+        passes?: boolean;
+        throw?: PackedThrow;
       }) => {
         setSent(null);
         setForced(null);
         throwDice({
           player: message.userId,
           value: message.value,
-          nothing: message.playable === 0,
+          nothing: message.value !== null && message.playable === 0,
+          passes: message.passes,
+          thrown: message.throw && unpackThrow(message.throw),
         });
+      },
+    );
+
+    const offShakes = room.onMessage(
+      "diceShakes",
+      ({ userId, on }: { userId: string; on: boolean }) => {
+        const since = performance.now();
+        shakeDice(
+          on ? { player: userId, power: () => powerAfter(performance.now() - since) } : null,
+        );
       },
     );
 
@@ -248,10 +265,11 @@ export function OnlineLudoPlay({
 
     return () => {
       offDice();
+      offShakes();
       offAuto();
       offArrived();
     };
-  }, [room, viewerUserId, say, throwDice]);
+  }, [room, viewerUserId, say, throwDice, shakeDice]);
 
   // Twice the same intent on the same state is one too many.
   const position = `${snapshot.currentTurn}|${dice}|${Object.values(show.seen).join()}`;
@@ -262,11 +280,17 @@ export function OnlineLudoPlay({
     return () => window.clearTimeout(timer);
   }, [sent]);
 
-  const handleRollDice = useCallback(() => {
-    if (!isMyTurn || dice !== 0 || waitingAnswer) return;
+  const handleRollDice = useCallback((power: number) => {
+    if (!isMyTurn || dice !== 0 || waitingAnswer) return shakeDice(null);
     setSent(position);
-    room.send("rollDice", {});
-  }, [room, isMyTurn, dice, waitingAnswer, position]);
+    room.send("rollDice", { power });
+  }, [room, isMyTurn, dice, waitingAnswer, position, shakeDice]);
+
+  /** The others see the die shake too. */
+  const handleHold = useCallback((power: (() => number) | null) => {
+    shakeDice(power && { player: viewerUserId, power });
+    room.send("diceShakes", { on: power !== null });
+  }, [room, viewerUserId, shakeDice]);
 
   const handlePieceIndexSelect = useCallback(
     (pieceIndex: number) => {
@@ -317,6 +341,7 @@ export function OnlineLudoPlay({
     secondsLeft,
     secondsTotal: snapshot.turnDurationMs / 1_000 || undefined,
     onRoll: handleRollDice,
+    onHold: handleHold,
     onMove: handlePieceIndexSelect,
   });
 

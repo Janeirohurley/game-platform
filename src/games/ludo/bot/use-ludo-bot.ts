@@ -20,6 +20,7 @@ import { useEffect, useRef } from "react";
 import type { GameState, LudoColor } from "../types/game";
 import { movesOf } from "../engine/turns";
 import type { RulePiece, SeatedPlayer } from "../utils/rules";
+import { powerAfter, QUICK } from "../components/dice-hold";
 import { chooseMove } from "./bot";
 import type { BotContext, BotDifficulty } from "./types";
 
@@ -30,13 +31,17 @@ import type { BotContext, BotDifficulty } from "./types";
  */
 const ROLL_DELAY_MS = [1_100, 1_900] as const;
 const MOVE_DELAY_MS = [900, 1_900] as const;
+/** Il secoue le dé ou non, et aussi longtemps qu'il veut. */
+const HOLD_MS = [400, 1_800] as const;
 const between = ([from, to]: readonly [number, number]) => from + Math.random() * (to - from);
 
 export interface LudoBotHandlers {
   /** Le bot n'agit que si la partie est en cours (mode local). */
   enabled: boolean;
-  /** Identique au bouton « Lancer le dé » d'un humain. */
-  onRoll: () => void;
+  /** Identique au bouton « Lancer le dé » d'un humain, avec sa force. */
+  onRoll: (power: number) => void;
+  /** Le bot secoue le dé dans sa carte ; null s'il le repose sans lancer. */
+  onHold: (power: (() => number) | null) => void;
   /** Joue le pion d'index donné chez le joueur courant (comme un clic). */
   onMove: (pieceIndex: number) => void;
 }
@@ -65,6 +70,7 @@ function buildContext(state: GameState, color: LudoColor): BotContext {
 export function useLudoBot(gameState: GameState, handlers: LudoBotHandlers): void {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduledKeyRef = useRef<string | null>(null);
+  const holdingRef = useRef(false);
   const stateRef = useRef(gameState);
   const handlersRef = useRef(handlers);
 
@@ -81,6 +87,8 @@ export function useLudoBot(gameState: GameState, handlers: LudoBotHandlers): voi
         clearTimeout(timerRef.current);
         timerRef.current = null;
       }
+      if (holdingRef.current) handlersRef.current.onHold(null);
+      holdingRef.current = false;
     };
 
     if (!handlers.enabled || gameState.gamePhase !== "playing") {
@@ -114,7 +122,16 @@ export function useLudoBot(gameState: GameState, handlers: LudoBotHandlers): voi
       if (latest.gamePhase !== "playing" || !bot?.isBot) return;
 
       if (latest.diceValue === null) {
-        handlersRef.current.onRoll();
+        if (Math.random() < 0.5) return handlersRef.current.onRoll(QUICK);
+        const since = performance.now();
+        const held = between(HOLD_MS);
+        holdingRef.current = true;
+        handlersRef.current.onHold(() => powerAfter(performance.now() - since));
+        timerRef.current = setTimeout(() => {
+          timerRef.current = null;
+          holdingRef.current = false;
+          handlersRef.current.onRoll(powerAfter(held));
+        }, held);
         return;
       }
 

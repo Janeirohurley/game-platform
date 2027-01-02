@@ -11,7 +11,8 @@ import { END_IMAGE, RulesCard, RulesIcon } from "@/components/game-frame/wooden-
 import { tableTitle } from "@/lib/games/registry";
 
 import { RULES, StandingsCard, StandingsIcon, StandingsList } from "./components/cards";
-import { Dice, TurnPanel } from "./components/turn-panel";
+import { QUICK } from "./components/dice-hold";
+import { Dice, TurnPanel, type ThrowActions } from "./components/turn-panel";
 import { PawnImage, WoodenBoard } from "./components/wooden-board";
 import { themeFor } from "./data/boardTheme";
 import { LUDO_PALETTE, type LudoColor, type LudoVariant } from "./data/track";
@@ -51,6 +52,7 @@ export function useLudoView({
   secondsLeft,
   secondsTotal,
   onRoll,
+  onHold,
   onMove,
   onDigit,
   onBusyKey,
@@ -80,7 +82,9 @@ export function useLudoView({
   places?: Record<string, number>;
   secondsLeft: number | null;
   secondsTotal?: number;
-  onRoll: () => void;
+  onRoll: (power: number) => void;
+  /** The button is held: the strength so far; null when nothing is thrown after all. */
+  onHold: (power: (() => number) | null) => void;
   onMove: (pieceIndex: number) => void;
   /** A digit while no roll waits (local game). */
   onDigit?: (value: number) => void;
@@ -89,7 +93,8 @@ export function useLudoView({
 }) {
   const { walk, roll, last, busy } = show;
 
-  // The turn may have passed already: who is being shown keeps the word.
+  // The turn may have passed already: who is being shown keeps the word. Then the die
+  // goes from the board to the card of who plays next.
   const heldBy = roll?.player ?? walk?.player;
   const speaker = (heldBy && players.find(({ id }) => id === heldBy)) || current;
   const mine = speaker !== undefined && who(speaker) !== "theirs";
@@ -115,6 +120,11 @@ export function useLudoView({
   const colors = themeFor(shape).players;
 
   const number = roll ? roll.value : walk ? show.face : dice;
+  const throwActions: ThrowActions = {
+    onHold,
+    onThrow: onRoll,
+    onCancel: () => onHold(null),
+  };
   const message =
     phase === "finished"
       ? { title: "Partie finie", text: "Bravo à tous" }
@@ -128,6 +138,8 @@ export function useLudoView({
           dice: number,
           choices: choices.length,
           nothing: roll?.nothing ?? false,
+          invalid: roll !== null && !roll.rolling && roll.value === null,
+          passes: roll?.passes,
           forced: walk !== null && forced === walk.player,
           moving: walk !== null,
           // Its first cell, before the step and after it.
@@ -228,7 +240,7 @@ export function useLudoView({
           roll={
             phase === "playing" && mine && canAct && (number === null || roll?.rolling)
               ? canRoll
-                ? onRoll
+                ? throwActions
                 : null
               : undefined
           }
@@ -255,7 +267,7 @@ export function useLudoView({
       if (roll?.rolling) return onBusyKey?.();
       if (enter && canRoll) {
         event.preventDefault();
-        onRoll();
+        onRoll(QUICK);
       } else if (digit && choices.length > 0) {
         const choice = choices.find(({ number }) => number === digit);
         if (choice) onMove(choice.move.pieceIndex);

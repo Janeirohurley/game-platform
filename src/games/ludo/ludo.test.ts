@@ -140,9 +140,11 @@ test("the messages of the turn", () => {
   const aline = { mine: false, name: "Aline", color: "red" } as const;
   const news = { victims: [aline], finished: false, six: true };
 
-  expect(say({})).toBe("À toi de jouer / Lance le dé");
-  expect(say({ who: "shared", color: "red" })).toBe("Au rouge de jouer / Lance le dé");
-  expect(say({ who: "shared", color: "orange" })).toBe("À l’orange de jouer / Lance le dé");
+  expect(say({})).toBe("À toi de jouer / Appuie, ou garde appuyé pour secouer");
+  expect(say({ invalid: true })).toBe("Lancer invalide / Le dé est resté penché. Relance");
+  expect(say({ invalid: true, passes: true })).toBe("Lancer invalide / Cinq fois de suite : le tour passe");
+  expect(say({ who: "shared", color: "red" })).toBe("Au rouge de jouer / Appuie, ou garde appuyé pour secouer");
+  expect(say({ who: "shared", color: "orange" })).toBe("À l’orange de jouer / Appuie, ou garde appuyé pour secouer");
   expect(say({ dice: 6, choices: 4 })).toBe("Tu as fait 6 / Choisis un pion");
   expect(say({ dice: 3, choices: 1 })).toBe("Tu as fait 3 / Joue ce pion");
   expect(say({ dice: 4, nothing: true })).toBe("Tu as fait 4 / Aucun pion ne peut bouger");

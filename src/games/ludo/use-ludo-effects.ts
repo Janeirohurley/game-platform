@@ -2,15 +2,17 @@
 
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
 
-import { animate, effects, effectsOn, GOLD, hop, pop, shake, spotOn } from "@/lib/game-effects";
+import { animate, effects, effectsOn, GOLD, hop, pop, shake } from "@/lib/game-effects";
 import { playNow, SOUNDS } from "@/lib/game-sounds";
 
+import { EDGES } from "./components/dice-physics";
+import { DiceView, type BoardPlace } from "./components/dice-view";
 import type { LudoColor, LudoVariant } from "./data/track";
 import { pawnImage } from "./labels";
-import { JAILED, spotOf, turned, type Spot } from "./pieces";
+import { cornersOf, JAILED, spotOf, turned, type Spot } from "./pieces";
 import type { Player } from "./types/game";
 import styles from "./components/ludo.module.css";
-import { isStill, ROLL_MS, STEP_MS, type LudoShow } from "./use-ludo-show";
+import { isStill, STEP_MS, type LudoShow } from "./use-ludo-show";
 import { getTrack } from "./utils/positionUtils";
 
 export const PAWN_LIGHTS: Record<LudoColor, string> = {
@@ -26,6 +28,12 @@ export const PAWN_LIGHTS: Record<LudoColor, string> = {
 const WHITE = "#fffdf7";
 /** From five players a cell is small: the effect stays readable. */
 const sizeOf = (u: number) => Math.max(u, 21);
+
+/** One in the card, one under the board: only one is seen. */
+const seenDie = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-de]")].find(
+    (element) => element.getClientRects().length > 0,
+  ) ?? null;
 
 /** What is seen and heard of the board. It only reads what is being shown. */
 export function useLudoEffects(
@@ -44,7 +52,7 @@ export function useLudoEffects(
     angle: number;
   },
 ) {
-  const { roll, walk, last, seen } = show;
+  const { roll, walk, last, seen, hand, out, back } = show;
 
   const ownerOf = (id: string) => {
     const player = players.find(({ pieces }) => pieces.some((piece) => piece.id === id));
@@ -68,18 +76,75 @@ export function useLudoEffects(
 
   /* The die ------------------------------------------------------------------- */
 
+  const die = useRef<DiceView>(null);
+  const boardPlace = useRef<() => BoardPlace | null>(() => null);
+  useLayoutEffect(() => {
+    boardPlace.current = () => {
+      const board = root.current;
+      if (!board) return null;
+      const { x, y } = place(board, { x: 0, z: 0 });
+      const u = board.getBoundingClientRect().width / Number.parseFloat(getComputedStyle(board).getPropertyValue("--l"));
+      return { x, y, u, edge: EDGES[cornersOf(playerCount).length], angle };
+    };
+  });
+  useLayoutEffect(() => {
+    const view = new DiceView(seenDie, () => boardPlace.current(), ({ force, border }) =>
+      playNow(SOUNDS.diceHits(force, border)),
+    );
+    die.current = view;
+    // The board moves once the frame has found its new places.
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(view.resized)));
+    });
+    const board = root.current;
+    if (board) observer.observe(board);
+    if (board?.parentElement) observer.observe(board.parentElement);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      view.stop();
+    };
+  }, [root]);
+
+  // In its card: nothing is drawn any more.
+  const home = !hand && !out;
+  useLayoutEffect(() => {
+    if (home) die.current?.stop();
+  }, [home]);
+
+  const shakeIt = useEffectEvent((power: () => number) => die.current?.shake(show.face, power));
+  useEffect(() => {
+    if (!hand || isStill()) return;
+    shakeIt(hand.power);
+    let timer = 0;
+    const knock = () => {
+      playNow(SOUNDS.diceShakes(hand.power()));
+      timer = window.setTimeout(knock, 105 - 50 * hand.power());
+    };
+    timer = window.setTimeout(knock, 60);
+    return () => window.clearTimeout(timer);
+  }, [hand]);
+
+  const comeBack = useEffectEvent(() => void die.current?.back(show.face));
+  // Before the card of the next player is painted with its die.
+  useLayoutEffect(() => {
+    if (back) comeBack();
+  }, [back]);
+
   const inTheAir = useRef<typeof roll>(null);
   useEffect(() => {
     if (roll?.rolling) {
       if (inTheAir.current === roll) return;
       inTheAir.current = roll;
-      if (!isStill()) playNow(SOUNDS.diceRolls(ROLL_MS / 1_000));
+      if (roll.thrown && !isStill()) void die.current?.throw(roll.thrown);
       return;
     }
     const thrown = inTheAir.current;
     inTheAir.current = null;
     // Without a walk either, a new game has begun.
-    if (thrown && (roll || walk)) stopDice(thrown.value, thrown.nothing);
+    if (thrown && (roll || walk)) stopDice(thrown.value, thrown.nothing, die.current?.place ?? null);
   }, [roll, walk]);
 
   /* The pawns ----------------------------------------------------------------- */
@@ -455,22 +520,20 @@ function free(cell: HTMLElement, id: string, color: LudoColor, to: Stop) {
 const hideAfter = (element: Element | null, delay: number) =>
   animate(element, [{ opacity: 0 }, { opacity: 0 }], 400, { delay });
 
-/** It bounces and stops on its number. */
-function stopDice(value: number, nothing: boolean) {
-  // One in the card, one under the board: only one is seen.
-  const dice = [...document.querySelectorAll("[data-de]")].find(
-    (element) => element.getClientRects().length > 0,
-  );
+/** It has stopped on its number, or on nothing. */
+function stopDice(value: number | null, nothing: boolean, spot: DiceView["place"]) {
+  if (value === null) {
+    playNow(SOUNDS.nothing);
+    if (spot) effects.ring(spot.x, spot.y, spot.unit * 1.9, spot.unit * 1.9, "#e23a2b", 700);
+    return;
+  }
   playNow(SOUNDS.diceStops);
-  if (dice) {
-    hop(dice, 9, 240);
-    pop(dice, 1.14, 260);
-    if (value === 6) {
-      const { x, y, u } = spotOn(dice);
-      effects.sparks(x, y, u * 0.5, 14);
-      effects.ring(x, y, u * 0.5, u * 0.5);
+  if (value === 6) {
+    playNow(SOUNDS.six, 40);
+    if (spot) {
+      effects.sparks(spot.x, spot.y, spot.unit * 1.7, 14);
+      effects.ring(spot.x, spot.y, spot.unit * 1.7, spot.unit * 1.7);
     }
   }
-  if (value === 6) playNow(SOUNDS.six, 40);
   if (nothing) playNow(SOUNDS.nothing, value === 6 ? 420 : 120);
 }

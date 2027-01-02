@@ -67,6 +67,10 @@ export interface TurnFacts {
   choices: number;
   /** Nothing can be played with this roll. */
   nothing: boolean;
+  /** The die leans: no number. */
+  invalid?: boolean;
+  /** It did too often: the turn passes. */
+  passes?: boolean;
   /** The server plays the only move by itself. */
   forced: boolean;
   /** The move of this roll is being shown. */
@@ -90,6 +94,16 @@ export function turnMessage(facts: TurnFacts): NonNullable<FramePlayer["message"
     return theirs
       ? { name, title: "lance le dé", text: soon }
       : { title: "Le dé roule", text: "Croise les doigts" };
+  }
+
+  if (facts.invalid) {
+    if (facts.passes) {
+      const text = "Cinq fois de suite : le tour passe";
+      return theirs ? { name, title: "passe son tour", text } : { title: "Lancer invalide", text };
+    }
+    return theirs
+      ? { name, title: "relance", text: "Le dé est resté penché" }
+      : { title: "Lancer invalide", text: "Le dé est resté penché. Relance" };
   }
 
   if (dice !== null) {
@@ -154,6 +168,6 @@ export function turnMessage(facts: TurnFacts): NonNullable<FramePlayer["message"
         : facts.color === "orange"
           ? "À l’orange de jouer"
           : `Au ${COLOR_NAMES[facts.color]} de jouer`,
-    text: "Lance le dé",
+    text: "Appuie, ou garde appuyé pour secouer",
   };
 }

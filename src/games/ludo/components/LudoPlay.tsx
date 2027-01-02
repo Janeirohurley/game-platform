@@ -2,13 +2,16 @@
 
 import { FastForward } from "lucide-react";
 import { useRef, useState, useEffect, useEffectEvent, useCallback } from "react";
-import type { GameState } from "../types/game";
+import type { GameState, Player } from "../types/game";
 import { getTrack } from "../utils/positionUtils";
 import { movesOf, withMove, withRoll } from "../engine/turns";
-import { DEFAULT_PLAYER_COUNT, readVariant } from "../data/track";
+import { DEFAULT_PLAYER_COUNT, PIECES_PER_PLAYER, readVariant, type LudoColor } from "../data/track";
 import { ofName } from "@/lib/games/paid";
 import { boardImage } from "../labels";
 import { LudoFrame } from "./ludo-frame";
+import { QUICK } from "./dice-hold";
+import { throwDice as throwOnBoard } from "./dice-physics";
+import { cornersOf, spotOf } from "../pieces";
 import { AUTO_PLAY_SECONDS, useAutoPlay } from "./ui/use-auto-play";
 import { useLudoShow } from "../use-ludo-show";
 import { useLudoView, type LudoCard } from "../use-ludo-view";
@@ -31,6 +34,62 @@ const SAVE_VERSION = 1;
 
 /** Le temps de lire le dé avant un coup qui se joue seul (comme le serveur). */
 const AUTO_MOVE_MS = 900;
+
+/** Après autant de lancers invalides de suite, le tour passe (comme le serveur). */
+const MAX_INVALID = 5;
+
+type Rapier = typeof import("@dimforge/rapier3d-deterministic-compat").default;
+
+/** De 0 à 1, sans que personne puisse le deviner. */
+const secret = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
+
+/** Un lancer depuis la base de cette couleur, entre les pions : le moteur décide seul du nombre. */
+function throwFrom(rapier: Rapier, color: LudoColor, playerCount: number, power: number, players: readonly Player[] = []) {
+  const { finishedPosition } = getTrack(playerCount);
+  const base = Array.from({ length: PIECES_PER_PLAYER }, (_, index) => spotOf(-1, color, index, playerCount));
+  const x = base.reduce((sum, spot) => sum + spot.x, 0);
+  const z = base.reduce((sum, spot) => sum + spot.z, 0);
+  const far = Math.hypot(x, z);
+  return throwOnBoard(rapier, {
+    power,
+    sides: cornersOf(playerCount).length,
+    corner: { x: x / far, z: z / far },
+    pawns: players.flatMap(({ color, pieces }) =>
+      pieces.flatMap(({ position, jailedBy }, index) =>
+        jailedBy || position >= finishedPosition ? [] : spotOf(position, color, index, playerCount),
+      ),
+    ),
+    random: secret,
+  });
+}
+
+/** Le moteur physique, chargé une fois quand une table s'ouvre. */
+function useRapier(needed: boolean): Rapier | null {
+  const [engine, setEngine] = useState<Rapier | null>(null);
+  useEffect(() => {
+    if (!needed || engine) return;
+    let timer = 0;
+    let gone = false;
+    const load = async () => {
+      try {
+        const { default: rapier } = await import("@dimforge/rapier3d-deterministic-compat");
+        await rapier.init();
+        // Une fois pour rien : le premier vrai lancer part sans attendre.
+        throwFrom(rapier, "yellow", DEFAULT_PLAYER_COUNT, 0);
+        if (!gone) setEngine(() => rapier);
+      } catch (error) {
+        console.warn("[ludo] moteur du dé", error);
+        if (!gone) timer = window.setTimeout(load, 2_000);
+      }
+    };
+    void load();
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+  }, [needed, engine]);
+  return engine;
+}
 
 /** Table vierge : rien n'a encore été choisi. */
 function emptyGame(): GameState {
@@ -136,17 +195,20 @@ export default function LudoPlay() {
     getTrack(playerCount).finishedPosition,
     diceValue,
   );
-  const { throwDice, busy } = show;
+  const { throwDice, shakeDice, busy } = show;
 
   // Un lancer est « en vol » entre le clic et le résultat de l'animation.
   // Tant qu'il l'est, tout nouveau lancer est refusé : c'est ce qui ferme la
   // fenêtre pendant laquelle on pouvait relancer et fausser le tour.
   const rollPendingRef = useRef(false);
+  /** Les lancers invalides de suite du joueur courant. */
+  const invalidRef = useRef(0);
 
   // Onglet visible : la partie locale (bot + auto-play) se fige quand on ne la
   // regarde pas, comme les autres jeux.
   const visible = useDocumentVisible();
-  const boardReady = useBoardReady(boardImage(playerCount, variant), players.length > 0);
+  const rapier = useRapier(players.length > 0);
+  const boardReady = useBoardReady(boardImage(playerCount, variant), players.length > 0) && rapier !== null;
 
   // Mirroir la table en cours pour la reprendre après un rechargement ; un
   // écran de configuration ou une partie terminée n'a rien à reprendre.
@@ -179,26 +241,42 @@ export default function LudoPlay() {
   // d'un bot. Un lancer déjà en vol est refusé, donc on ne peut pas relancer
   // pendant l'animation et fausser le tour.
   const beginRoll = useCallback(
-    (specificValue?: number) => {
-      if (busy || !current || rollPendingRef.current) return;
+    (power: number, specificValue?: number) => {
+      if (busy || !current || !rapier || rollPendingRef.current) return;
       rollPendingRef.current = true;
       setForced(null);
-      const value = specificValue || Math.floor(Math.random() * 6) + 1;
-      const nothing = movesOf(gameState, value).length === 0;
+      let thrown = throwFrom(rapier, current.color, playerCount, power, gameState.players);
+      // Un chiffre du clavier : on relance jusqu'à l'obtenir, sans jamais corriger le dé.
+      for (let i = 0; specificValue && thrown.value !== specificValue && i < 200; i += 1) {
+        thrown = throwFrom(rapier, current.color, playerCount, power, gameState.players);
+      }
+      const { value } = thrown;
+      const nothing = value !== null && movesOf(gameState, value).length === 0;
+      invalidRef.current = value === null ? invalidRef.current + 1 : 0;
+      const passes = invalidRef.current >= MAX_INVALID;
+      if (passes) invalidRef.current = 0;
       // Le résultat n'est appliqué qu'une fois le dé posé, et une seule fois.
-      throwDice({ player: current.id, value, nothing }, () => {
+      throwDice({ player: current.id, value, nothing, passes, thrown }, () => {
         rollPendingRef.current = false;
-        setGameState((prev) => withRoll(prev, value, Date.now()));
+        setGameState((prev) =>
+          value !== null
+            ? withRoll(prev, value, Date.now())
+            : {
+                ...prev,
+                currentPlayerIndex: passes
+                  ? (prev.currentPlayerIndex + 1) % prev.players.length
+                  : prev.currentPlayerIndex,
+                turnStartTime: Date.now(),
+              },
+        );
       });
     },
-    [busy, current, gameState, throwDice],
+    [busy, current, gameState, playerCount, rapier, throwDice],
   );
 
-  const rollDice = useCallback(() => beginRoll(), [beginRoll]);
-
-  const handleRollDice = useCallback(() => {
+  const handleRollDice = useCallback((power: number) => {
     if (isBotTurn) return;
-    beginRoll();
+    beginRoll(power);
   }, [isBotTurn, beginRoll]);
 
   // Coup d'un humain, depuis un pion ou son bouton. Gardes : tour d'un bot
@@ -228,7 +306,7 @@ export default function LudoPlay() {
     if (currentPlayer?.isBot) return;
 
     if (gameState.diceValue === null) {
-      handleRollDice();
+      handleRollDice(QUICK);
       return;
     }
 
@@ -285,7 +363,8 @@ export default function LudoPlay() {
   // de bot assis (voir `use-ludo-bot.ts`).
   useLudoBot(gameState, {
     enabled: gameState.gamePhase === "playing" && running,
-    onRoll: rollDice,
+    onRoll: beginRoll,
+    onHold: (power) => shakeDice(power && { player: current.id, power }),
     onMove: handleBotMove,
   });
 
@@ -336,8 +415,9 @@ export default function LudoPlay() {
     secondsLeft,
     secondsTotal: AUTO_PLAY_SECONDS,
     onRoll: handleRollDice,
+    onHold: (power) => shakeDice(power && { player: current.id, power }),
     onMove: handlePieceIndexSelect,
-    onDigit: beginRoll,
+    onDigit: (digit) => beginRoll(QUICK, digit),
     onBusyKey: () => {
       setShowBlockedMessage(true);
       setTimeout(() => setShowBlockedMessage(false), 2000);
@@ -360,6 +440,7 @@ export default function LudoPlay() {
       onRestart={() => {
         // Un dé encore en l'air ne compte pas pour la nouvelle partie.
         rollPendingRef.current = false;
+        invalidRef.current = 0;
         show.reset();
         setGameState(restartGame);
       }}

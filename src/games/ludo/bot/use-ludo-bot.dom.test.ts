@@ -65,6 +65,7 @@ function Harness({ initial, log }: HarnessProps) {
       log.push("roll");
       setState((s) => ({ ...s, diceValue: 3, turnStartTime: (s.turnStartTime ?? 0) + 1 }));
     },
+    onHold: () => {},
     onMove: (index: number) => {
       log.push(`move:${index}`);
       setState((s) => ({ ...s, diceValue: null, turnStartTime: (s.turnStartTime ?? 0) + 1 }));
@@ -99,10 +100,10 @@ async function drive(initial: GameState, ms: number): Promise<string[]> {
 }
 
 test("joue un lancer puis un coup quand c'est au bot", async () => {
-  const log = await drive(gameStateFor(true), 4_200);
+  const log = await drive(gameStateFor(true), 6_000);
   expect(log[0]).toBe("roll");
   expect(log[1]).toMatch(/^move:\d$/);
-});
+}, 10_000);
 
 test("reste silencieux quand c'est au tour d'un humain", async () => {
   const log = await drive(gameStateFor(false), 1600);

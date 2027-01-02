@@ -1,36 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { giveKeysBack, type FramePlayer } from "@/components/game-frame/game-frame";
 import { playSound } from "@/lib/sounds";
-import { cn } from "cn";
 
 import type { LudoColor } from "../data/track";
 import { describe, type Choice } from "../moves";
+import { holdToThrow } from "./dice-hold";
 import styles from "./ludo.module.css";
 import { PawnImage } from "./wooden-board";
 
 const FACES = [1, 2, 3, 4, 5, 6];
 
-/** The faces that go by while it rolls say nothing about the result. */
+/** The die in its card. While it rolls, `DiceView` draws it over the board. */
 export function Dice({ face, rolling }: { face: number; rolling: boolean }) {
-  const [passing, setPassing] = useState(1);
-  useEffect(() => {
-    if (!rolling) return;
-    const timer = window.setInterval(
-      () => setPassing((old) => ((old + 4) % 6) + 1),
-      75,
-    );
-    return () => window.clearInterval(timer);
-  }, [rolling]);
-
   return (
     <span
       role="img"
       data-de
       aria-label={rolling ? "Le dé roule" : `Dé : ${face}`}
-      className={cn(styles.de, rolling && styles.roule)}
+      className={styles.de}
     >
       {/* All six are there: none has to load in the middle of a roll. */}
       {FACES.map((value) => (
@@ -40,10 +30,54 @@ export function Dice({ face, rolling }: { face: number; rolling: boolean }) {
           src={`/ludo/de-${value}.webp`}
           alt=""
           draggable={false}
-          hidden={value !== (rolling ? passing : face)}
+          hidden={value !== face}
         />
       ))}
     </span>
+  );
+}
+
+/** What the button of the throw does. It gives a strength, never a number. */
+export interface ThrowActions {
+  onHold: (power: () => number) => void;
+  onThrow: (power: number) => void;
+  onCancel: () => void;
+}
+
+/** A short press throws at once; held, it fills up and the die leaves when it is released. */
+function ThrowButton({ roll }: { roll: ThrowActions | null }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const latest = useRef(roll);
+  useEffect(() => {
+    latest.current = roll;
+  });
+
+  const ready = roll !== null;
+  useEffect(() => {
+    if (!ready || !button.current) return;
+    /** The strength it left with: it is shaken as hard until the throw comes. */
+    let left: number | null = null;
+    return holdToThrow(button.current, {
+      ready: () => true,
+      onHold: (power) => {
+        left = null;
+        playSound("buttonClick");
+        latest.current?.onHold(() => left ?? power());
+      },
+      onThrow: (power) => {
+        left = power;
+        latest.current?.onThrow(power);
+      },
+      // Also when the turn is lost while it is held.
+      onCancel: () => latest.current?.onCancel(),
+    });
+  }, [ready]);
+
+  return (
+    <button ref={button} type="button" disabled={!ready} className={styles.lancer}>
+      <i aria-hidden />
+      <span>Lancer le dé</span>
+    </button>
   );
 }
 
@@ -66,7 +100,7 @@ export function TurnPanel({
   /** The time left, for who cannot see the ring. */
   seconds: number | null;
   /** The button is there; `null` while the die cannot be thrown yet. */
-  roll?: (() => void) | null;
+  roll?: ThrowActions | null;
   choices: readonly Choice[];
   /** Where the pawns of the reader are locked up. */
   kept: { name: string; count: number }[];
@@ -90,18 +124,7 @@ export function TurnPanel({
         </span>
       )}
       {roll !== undefined ? (
-        <button
-          type="button"
-          disabled={!roll}
-          onClick={(event) => {
-            giveKeysBack(event);
-            playSound("buttonClick");
-            roll?.();
-          }}
-          className={styles.lancer}
-        >
-          Lancer le dé
-        </button>
+        <ThrowButton roll={roll} />
       ) : choices.length > 0 ? (
         <div
           role="group"

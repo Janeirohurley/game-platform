@@ -347,9 +347,6 @@
 [data-forme="tall"] .visage:has(> .de) {
   margin-left: calc(var(--de) - var(--sur));
 }
-.roule {
-  animation: roule 0.6s ease-out;
-}
 /* The time left, on the corner of the card; it is also the ring around the face */
 .chrono {
   position: absolute;
@@ -584,6 +581,8 @@
   grid-column: 1 / -1;
 }
 .lancer {
+  position: relative;
+  overflow: hidden;
   height: 54px;
   margin-top: 8px;
   border-bottom: 5px solid #b87c00;
@@ -592,10 +591,24 @@
   color: var(--encre);
   font: 400 21px/1 var(--font-lilita), sans-serif;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .lancer:hover {
   background: #ffe07a;
+}
+/* The strength of the throw, as long as it is held */
+.lancer > i {
+  position: absolute;
+  inset: 0;
+  background: #ff9a1f;
+  transform: scaleX(var(--force, 0));
+  transform-origin: 0 50%;
+}
+.lancer > span {
+  position: relative;
 }
 .lancer:active {
   transform: translateY(2px);
@@ -953,6 +966,9 @@
 [data-sens="list"] .lancer:hover {
   background: #2a2150;
 }
+[data-sens="list"] .lancer > i {
+  background: #5b3fd0;
+}
 [data-sens="list"] :is(.lancer, .choix button):focus-visible {
   outline-color: #5b3fd0;
 }
@@ -1281,11 +1297,6 @@
   from { transform: scale(1); }
   to { transform: scale(1.05); }
 }
-@keyframes roule {
-  from { transform: rotate(0) scale(0.94); }
-  50% { transform: rotate(200deg) scale(1.08); }
-  to { transform: rotate(360deg) scale(1); }
-}
 
 /* --- A pawn on its way to a cell, or back to its base -------------------------------- */
 
@@ -1440,8 +1451,7 @@
     transition: none;
   }
   .jouable::before,
-  .cadre,
-  .roule {
+  .cadre {
     animation: none;
   }
 }

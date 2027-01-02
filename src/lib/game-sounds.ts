@@ -265,19 +265,24 @@ export const SOUNDS = {
     },
 
   /* --- Ludo --- */
-  /** Small regular knocks that soften. `length`: how long the die rolls, in seconds. */
-  diceRolls:
-    (length: number): Play =>
+  /** The die hits the board, or its wooden border. `force`: up to 1. */
+  diceHits:
+    (force: number, border: boolean): Play =>
     (out, at) => {
-      const knocks = Math.max(3, Math.round(length / 0.068));
-      for (let i = 0; i < knocks; i += 1) {
-        const pitch = 1 + 0.22 * Math.sin(i * 2.4);
-        const volume = 1 - 0.45 * (i / knocks);
-        const time = at + i * (length / knocks);
-        note(out, time, 760 * pitch, 0.15 * volume, 0.03);
-        note(out, time, 1930 * pitch, 0.07 * volume, 0.016);
-        rub(out, time, [2700 * pitch, 1500], 0.24 * volume, 0.018);
-      }
+      const pitch = (border ? 0.62 : 1) * (0.9 + 0.3 * Math.random());
+      const volume = 0.3 + 0.9 * force;
+      note(out, at, 760 * pitch, 0.15 * volume, 0.03);
+      note(out, at, 1930 * pitch, 0.07 * volume, 0.016);
+      rub(out, at, [2700 * pitch, 1500], 0.24 * volume, 0.018);
+      if (force > 0.45) note(out, at, border ? 190 : 260, 0.3 * force, 0.07, { to: 150 });
+    },
+  /** In the closed hand: duller, and louder as it is shaken harder. */
+  diceShakes:
+    (force: number): Play =>
+    (out, at) => {
+      const pitch = 0.8 + 0.35 * Math.random();
+      note(out, at, 520 * pitch, 0.07 + 0.1 * force, 0.026);
+      rub(out, at, [1700 * pitch, 900], 0.08 + 0.16 * force, 0.022);
     },
   diceStops: ((out, at) => {
     note(out, at, 310, 0.4, 0.09, { to: 235 });
