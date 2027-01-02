@@ -14,6 +14,7 @@ import {
   type FramePlayer,
 } from "./game-frame";
 import { Celebration, MoodChoices, type EndMood } from "./mood";
+import { PhoneScreen } from "./phone-screen";
 import { CARD_SIZE } from "./wooden-frame";
 
 type Question = "restart" | "settings" | "quit";
@@ -219,6 +220,7 @@ export function LocalFrame({
         ) : (
           card
         )}
+        <PhoneScreen landscape={game?.landscape} />
         {end?.mood && <Celebration mood={end.mood} />}
       </Shell>
   );

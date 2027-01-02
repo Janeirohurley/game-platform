@@ -84,6 +84,8 @@ export interface GameEntry {
   /** Route segment under /games. */
   slug: string;
   title: string;
+  /** On a phone, it is played lying down. */
+  landscape?: boolean;
   /** French name, when it differs from `title`. */
   name?: string;
   description: string;
@@ -471,6 +473,7 @@ export const GAMES: readonly GameEntry[] = [
     id: "ikibuguzo",
     slug: "ikibuguzo",
     title: "Ikibuguzo",
+    landscape: true,
     description:
       "L’urubugu du Burundi : 32 trous, 64 cailloux. Range les tiens en secret, sème, et prends ceux de l’autre.",
     category: "Board",

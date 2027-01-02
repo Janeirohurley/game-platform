@@ -23,6 +23,7 @@ import {
   MoodChoices,
   type EndMood,
 } from "@/components/game-frame/mood";
+import { PhoneScreen } from "@/components/game-frame/phone-screen";
 import { CARD_SIZE } from "@/components/game-frame/wooden-frame";
 import { Coin } from "@/components/coins";
 import { PaidBackCard, PaidEndCard, type EndPlayer } from "@/components/paid/end-cards";
@@ -444,6 +445,8 @@ export function OnlineFrame({
       {reporting && (
         <ReportCard players={reporting} roomId={match.room.roomId} onClose={() => setReporting(null)} />
       )}
+      {/* The table is settled upright, then the phone turns for the match. */}
+      <PhoneScreen landscape={!waiting && getGameBySlug(gameId)?.landscape} />
       {over?.mood && !end?.wait && <Celebration mood={over.mood} />}
     </Shell>
   );

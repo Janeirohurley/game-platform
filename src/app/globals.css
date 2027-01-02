@@ -289,3 +289,20 @@
     animation: board-hop var(--hop) ease-in-out var(--hops) both;
   }
 }
+
+/* While a game is open, touching a text never selects it: see `phone-screen.tsx` */
+html[data-jeu],
+html[data-jeu] dialog {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A finger pulled down never reloads a match */
+html[data-jeu] {
+  overscroll-behavior: none;
+}
+html[data-jeu] :is(input, textarea) {
+  user-select: text;
+  -webkit-user-select: text;
+}
