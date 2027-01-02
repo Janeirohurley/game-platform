@@ -165,7 +165,7 @@ export function GameFrame({
         <div className="absolute inset-0">{children}</div>
       </FreeAreaContext>
 
-      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-2 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] md:p-3">
+      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col gap-2 pt-[max(var(--edge),env(safe-area-inset-top))] pr-[max(var(--edge),env(safe-area-inset-right))] pb-[max(var(--edge),env(safe-area-inset-bottom))] pl-[max(var(--edge),env(safe-area-inset-left))] [--edge:0.5rem] md:[--edge:0.75rem]">
         <header className="flex flex-wrap items-start justify-between gap-2">
           <button
             type="button"

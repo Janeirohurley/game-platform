@@ -1,10 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Geist, Geist_Mono, Rajdhani } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import DoubleClickTheme from "@/components/double-click-theme";
 import { AccountNotice } from "@/components/account/account-notice";
+import { ConnectionBar } from "@/components/connection-bar";
 import { ServiceWorker } from "@/components/service-worker";
 import { TopProgress } from "@/components/top-progress";
 import { Toaster } from "@/components/ui/sonner";
@@ -43,9 +44,13 @@ export const metadata: Metadata = {
   ...SITE_PREVIEW,
   icons: {
     icon: "/game-arena.png",
-    apple: "/game-arena.png",
+    apple: "/icons/apple-180.png",
   },
+  appleWebApp: { title: "Game Arena" },
 };
+
+/** The page goes up to the edges of the screen: `env(safe-area-inset-*)` keeps the buttons off them. */
+export const viewport: Viewport = { themeColor: "#33207a", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -66,6 +71,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           disableTransitionOnChange
         >
           <DoubleClickTheme>
+            <ConnectionBar />
             {children}
             <AccountNotice />
             {/* Toast feedback for admin actions (and future surfaces). */}

@@ -1,31 +1,110 @@
 <!doctype html>
-<!-- Shown by sw.js when a page is asked without a network. It stands alone: no other file. -->
+<!-- Shown by sw.js when a page does not come. It stands alone: no other file but the font, kept with it. -->
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tu n’as pas de réseau | Game Arena</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#33207a">
+<title>Game Arena</title>
 <style>
 @font-face { font-family: Lilita; src: url(/apercus/lilita-one.ttf); font-display: swap; }
 * { box-sizing: border-box; margin: 0; }
-body { min-height: 100svh; display: grid; place-items: center; padding: 24px 20px; color: #fff; font: 17px/25px system-ui, sans-serif; text-align: center; background: radial-gradient(circle at 55% 45%, #4a30a8, #33207a 50%, #1f1250) #33207a; }
-main { display: grid; justify-items: center; gap: 16px; max-width: 470px; }
-svg { width: min(300px, 78%); }
+[hidden] { display: none !important; }
+body { min-height: 100svh; display: grid; grid-template-rows: auto 1fr; color: #fff; font: 17px/25px system-ui, sans-serif; text-align: center; background: radial-gradient(circle at 55% 45%, #4a30a8, #33207a 50%, #1f1250) #33207a; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+header { display: flex; align-items: center; gap: 8px; height: 64px; padding: 0 16px; font: 400 20px Lilita, system-ui, sans-serif; }
+header img { height: 36px; }
+main { display: grid; justify-items: center; align-content: center; gap: 16px; width: 100%; max-width: 510px; margin: 0 auto; padding: 8px 20px 40px; }
+main svg { width: min(300px, 78%); }
 h1 { font: 400 clamp(34px, 5vw, 48px)/1.06 Lilita, system-ui, sans-serif; text-wrap: balance; }
-p { color: #ebe5ff; text-wrap: pretty; }
-button { min-height: 58px; padding: 0 30px; border: 0; border-radius: 18px; cursor: pointer; color: #14102b; background: #f6b71c; box-shadow: 0 6px 0 #b87c00; font: 400 21px Lilita, system-ui, sans-serif; }
+main p { color: #ebe5ff; text-wrap: pretty; }
+#state { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 16px; border-radius: 20px; color: #5c3e00; background: #fff0bf; font-size: 15.5px; font-weight: 700; }
+#state::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; background: #b87c00; }
+#state.back { color: #0a5a31; background: #e2f5ea; }
+#state.back::before { background: #12a35a; }
+button { min-height: 58px; min-width: 210px; padding: 0 30px; border: 0; border-radius: 18px; cursor: pointer; color: #14102b; background: #f6b71c; box-shadow: 0 6px 0 #b87c00; font: 400 21px Lilita, system-ui, sans-serif; }
+button:disabled { cursor: wait; opacity: .65; }
 a { display: flex; align-items: center; min-height: 48px; color: #fff; font-weight: 700; }
 :is(button, a):focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 18px; }
+@media (max-height: 480px) { main svg { width: 150px; } main { gap: 10px; } }
 </style>
 </head>
 <body>
+<header><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%22%20height%3D%22104%22%20viewBox%3D%220%200%20100%20104%22%3E%3Cg%20transform%3D%22rotate%28-10%2050%2052%29%22%3E%3Crect%20x%3D%228%22%20y%3D%2214%22%20width%3D%2284%22%20height%3D%2284%22%20fill%3D%22%23cfc6b4%22%20rx%3D%2220%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%226%22%20width%3D%2284%22%20height%3D%2284%22%20fill%3D%22%23fff%22%20rx%3D%2220%22%2F%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%2228%22%20r%3D%227.5%22%20fill%3D%22%2314102b%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2228%22%20r%3D%227.5%22%20fill%3D%22%2314102b%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2248%22%20r%3D%227.5%22%20fill%3D%22%2314102b%22%2F%3E%3Ccircle%20cx%3D%2230%22%20cy%3D%2268%22%20r%3D%227.5%22%20fill%3D%22%2314102b%22%2F%3E%3Ccircle%20cx%3D%2270%22%20cy%3D%2268%22%20r%3D%227.5%22%20fill%3D%22%2314102b%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" alt="">Game Arena</header>
 <main>
-<svg viewBox="0 0 340 150" fill="none" aria-hidden="true" class="w-full"><path d="M166 54C190 60 186 92 200 108S232 128 224 139" stroke="var(--thread, #fff3d6)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path><g transform="translate(108 143) scale(1.06)"><image href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%22110%22%20viewBox%3D%220%200%2080%20110%22%3E%3Cg%20transform%3D%22translate(40%206)%22%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2292%22%20rx%3D%2236%22%20ry%3D%228%22%20fill%3D%22%2314102b%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20fill%3D%22%23f6b71c%22%20d%3D%22M-13%2030h26c2%2024%208%2038%2020%2050%202%208-10%2014-33%2014s-35-6-33-14c12-12%2018-26%2020-50z%22%2F%3E%3Cpath%20fill%3D%22%23c98f08%22%20d%3D%22M2%2030h11c2%2024%208%2038%2020%2050%202%208-9%2013-29%2014z%22%2F%3E%3Ccircle%20cy%3D%2218%22%20r%3D%2224%22%20fill%3D%22%23f6b71c%22%2F%3E%3Ccircle%20cx%3D%22-8%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" x="-40" y="-104" width="80" height="110"></image></g><g transform="translate(146 52) rotate(8)"><path d="M-19 -15H17V15H-19Z" fill="#cfc8e6"></path><path d="M-19 4H17V15H-19Z" fill="#a9a0cb"></path><path d="M-11 -15H9V15H-11Z" fill="#5b3fd0"></path><path d="M-11 4H9V15H-11Z" fill="#14102b" opacity=".22"></path><ellipse cx="17" rx="6" ry="15" fill="#e9e4f7"></ellipse><ellipse cx="17" rx="3.5" ry="11" fill="#b9b0d8"></ellipse><ellipse cx="-19" rx="6" ry="15" fill="#8a80b3"></ellipse></g><g transform="translate(252 50)" stroke="#fff3d6" stroke-width="6" stroke-linecap="round"><path d="M-32 -12C-14 -29 14 -29 32 -12M-19 3C-8 -7 8 -7 19 3" opacity=".55"></path><circle cy="18" r="3" fill="#fff3d6"></circle></g><path d="M225 76L279 18" stroke="#ff6a58" stroke-width="7" stroke-linecap="round"></path></svg>
-<h1>Tu n’as pas de réseau</h1>
-<p>Vérifie ton Wi-Fi ou tes données mobiles. La page s’ouvre dès que le réseau revient.</p>
-<button type="button" onclick="location.reload()">Réessayer</button>
+<svg viewBox="0 0 340 150" fill="none" aria-hidden="true" id="alone"><path d="M166 54C190 60 186 92 200 108S232 128 224 139" stroke="var(--thread, #fff3d6)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"></path><g transform="translate(108 143) scale(1.06)"><image href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%22110%22%20viewBox%3D%220%200%2080%20110%22%3E%3Cg%20transform%3D%22translate(40%206)%22%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2292%22%20rx%3D%2236%22%20ry%3D%228%22%20fill%3D%22%2314102b%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20fill%3D%22%23f6b71c%22%20d%3D%22M-13%2030h26c2%2024%208%2038%2020%2050%202%208-10%2014-33%2014s-35-6-33-14c12-12%2018-26%2020-50z%22%2F%3E%3Cpath%20fill%3D%22%23c98f08%22%20d%3D%22M2%2030h11c2%2024%208%2038%2020%2050%202%208-9%2013-29%2014z%22%2F%3E%3Ccircle%20cy%3D%2218%22%20r%3D%2224%22%20fill%3D%22%23f6b71c%22%2F%3E%3Ccircle%20cx%3D%22-8%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" x="-40" y="-104" width="80" height="110"></image></g><g transform="translate(146 52) rotate(8)"><path d="M-19 -15H17V15H-19Z" fill="#cfc8e6"></path><path d="M-19 4H17V15H-19Z" fill="#a9a0cb"></path><path d="M-11 -15H9V15H-11Z" fill="#5b3fd0"></path><path d="M-11 4H9V15H-11Z" fill="#14102b" opacity=".22"></path><ellipse cx="17" rx="6" ry="15" fill="#e9e4f7"></ellipse><ellipse cx="17" rx="3.5" ry="11" fill="#b9b0d8"></ellipse><ellipse cx="-19" rx="6" ry="15" fill="#8a80b3"></ellipse></g><g transform="translate(252 50)" stroke="#fff3d6" stroke-width="6" stroke-linecap="round"><path d="M-32 -12C-14 -29 14 -29 32 -12M-19 3C-8 -7 8 -7 19 3" opacity=".55"></path><circle cy="18" r="3" fill="#fff3d6"></circle></g><path d="M225 76L279 18" stroke="#ff6a58" stroke-width="7" stroke-linecap="round"></path></svg>
+<svg id="cut" hidden viewBox="0 0 340 150" fill="none" aria-hidden="true"><path d="M116 54C132 58 140 78 150 92l-6 8M150 92l3 10M150 92l10 6" stroke="#fff3d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M224 54C210 56 200 62 193 70l-10 0M193 70l-4 -9M193 70l-7 8" stroke="#fff3d6" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M171 53V39M156 58L145 48M186 58L197 48" stroke="#ffd54a" stroke-width="5" stroke-linecap="round"/><g transform="translate(58 143) scale(1.06)"><image href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%22110%22%20viewBox%3D%220%200%2080%20110%22%3E%3Cg%20transform%3D%22translate(40%206)%22%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2292%22%20rx%3D%2236%22%20ry%3D%228%22%20fill%3D%22%2314102b%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20fill%3D%22%23f6b71c%22%20d%3D%22M-13%2030h26c2%2024%208%2038%2020%2050%202%208-10%2014-33%2014s-35-6-33-14c12-12%2018-26%2020-50z%22%2F%3E%3Cpath%20fill%3D%22%23c98f08%22%20d%3D%22M2%2030h11c2%2024%208%2038%2020%2050%202%208-9%2013-29%2014z%22%2F%3E%3Ccircle%20cy%3D%2218%22%20r%3D%2224%22%20fill%3D%22%23f6b71c%22%2F%3E%3Ccircle%20cx%3D%22-8%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" x="-40" y="-104" width="80" height="110"></image></g><g transform="translate(282 143) scale(1.06)"><image href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2280%22%20height%3D%22110%22%20viewBox%3D%220%200%2080%20110%22%3E%3Cg%20transform%3D%22translate%2840%206%29%22%3E%3Cellipse%20cx%3D%220%22%20cy%3D%2292%22%20rx%3D%2236%22%20ry%3D%228%22%20fill%3D%22%2314102b%22%20opacity%3D%22.45%22%2F%3E%3Cpath%20fill%3D%22%2312a35a%22%20d%3D%22M-13%2030h26c2%2024%208%2038%2020%2050%202%208-10%2014-33%2014s-35-6-33-14c12-12%2018-26%2020-50z%22%2F%3E%3Cpath%20fill%3D%22%230c7a42%22%20d%3D%22M2%2030h11c2%2024%208%2038%2020%2050%202%208-9%2013-29%2014z%22%2F%3E%3Ccircle%20cy%3D%2218%22%20r%3D%2224%22%20fill%3D%22%2312a35a%22%2F%3E%3Ccircle%20cx%3D%22-8%22%20cy%3D%2210%22%20r%3D%226%22%20fill%3D%22%23fff%22%20opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E" x="-40" y="-104" width="80" height="110"></image></g><g transform="translate(96 52) rotate(8)"><path d="M-19 -15H17V15H-19Z" fill="#cfc8e6"></path><path d="M-19 4H17V15H-19Z" fill="#a9a0cb"></path><path d="M-11 -15H9V15H-11Z" fill="#5b3fd0"></path><path d="M-11 4H9V15H-11Z" fill="#14102b" opacity=".22"></path><ellipse cx="17" rx="6" ry="15" fill="#e9e4f7"></ellipse><ellipse cx="17" rx="3.5" ry="11" fill="#b9b0d8"></ellipse><ellipse cx="-19" rx="6" ry="15" fill="#8a80b3"></ellipse></g><g transform="translate(244 52) rotate(172)"><path d="M-19 -15H17V15H-19Z" fill="#cfc8e6"></path><path d="M-19 4H17V15H-19Z" fill="#a9a0cb"></path><path d="M-11 -15H9V15H-11Z" fill="#5b3fd0"></path><path d="M-11 4H9V15H-11Z" fill="#14102b" opacity=".22"></path><ellipse cx="17" rx="6" ry="15" fill="#e9e4f7"></ellipse><ellipse cx="17" rx="3.5" ry="11" fill="#b9b0d8"></ellipse><ellipse cx="-19" rx="6" ry="15" fill="#8a80b3"></ellipse></g></svg>
+<h1>Tu es hors connexion</h1>
+<p id="text">Vérifie ton Wi-Fi ou tes données mobiles. La page s’ouvre dès que la connexion revient.</p>
+<div id="state" role="status">Pas de réseau</div>
+<button type="button">Réessayer</button>
 <a href="/">Revenir à l’accueil</a>
 </main>
-<script>addEventListener("online", () => location.reload());</script>
+<script>
+// The same three answers as src/lib/connection.ts, which is not there without the site.
+const TEXTS = {
+  offline: ["Tu es hors connexion", "Vérifie ton Wi-Fi ou tes données mobiles. La page s’ouvre dès que la connexion revient.", "Pas de réseau"],
+  away: ["Game Arena ne répond pas", "Ton réseau est peut-être faible ou sans Internet. La page s’ouvre dès que le site répond.", "Pas de réponse du site"],
+  server: ["Game Arena redémarre", "Ta connexion marche, c’est le site qui revient dans un moment. La page s’ouvrira toute seule.", "Le site est arrêté"],
+};
+const $ = (name) => document.querySelector(name);
+const button = $("button");
+let asking = false, tries = 0, timer;
+
+function show(name) {
+  const [title, text, label] = TEXTS[name];
+  $("h1").textContent = title;
+  $("#text").textContent = text;
+  $("#state").textContent = label;
+  $("#alone").toggleAttribute("hidden", name !== "offline");
+  $("#cut").toggleAttribute("hidden", name === "offline");
+}
+
+/** By itself, once in a while only: a page that still does not come must not turn in circles. */
+function mayOpen() {
+  try {
+    const last = Number(sessionStorage.getItem("arena:reopened"));
+    if (Date.now() - last < 30000) return false;
+    sessionStorage.setItem("arena:reopened", Date.now());
+  } catch {}
+  return true;
+}
+
+async function check(pressed) {
+  if (asking) return;
+  asking = true;
+  clearTimeout(timer);
+  if (pressed) { button.disabled = true; button.textContent = "On vérifie…"; }
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), 6000);
+  let name;
+  try {
+    const { ok, status } = await fetch("/api/health", { cache: "no-store", redirect: "error", signal: stop.signal });
+    name = ok ? "ok" : status >= 500 ? "server" : "away";
+  } catch {
+    name = navigator.onLine ? "away" : "offline";
+  }
+  clearTimeout(late);
+  asking = false;
+  if (name === "ok") {
+    $("#state").textContent = "La connexion est revenue";
+    $("#state").className = "back";
+    if (pressed || mayOpen()) return location.reload();
+  } else {
+    $("#state").className = "";
+    show(name);
+  }
+  button.disabled = false;
+  button.textContent = "Réessayer";
+  timer = setTimeout(again, Math.min(5000 * 2 ** tries++, 60000));
+}
+const again = () => document.hidden || check();
+
+button.addEventListener("click", () => check(true));
+addEventListener("online", () => check());
+addEventListener("offline", () => check());
+document.addEventListener("visibilitychange", again);
+show(navigator.onLine ? "away" : "offline");
+check();
+</script>
 </body>
 </html>

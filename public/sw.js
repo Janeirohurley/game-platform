@@ -5,7 +5,8 @@
  *  - pictures, sounds, 3D: the copy at once, then the new one for the next time.
  *  - the pages of OPEN: the copy at once; when the site has another one since,
  *    the page is told and refreshes itself, without a reload.
- *  - every other page: the site only, and offline.html without a network.
+ *  - every other page: the site only, and offline.html when it does not answer:
+ *    no network, a server that restarts, or nothing after WAIT_MS.
  *  - once the first page is read, the others are made ready one by one: those of
  *    OPEN in full, those of AHEAD without their content, which stays personal.
  *
@@ -26,6 +27,10 @@ const FILES = /^\/chess\/|\.(?:png|jpe?g|webp|svg|ico|mp3|ogg|wav|glb|exr|ktx2|w
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Written when all is ready; gone when the site changes. */
 const READY = "/ready";
+/** Past that, a page is not coming. */
+const WAIT_MS = 15_000;
+/** What the door of the site says when nobody is behind it: an error of the site itself stays shown. */
+const GATEWAY = [502, 503, 504];
 const MAX = { [STATIC]: 600, [MEDIA]: 400 };
 
 /** The pages shown from their copy, by tab: does the site have another one? */
@@ -86,7 +91,25 @@ async function fromMedia(event) {
   return copy;
 }
 
-const offline = () => caches.match(OFFLINE, { cacheName: PAGES }).then((page) => page ?? Response.error());
+/** The device emptied its copies: still not the page of the browser. */
+const BARE = `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Game Arena</title>
+<body style="margin:0;min-height:100vh;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;color:#fff;background:#33207a;font:18px/1.5 system-ui">
+<h1 style="margin:0">Tu es hors connexion</h1><p style="margin:0">Vérifie ton réseau, puis réessaie.</p>
+<button onclick="location.reload()" style="min-height:52px;border:0;border-radius:16px;background:#f6b71c;color:#14102b;font:700 19px system-ui">Réessayer</button>`;
+
+const offline = async () =>
+  (await caches.match(OFFLINE, { cacheName: PAGES }).catch(() => undefined)) ??
+  new Response(BARE, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+
+/** A page of the site, or a failure when the site is not there. */
+async function ask(request) {
+  const response = await fetch(request);
+  if (GATEWAY.includes(response.status)) throw new Error(`site: ${response.status}`);
+  return response;
+}
+
+const inTime = (answer) =>
+  Promise.race([answer, new Promise((_, reject) => setTimeout(reject, WAIT_MS, new Error("site: no answer")))]);
 
 async function fromOpen(event, url) {
   const key = url.href;
@@ -94,7 +117,7 @@ async function fromOpen(event, url) {
   const age = Date.now() - Date.parse(copy?.headers.get("date") ?? "");
   const before = copy && age < DAY_MS ? copy.clone().text() : null;
 
-  const fresh = fetch(event.request).then(async (response) => {
+  const fresh = ask(event.request).then(async (response) => {
     if (response.status === 200) {
       const html = await response.clone().text();
       const old = await before;
@@ -108,7 +131,7 @@ async function fromOpen(event, url) {
   });
 
   if (before === null) {
-    return fresh.then(({ response }) => response, () => copy ?? offline());
+    return inTime(fresh).then(({ response }) => response, () => copy ?? offline());
   }
   const check = fresh.then(({ changed }) => changed, () => false);
   checks.set(event.resultingClientId, check);
@@ -124,7 +147,7 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     if (url.pathname.startsWith("/api/")) return;
     // What follows « ? » is written in the HTML: those pages come from the site.
-    event.respondWith(OPEN.includes(url.pathname) && !url.search ? fromOpen(event, url) : fetch(request).catch(offline));
+    event.respondWith(OPEN.includes(url.pathname) && !url.search ? fromOpen(event, url) : inTime(ask(request)).catch(offline));
   } else if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(fromStatic(request));
   } else if (url.pathname === "/_next/image" || (FILES.test(url.pathname) && !url.pathname.startsWith("/api/"))) {

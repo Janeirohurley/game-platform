@@ -284,7 +284,7 @@ export function AdminShell({
   const tabs = [{ ...HOME, title: "Accueil" }, WITHDRAWALS, PLAYERS];
 
   return (
-    <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] text-[#14102b] lg:flex")}>
+    <div lang="fr" className={cn(ARCADE_FONTS, "min-h-dvh bg-[#f3f0fa] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-[#14102b] lg:flex")}>
       <aside className={cn("sticky top-0 flex h-dvh w-[248px] shrink-0 flex-col max-lg:hidden", m.side, VIOLET)}>
         <Brand />
         <Menu name={name} image={image} waiting={waiting} />

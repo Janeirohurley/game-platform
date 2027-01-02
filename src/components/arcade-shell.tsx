@@ -4,6 +4,7 @@ import { ARCADE_FONTS } from "@/components/arcade-fonts";
 import { FOCUS } from "@/components/arcade-styles";
 import { AgentBar, AgentHeader } from "@/components/agents/agent-nav";
 import { BottomBar } from "@/components/bottom-bar";
+import { InstallLink } from "@/components/install-app";
 import Navbar from "@/components/navbar";
 import { SeatBanner } from "@/components/seat-banner";
 
@@ -22,7 +23,7 @@ export default function ArcadeShell({
   return (
     <main
       lang="fr"
-      className={`${ARCADE_FONTS} flex min-h-svh flex-col overflow-x-clip bg-[#33207a] bg-[radial-gradient(#1f125026_1px,transparent_1.5px),radial-gradient(circle_at_55%_45%,#4a30a8,#33207a_50%,#1f1250)] bg-size-[6px_6px,auto] text-white`}
+      className={`${ARCADE_FONTS} flex min-h-svh flex-col overflow-x-clip pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] bg-[#33207a] bg-[radial-gradient(#1f125026_1px,transparent_1.5px),radial-gradient(circle_at_55%_45%,#4a30a8,#33207a_50%,#1f1250)] bg-size-[6px_6px,auto] text-white`}
     >
       {agent ? (
         <AgentHeader />
@@ -39,6 +40,7 @@ export default function ArcadeShell({
             {label}
           </Link>
         ))}
+        <InstallLink />
         <span className="flex min-h-11 items-center">Version {process.env.NEXT_PUBLIC_VERSION}</span>
       </nav>
       {agent ? <AgentBar /> : !header && <BottomBar />}
